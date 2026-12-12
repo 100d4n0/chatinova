@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_DOMAIN=""
+LIVEKIT_DOMAIN=""
+
+usage() {
+  cat <<'EOF'
+Uso:
+  sudo bash scripts/setup-docker.sh --app-domain chat.exemplo.com --livekit-domain rtc.exemplo.com
+
+Cria .env e deploy/livekit.yaml (segredos locais, não versionados) e inicia a stack.
+EOF
+}
+
+while (($#)); do
+  case "$1" in
+    --app-domain)
+      [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+      APP_DOMAIN="$2"; shift 2 ;;
+    --livekit-domain)
+      [[ $# -ge 2 ]] || { usage >&2; exit 2; }
+      LIVEKIT_DOMAIN="$2"; shift 2 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Argumento desconhecido: $1" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
+if [[ "$EUID" -ne 0 ]]; then
+  echo "Execute com sudo para criar os segredos locais e administrar Docker." >&2
+  exit 1
+fi
+
+valid_domain() {
+  local domain="$1"
+  [[ "$domain" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] && [[ "$domain" == *.* ]] && [[ "$domain" != *..* ]]
+}
+
+if ! valid_domain "$APP_DOMAIN" || ! valid_domain "$LIVEKIT_DOMAIN"; then
+  echo "Informe dois nomes DNS válidos, por exemplo chat.exemplo.com e rtc.exemplo.com." >&2
+  exit 2
+fi
+if [[ "$APP_DOMAIN" == "$LIVEKIT_DOMAIN" ]]; then
+  echo "O domínio do chat e o domínio do LiveKit devem ser diferentes." >&2
+  exit 2
+fi
+
+for command in docker openssl; do
+  command -v "$command" >/dev/null 2>&1 || { echo "Comando obrigatório não encontrado: $command" >&2; exit 1; }
+done
+docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 não encontrado. Instale o plugin oficial docker-compose-plugin." >&2; exit 1; }
+docker info >/dev/null 2>&1 || { echo "O daemon Docker não está disponível. Inicie o serviço Docker e tente novamente." >&2; exit 1; }
+
+cd "$ROOT_DIR"
+mkdir -p deploy
+if [[ -e .env || -e deploy/livekit.yaml ]]; then
+  if [[ -f .env && -f deploy/livekit.yaml ]]; then
+    echo "Configuração local já existe; ela foi preservada. Subindo a stack sem substituir segredos."
+    docker compose up --build -d
+    docker compose ps
+    exit 0
+  fi
+  echo "Há uma configuração parcial (.env ou deploy/livekit.yaml). Nada foi sobrescrito; revise os arquivos antes de continuar." >&2
+  exit 1
+fi
+
+MYSQL_DATABASE="nexochat"
+MYSQL_USER="nexochat"
+MYSQL_PASSWORD="$(openssl rand -hex 24)"
+MYSQL_ROOT_PASSWORD="$(openssl rand -hex 32)"
+REDIS_PASSWORD="$(openssl rand -hex 32)"
+LIVEKIT_API_KEY="NX$(openssl rand -hex 12)"
+LIVEKIT_API_SECRET="$(openssl rand -hex 32)"
+
+umask 077
+cat > .env <<EOF
+APP_DOMAIN=${APP_DOMAIN}
+LIVEKIT_DOMAIN=${LIVEKIT_DOMAIN}
+MYSQL_DATABASE=${MYSQL_DATABASE}
+MYSQL_USER=${MYSQL_USER}
+MYSQL_PASSWORD=${MYSQL_PASSWORD}
+MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
+REDIS_PASSWORD=${REDIS_PASSWORD}
+LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
+LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
+# Opcionais: habilitam IA e anexos usando os serviços Manus.
+MANUS_API_URL=
+MANUS_API_KEY=
+EOF
+
+cat > deploy/livekit.yaml <<EOF
+port: 7880
+log_level: info
+redis:
+  address: redis:6379
+  password: "${REDIS_PASSWORD}"
+keys:
+  "${LIVEKIT_API_KEY}": "${LIVEKIT_API_SECRET}"
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 60000
+  use_external_ip: true
+turn:
+  enabled: true
+  udp_port: 3478
+EOF
+chmod 600 .env deploy/livekit.yaml
+
+# Preserve ownership for the person who invoked sudo, while keeping secrets private.
+if [[ -n "${SUDO_USER:-}" && "$SUDO_USER" != root ]]; then
+  owner_group="$(id -gn "$SUDO_USER")"
+  chown "$SUDO_USER:$owner_group" .env deploy/livekit.yaml
+fi
+
+echo "Segredos e configuração LiveKit criados com permissão restrita. Os valores não serão exibidos."
+echo "Subindo os containers; na primeira execução a imagem da aplicação será compilada e as migrations aplicadas."
+docker compose up --build -d
+docker compose ps
+cat <<EOF
+
+Instalação iniciada.
+  Chat:      https://${APP_DOMAIN}
+  Chamadas:  wss://${LIVEKIT_DOMAIN}
+
+Confirme que DNS aponta para este servidor e que o firewall do provedor permite TCP 80/443,
+TCP 7881, UDP 3478 e UDP 50000-60000. Confira os logs com: docker compose logs -f app livekit caddy
+EOF

@@ -56,6 +56,8 @@ cd /caminho/para/chatinova
 sudo bash scripts/update-docker.sh
 ```
 
+Para trocar uma instalação local para domínios reais, confirme que `chat.seu-dominio` e `rtc.seu-dominio` apontam para o IP do servidor e execute o setup novamente sem `--local-http` nem `--direct-livekit`. O setup atualiza os endereços, restaura a rota do LiveKit no Caddy e preserva os volumes.
+
 ## Instalação com Docker já instalado
 
 Em Ubuntu, Debian ou outro host com Docker Engine, Compose v2 e daemon ativos:

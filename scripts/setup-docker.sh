@@ -67,12 +67,12 @@ if [[ "$DIRECT_LIVEKIT" == true ]]; then
   LIVEKIT_SIGNALING_BIND="0.0.0.0"
 fi
 
-write_direct_caddyfile() {
-  [[ "$DIRECT_LIVEKIT" == true ]] || return 0
+write_caddyfile() {
   if [[ -f deploy/Caddyfile && ! -f deploy/Caddyfile.chatinova.backup ]]; then
     cp -p deploy/Caddyfile deploy/Caddyfile.chatinova.backup
   fi
-  cat > deploy/Caddyfile <<'EOF'
+  if [[ "$DIRECT_LIVEKIT" == true ]]; then
+    cat > deploy/Caddyfile <<'EOF'
 {$CADDY_APP_ADDRESS} {
   encode zstd gzip
   handle /{$S3_BUCKET}/* {
@@ -83,6 +83,23 @@ write_direct_caddyfile() {
   }
 }
 EOF
+  else
+    cat > deploy/Caddyfile <<'EOF'
+{$CADDY_APP_ADDRESS} {
+  encode zstd gzip
+  handle /{$S3_BUCKET}/* {
+    reverse_proxy minio:9000
+  }
+  handle {
+    reverse_proxy app:3000
+  }
+}
+
+{$CADDY_LIVEKIT_ADDRESS} {
+  reverse_proxy livekit:7880
+}
+EOF
+  fi
 }
 
 for command in docker openssl python3; do
@@ -149,9 +166,7 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing CADDY_LIVEKIT_ADDRESS "$CADDY_LIVEKIT_ADDRESS"
     append_env_if_missing LIVEKIT_URL "$LIVEKIT_URL"
     append_env_if_missing LIVEKIT_SIGNALING_BIND "$LIVEKIT_SIGNALING_BIND"
-    if [[ "$DIRECT_LIVEKIT" == true ]]; then
-      sed -i "s|^APP_DOMAIN=.*|APP_DOMAIN=${APP_DOMAIN}|; s|^LIVEKIT_DOMAIN=.*|LIVEKIT_DOMAIN=${LIVEKIT_DOMAIN}|; s|^CADDY_APP_ADDRESS=.*|CADDY_APP_ADDRESS=${CADDY_APP_ADDRESS}|; s|^CADDY_LIVEKIT_ADDRESS=.*|CADDY_LIVEKIT_ADDRESS=${CADDY_LIVEKIT_ADDRESS}|; s|^LIVEKIT_URL=.*|LIVEKIT_URL=${LIVEKIT_URL}|; s|^LIVEKIT_SIGNALING_BIND=.*|LIVEKIT_SIGNALING_BIND=${LIVEKIT_SIGNALING_BIND}|" .env
-    fi
+    sed -i "s|^APP_DOMAIN=.*|APP_DOMAIN=${APP_DOMAIN}|; s|^LIVEKIT_DOMAIN=.*|LIVEKIT_DOMAIN=${LIVEKIT_DOMAIN}|; s|^CADDY_APP_ADDRESS=.*|CADDY_APP_ADDRESS=${CADDY_APP_ADDRESS}|; s|^CADDY_LIVEKIT_ADDRESS=.*|CADDY_LIVEKIT_ADDRESS=${CADDY_LIVEKIT_ADDRESS}|; s|^LIVEKIT_URL=.*|LIVEKIT_URL=${LIVEKIT_URL}|; s|^LIVEKIT_SIGNALING_BIND=.*|LIVEKIT_SIGNALING_BIND=${LIVEKIT_SIGNALING_BIND}|" .env
     append_env_if_missing LIVEKIT_UDP_PORT_START 50000
     append_env_if_missing LIVEKIT_UDP_PORT_END 50009
     if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
@@ -164,7 +179,7 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
       sed -i 's/^  port_range_end: 51000$/  port_range_end: 50009/' deploy/livekit.yaml
       echo "Intervalo UDP do LiveKit ajustado para 50000-50009 para evitar demora no Docker."
     fi
-    write_direct_caddyfile
+    write_caddyfile
     chmod 600 .env deploy/livekit.yaml
     echo "Configuração local preservada; valores ausentes foram gerados localmente. Baixando imagens e subindo a stack."
     docker compose config --quiet
@@ -250,7 +265,7 @@ turn:
   enabled: true
   udp_port: 3478
 EOF
-write_direct_caddyfile
+write_caddyfile
 chmod 600 .env deploy/livekit.yaml
 
 # Preserve ownership for the person who invoked sudo, while keeping secrets private.

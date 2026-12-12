@@ -16,7 +16,14 @@ function Navigator() {
   const [token, setTokenState] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const segments = useSegments();
-  useEffect(() => { SecureStore.getItemAsync(TOKEN_KEY).then(setTokenState).finally(() => setReady(true)); }, []);
+  useEffect(() => {
+    let mounted = true;
+    SecureStore.getItemAsync(TOKEN_KEY)
+      .then(value => { if (mounted) setTokenState(value); })
+      .catch(() => { if (mounted) setTokenState(null); })
+      .finally(() => { if (mounted) setReady(true); });
+    return () => { mounted = false; };
+  }, []);
   const setToken = async (next: string | null) => {
     if (next) await SecureStore.setItemAsync(TOKEN_KEY, next);
     else await SecureStore.deleteItemAsync(TOKEN_KEY);

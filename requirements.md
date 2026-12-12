@@ -6,7 +6,7 @@ Mensageiro para a empresa de SaaS: unir a simplicidade de uso do WhatsApp (conve
 
 ## Contas e acesso
 
-- Cadastro com nome, e-mail, nome de usuário e senha (mínimo 8 caracteres).
+- Cadastro com nome, e-mail, nome de usuário, telefone opcional e senha (mínimo 8 caracteres).
 - Login com sessão persistente de 30 dias; logout encerra o token no servidor.
 - Recuperação de acesso por e-mail + código de recuperação gerado no cadastro e exibido uma única vez.
 - Perfil editável: nome de exibição, nome de usuário, foto, recado de status (bio).
@@ -44,7 +44,7 @@ Mensageiro para a empresa de SaaS: unir a simplicidade de uso do WhatsApp (conve
 ## Cliente Android nativo
 
 - O aplicativo Android usa React Native/Expo e componentes nativos; não pode ser implementado como WebView.
-- Primeira etapa: cadastro/login, lista de conversas, leitura e envio de mensagens de texto, autenticados pelo backend Nexo Chat.
+- Primeira etapa: cadastro/login, lista de conversas, leitura e envio de mensagens de texto e busca explícita de pessoas por username ou telefone, autenticados pelo backend Nexo Chat.
 - Chamadas de áudio/vídeo nativas, anexos, notificações e os demais recursos avançados não estão incluídos nesta primeira etapa; não confundir essa limitação do cliente com a disponibilidade dos recursos web existentes.
 
 ## Não funcional

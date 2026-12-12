@@ -49,6 +49,7 @@ import {
 } from "./auth/password";
 import { clearAttempts, registerAttempt } from "./auth/rate-limit";
 import { getRequestToken } from "./auth/session";
+import { normalizePhone } from "./auth/phone";
 import { getDb } from "./db";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -96,6 +97,7 @@ const authRouter = router({
         name: z.string().trim().min(2, "Informe seu nome").max(80),
         email: emailSchema,
         username: usernameSchema,
+        phone: z.string().trim().min(8).max(24).regex(/^[+0-9() .-]+$/).optional(),
         password: z.string().min(8).max(128),
       })
     )
@@ -104,9 +106,15 @@ const authRouter = router({
       if (!limit.allowed) fail(`Muitas tentativas. Tente novamente em ${limit.retryAfterSec}s.`, "FORBIDDEN");
       const problem = passwordProblem(input.password);
       if (problem) fail(problem);
+      const phone = input.phone ? normalizePhone(input.phone) : null;
+      if (input.phone && !phone) fail("Informe um telefone com 8 a 15 dígitos");
 
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível");
+      if (phone) {
+        const existingPhone = await d.select({ id: users.id }).from(users).where(eq(users.phone, phone)).limit(1);
+        if (existingPhone[0]) fail("Este telefone já está cadastrado", "CONFLICT");
+      }
       const existingEmail = await d.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
       if (existingEmail[0]) fail("Este e-mail já está cadastrado", "CONFLICT");
       const existingUsername = await d
@@ -125,6 +133,7 @@ const authRouter = router({
         name: input.name,
         email: input.email,
         username: input.username,
+        phone,
         passwordHash: hashPassword(input.password),
         recoveryCodeHash: hashRecoveryCode(recoveryCode),
         role,

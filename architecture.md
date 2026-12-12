@@ -12,7 +12,7 @@ Stack do template `web-db-user`:
 - **Arquivos**: MinIO auto-hospedado, compatível com S3, integrado pelo AWS SDK v3 e URLs assinadas. O serviço usa volume Docker persistente e não publica sua porta na Internet; o Caddy encaminha o bucket em path-style no domínio do chat. Anexos ficam em `private/chat/...` e continuam privados, com upload autorizado por membership e download via endpoint autenticado que verifica membership antes de emitir URL curta; só `public/avatars/...` permite leitura anônima. Uploads/downloads não dependem da Manus.
 - **IA**: `invokeLLM` da plataforma (`server/_core/llm.ts`) para resumo de conversas e sugestões de resposta.
 - **PWA**: manifest da plataforma (`platform_default`) + service worker próprio para shell offline e cache leve.
-- **Android nativo**: app independente em `mobile/`, com Expo/React Native, TypeScript e Expo Router. Usa `expo-secure-store` para o token de sessão e chama o backend existente em `/api/trpc` com `x-nexo-token`; polling atualiza conversas e mensagens. A interface usa componentes nativos, sem WebView; esta primeira etapa cobre cadastro/login, lista de conversas e mensagens de texto.
+- **Android nativo**: app independente em `mobile/`, com Expo/React Native, TypeScript e Expo Router. Usa `expo-secure-store` para o token de sessão e chama o backend existente em `/api/trpc` com `x-nexo-token`; polling serializado atualiza conversas e mensagens. A interface usa componentes nativos, sem WebView; esta etapa cobre cadastro/login, lista de conversas, busca explícita por username/telefone e mensagens de texto. Chamadas nativas e anexos ainda precisam de integração específica.
 
 ## Tempo real
 
@@ -24,7 +24,7 @@ A plataforma roda um único processo Node e o proxy do Preview suporta SSE, mas 
 - chamadas 1:1 usam WebRTC ponto a ponto, com sinalização persistida em tabelas `calls`/`call_signals` e consultada por polling autenticado; STUN configurado por padrão, com TURN opcional/recomendado para redes restritivas;
 - chamadas em grupo usam LiveKit auto-hospedado como SFU; backend autentica associação ao grupo e emite JWT de 5 minutos com identidade e nome de sala opacos. `LIVEKIT_API_SECRET` nunca chega ao navegador. `group_call_sessions` guarda apenas o estado corrente/último da sala por grupo; participantes e mídia são fonte de verdade no LiveKit;
 - presença online: `users.lastSeenAt` atualizado no máximo a cada 30 s por usuário; "online" = visto nos últimos 70 s.
-- Android nativo: a lista de conversas atualiza a cada 5 s e a conversa aberta a cada 2 s; ainda não há transporte WebSocket no backend.
+- Android nativo: a lista atualiza a cada 5 s e a conversa aberta a cada 4 s, sem sobreposição de consultas e com polling limitado às telas em foco; a conversa só envia `markRead` quando há mensagem mais nova. Ainda não há transporte WebSocket no backend.
 
 Isso entrega a sensação de tempo real sem depender de WebSocket, que o proxy do Preview não garante.
 

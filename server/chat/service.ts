@@ -12,6 +12,7 @@ import {
   type Message,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { normalizePhoneSearch, normalizeUsernameSearch } from "../auth/phone";
 import { canModerateMessages, canPost, directKeyFor, getMembership, isAdminRole, type MemberRole } from "./permissions";
 import { formatLastSeen, isOnline, typingUserIds } from "./presence";
 
@@ -907,15 +908,17 @@ export async function setConversationFlags(
 }
 
 export async function searchUsers(userId: number, query: string): Promise<PublicUser[]> {
-  const term = query.trim();
+  const username = normalizeUsernameSearch(query);
+  const phone = normalizePhoneSearch(query);
+  if (!username && !phone) return [];
   const d = await db();
-  const searchCondition = term
-    ? or(
-        sql`${users.name} like ${`%${term}%`}`,
-        sql`${users.username} like ${`%${term}%`}`,
-        sql`${users.email} like ${`%${term}%`}`
-      )
-    : undefined;
+  const conditions = [
+    ...(username ? [eq(users.username, username)] : []),
+    ...(phone
+      ? [sql`replace(replace(replace(replace(replace(${users.phone}, '+', ''), ' ', ''), '-', ''), '(', ''), ')', '') like ${`%${phone}%`}`]
+      : []),
+  ];
+  const searchCondition = or(...conditions);
   const rows = await d
     .select({
       id: users.id,

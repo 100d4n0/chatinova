@@ -9,8 +9,9 @@ import {
   verifyPassword,
 } from "../auth/password";
 import { registerAttempt, clearAttempts } from "../auth/rate-limit";
+import { normalizePhone, normalizePhoneSearch, normalizeUsernameSearch } from "../auth/phone";
 import { canManageConversation, canModerateMessages, canPost, directKeyFor } from "./permissions";
-import { messagePreview } from "./service";
+import { messagePreview, searchUsers } from "./service";
 
 describe("password", () => {
   it("hashes and verifies without storing the plain text", () => {
@@ -91,6 +92,25 @@ describe("message previews", () => {
     expect(messagePreview({ kind: "text", body: "oi", attachmentName: null, deletedAt: new Date() })).toBe(
       "Mensagem apagada"
     );
+  });
+});
+
+describe("user discovery privacy", () => {
+  it("returns no users for an empty query without requiring database access", async () => {
+    await expect(searchUsers(1, "   ")).resolves.toEqual([]);
+  });
+
+  it("normalizes phone numbers and rejects incomplete or overlong values", () => {
+    expect(normalizePhone("+55 (11) 99999-1234")).toBe("+5511999991234");
+    expect(normalizePhoneSearch("+55 (11) 99999-1234")).toBe("5511999991234");
+    expect(normalizePhone("12345")).toBeNull();
+    expect(normalizePhone("1234567890123456")).toBeNull();
+  });
+
+  it("accepts only a username-shaped search term", () => {
+    expect(normalizeUsernameSearch("@Breno.suporte")).toBe("breno.suporte");
+    expect(normalizeUsernameSearch("%%%")).toBeNull();
+    expect(normalizeUsernameSearch("ab")).toBeNull();
   });
 });
 

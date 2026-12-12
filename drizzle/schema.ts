@@ -20,6 +20,7 @@ export const users = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     openId: varchar("openId", { length: 64 }).notNull().unique(),
     username: varchar("username", { length: 32 }).notNull().unique(),
+    phone: varchar("phone", { length: 16 }).unique(),
     name: text("name"),
     email: varchar("email", { length: 320 }).notNull().unique(),
     passwordHash: varchar("passwordHash", { length: 255 }).notNull(),

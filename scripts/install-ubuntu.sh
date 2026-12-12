@@ -69,6 +69,11 @@ docker info >/dev/null
 
 bash "$ROOT_DIR/scripts/setup-docker.sh" "$@"
 
+set -a
+# shellcheck disable=SC1091
+. "$ROOT_DIR/.env"
+set +a
+
 configure_firewall() {
   echo "Configurando firewall local (UFW). Regras existentes serão preservadas."
   ufw default deny incoming
@@ -85,7 +90,7 @@ configure_firewall() {
   ufw allow 443/tcp comment 'Nexo Chat HTTPS'
   ufw allow 7881/tcp comment 'LiveKit RTC TCP'
   ufw allow 3478/udp comment 'LiveKit TURN UDP'
-  ufw allow 50000:60000/udp comment 'LiveKit media UDP'
+  ufw allow "${LIVEKIT_UDP_PORT_START:-50000}:${LIVEKIT_UDP_PORT_END:-50009}/udp" comment 'LiveKit media UDP'
   ufw --force enable
 }
 

@@ -105,6 +105,18 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing S3_SECRET_ACCESS_KEY "$(openssl rand -hex 32)"
     append_env_if_missing OBJECT_STORE_IMAGE "pgsty/minio:latest"
     append_env_if_missing OBJECT_STORE_CLI_IMAGE "pgsty/mc:latest"
+    append_env_if_missing LIVEKIT_UDP_PORT_START 50000
+    append_env_if_missing LIVEKIT_UDP_PORT_END 50009
+    if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
+      sed -i 's/^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$/LIVEKIT_UDP_PORT_END=50009/' .env
+    fi
+    if grep -q '^  port_range_end: 60000$' deploy/livekit.yaml; then
+      sed -i 's/^  port_range_end: 60000$/  port_range_end: 50009/' deploy/livekit.yaml
+      echo "Intervalo UDP do LiveKit ajustado para 50000-50009 para evitar demora no Docker."
+    elif grep -q '^  port_range_end: 51000$' deploy/livekit.yaml; then
+      sed -i 's/^  port_range_end: 51000$/  port_range_end: 50009/' deploy/livekit.yaml
+      echo "Intervalo UDP do LiveKit ajustado para 50000-50009 para evitar demora no Docker."
+    fi
     chmod 600 .env deploy/livekit.yaml
     echo "Configuração local preservada; valores ausentes foram gerados localmente. Baixando imagens e subindo a stack."
     docker compose config --quiet
@@ -132,6 +144,8 @@ S3_ACCESS_KEY_ID="nxapp$(openssl rand -hex 10)"
 S3_SECRET_ACCESS_KEY="$(openssl rand -hex 32)"
 OBJECT_STORE_IMAGE="pgsty/minio:latest"
 OBJECT_STORE_CLI_IMAGE="pgsty/mc:latest"
+LIVEKIT_UDP_PORT_START="50000"
+LIVEKIT_UDP_PORT_END="50009"
 
 umask 077
 cat > .env <<EOF
@@ -153,6 +167,8 @@ S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
 S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
 OBJECT_STORE_IMAGE=${OBJECT_STORE_IMAGE}
 OBJECT_STORE_CLI_IMAGE=${OBJECT_STORE_CLI_IMAGE}
+LIVEKIT_UDP_PORT_START=${LIVEKIT_UDP_PORT_START}
+LIVEKIT_UDP_PORT_END=${LIVEKIT_UDP_PORT_END}
 # Opcionais: habilitam recursos de IA que ainda usam os serviços Manus.
 MANUS_API_URL=
 MANUS_API_KEY=
@@ -168,8 +184,8 @@ keys:
   "${LIVEKIT_API_KEY}": "${LIVEKIT_API_SECRET}"
 rtc:
   tcp_port: 7881
-  port_range_start: 50000
-  port_range_end: 60000
+  port_range_start: ${LIVEKIT_UDP_PORT_START}
+  port_range_end: ${LIVEKIT_UDP_PORT_END}
   use_external_ip: true
 turn:
   enabled: true
@@ -196,5 +212,5 @@ Instalação iniciada.
   Chamadas:  wss://${LIVEKIT_DOMAIN}
 
 Confirme que DNS aponta para este servidor e que o firewall do provedor permite TCP 80/443,
-TCP 7881, UDP 3478 e UDP 50000-60000. Confira os logs com: docker compose logs -f app livekit caddy
+TCP 7881, UDP 3478 e UDP ${LIVEKIT_UDP_PORT_START}-${LIVEKIT_UDP_PORT_END}. Confira os logs com: docker compose logs -f app livekit caddy
 EOF

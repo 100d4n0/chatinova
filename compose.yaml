@@ -88,7 +88,7 @@ services:
     ports:
       - "7881:7881/tcp"
       - "3478:3478/udp"
-      - "50000-60000:50000-60000/udp"
+      - "${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50009}:${LIVEKIT_UDP_PORT_START:-50000}-${LIVEKIT_UDP_PORT_END:-50009}/udp"
     depends_on:
       redis:
         condition: service_healthy

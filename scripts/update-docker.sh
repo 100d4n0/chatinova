@@ -82,6 +82,18 @@ append_env_if_missing S3_ACCESS_KEY_ID "nxapp$(openssl rand -hex 10)"
 append_env_if_missing S3_SECRET_ACCESS_KEY "$(openssl rand -hex 32)"
 append_env_if_missing OBJECT_STORE_IMAGE "pgsty/minio:latest"
 append_env_if_missing OBJECT_STORE_CLI_IMAGE "pgsty/mc:latest"
+append_env_if_missing LIVEKIT_UDP_PORT_START 50000
+append_env_if_missing LIVEKIT_UDP_PORT_END 50009
+if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
+  sed -i 's/^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$/LIVEKIT_UDP_PORT_END=50009/' .env
+fi
+if grep -q '^  port_range_end: 60000$' deploy/livekit.yaml; then
+  sed -i 's/^  port_range_end: 60000$/  port_range_end: 50009/' deploy/livekit.yaml
+  echo "Intervalo UDP do LiveKit ajustado para 50000-50009 para evitar demora no Docker."
+elif grep -q '^  port_range_end: 51000$' deploy/livekit.yaml; then
+  sed -i 's/^  port_range_end: 51000$/  port_range_end: 50009/' deploy/livekit.yaml
+  echo "Intervalo UDP do LiveKit ajustado para 50000-50009 para evitar demora no Docker."
+fi
 chmod 600 .env deploy/livekit.yaml
 
 docker compose config --quiet

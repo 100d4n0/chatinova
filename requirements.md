@@ -17,6 +17,7 @@ Mensageiro para a empresa de SaaS: unir a simplicidade de uso do WhatsApp (conve
 
 - Lista com busca por título/nome, filtros (todas, não lidas, grupos, canais, arquivadas), contador de não lidas e prévia da última mensagem.
 - Conversa direta 1:1 criada pela busca de pessoas; deduplicada.
+- Chamadas de áudio e vídeo 1:1 disponíveis no cabeçalho das conversas diretas; solicitação recebida, atender, recusar e encerrar, com permissão de microfone/câmera do navegador. Chamadas em grupo não incluídas na primeira versão.
 - Grupos: criar com nome/descrição, convidar por link de convite ou adicionando membros, papéis dono/admin/membro, renomear, remover membro, sair.
 - Canais: só administradores publicam; qualquer pessoa entra pelo link/código de convite; leitores não enviam mensagens.
 - Arquivar/desarquivar conversa, silenciar notificações da conversa.
@@ -42,7 +43,7 @@ Mensageiro para a empresa de SaaS: unir a simplicidade de uso do WhatsApp (conve
 ## Não funcional
 
 - Mobile-first, com três colunas no desktop e barra inferior no celular.
-- PWA instalável com manifest e service worker (shell offline).
+- PWA instalável com manifest e service worker (shell offline); chamadas requerem conexão HTTPS e conectividade WebRTC entre os pares.
 - Anexos privados acessíveis apenas a membros da conversa.
 - Interface em português do Brasil.
 - Acessibilidade: foco visível, rótulos ARIA nos botões de ícone, contraste AA.

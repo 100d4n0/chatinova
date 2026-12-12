@@ -148,6 +148,36 @@ export const notifications = mysqlTable(
   table => [index("notifications_user_idx").on(table.userId, table.createdAt)]
 );
 
+
+
+export const calls = mysqlTable(
+  "calls",
+  {
+    id: varchar("id", { length: 32 }).primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    callerId: int("callerId").notNull(),
+    calleeId: int("calleeId").notNull(),
+    mode: mysqlEnum("mode", ["audio", "video"]).notNull(),
+    status: mysqlEnum("status", ["ringing", "accepted", "declined", "ended", "missed"]).default("ringing").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [index("calls_caller_idx").on(table.callerId, table.status), index("calls_callee_idx").on(table.calleeId, table.status)]
+);
+
+export const callSignals = mysqlTable(
+  "call_signals",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    callId: varchar("callId", { length: 32 }).notNull(),
+    senderId: int("senderId").notNull(),
+    kind: mysqlEnum("kind", ["offer", "answer", "ice"]).notNull(),
+    payload: text("payload").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("call_signals_call_idx").on(table.callId, table.id)]
+);
+
 export type Conversation = typeof conversations.$inferSelect;
 export type ConversationMember = typeof conversationMembers.$inferSelect;
 export type Message = typeof messages.$inferSelect;

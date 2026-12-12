@@ -15,6 +15,13 @@
       "when": 1797035223291,
       "tag": "0001_silent_flatman",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797036652621,
+      "tag": "0002_high_steel_serpent",
+      "breakpoints": true
     }
   ]
 }

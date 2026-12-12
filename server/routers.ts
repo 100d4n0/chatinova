@@ -4,6 +4,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import { users } from "../drizzle/schema";
 import { adminListChannels, adminListUsers, adminMetrics, adminSetRole } from "./chat/admin";
+import { acceptCall, addCallSignal, finishCall, getActiveCall, getCallState, startCall, touchCall } from "./chat/calls";
 import { suggestReplies, summarizeConversation } from "./chat/assistant";
 import { clearTyping, formatLastSeen, isOnline, markTyping } from "./chat/presence";
 import { seedDemoData } from "./chat/seed";
@@ -247,6 +248,32 @@ const authRouter = router({
 });
 
 const chatRouter = router({
+  callActive: protectedProcedure.query(({ ctx }) => getActiveCall(ctx.user.id)),
+
+  callStart: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive(), mode: z.enum(["audio", "video"]) }))
+    .mutation(({ input, ctx }) => startCall(ctx.user.id, input.conversationId, input.mode)),
+
+  callState: protectedProcedure
+    .input(z.object({ callId: z.string().min(1).max(32), afterSignalId: z.number().int().nonnegative().default(0) }))
+    .query(({ input, ctx }) => getCallState(ctx.user.id, input.callId, input.afterSignalId)),
+
+  callAccept: protectedProcedure
+    .input(z.object({ callId: z.string().min(1).max(32) }))
+    .mutation(({ input, ctx }) => acceptCall(ctx.user.id, input.callId)),
+
+  callPing: protectedProcedure
+    .input(z.object({ callId: z.string().min(1).max(32) }))
+    .mutation(({ input, ctx }) => touchCall(ctx.user.id, input.callId)),
+
+  callFinish: protectedProcedure
+    .input(z.object({ callId: z.string().min(1).max(32), status: z.enum(["declined", "ended"]) }))
+    .mutation(({ input, ctx }) => finishCall(ctx.user.id, input.callId, input.status)),
+
+  callSignal: protectedProcedure
+    .input(z.object({ callId: z.string().min(1).max(32), kind: z.enum(["offer", "answer", "ice"]), payload: z.unknown() }))
+    .mutation(({ input, ctx }) => addCallSignal(ctx.user.id, input.callId, input.kind, input.payload)),
+
   conversations: protectedProcedure.query(({ ctx }) => listConversations(ctx.user.id)),
 
   unreadTotal: protectedProcedure.query(({ ctx }) => totalUnread(ctx.user.id)),

@@ -1,5 +1,6 @@
 import { AssistantPanel } from "@/components/chat/AssistantPanel";
 import { ChatAvatar } from "@/components/chat/ChatAvatar";
+import { CallManager } from "@/components/chat/CallManager";
 import { ConversationList } from "@/components/chat/ConversationList";
 import { ConversationView } from "@/components/chat/ConversationView";
 import { DetailsPanel } from "@/components/chat/DetailsPanel";
@@ -257,6 +258,7 @@ export default function Chat() {
   const notificationCount = notificationsQuery.data?.unread ?? 0;
 
   return (
+    <CallManager userId={user.id}>
     <div className="flex h-[100dvh] w-full overflow-hidden">
       <SideRail
         account={user}
@@ -542,6 +544,7 @@ export default function Chat() {
         </DialogContent>
       </Dialog>
     </div>
+    </CallManager>
   );
 }
 

@@ -20,6 +20,7 @@ A plataforma roda um único processo Node e o proxy do Preview suporta SSE, mas 
 - lista de conversas: 4 s;
 - mensagens da conversa aberta: 2 s (pausado quando a aba está oculta);
 - indicador "digitando": mutação leve gravada em memória no servidor (`server/chat/presence.ts`) e consultada no mesmo ciclo;
+- chamadas 1:1 usam WebRTC ponto a ponto, com sinalização persistida em tabelas `calls`/`call_signals` e consultada por polling autenticado; STUN configurado por padrão, com TURN opcional/recomendado para redes restritivas;
 - presença online: `users.lastSeenAt` atualizado no máximo a cada 30 s por usuário; "online" = visto nos últimos 70 s.
 
 Isso entrega a sensação de tempo real sem depender de WebSocket, que o proxy do Preview não garante.
@@ -45,6 +46,7 @@ O produto é vendido para os clientes da empresa, então o login é **e-mail e s
 | `messages` | texto ou anexo (imagem/vídeo/arquivo/áudio), resposta citada, encaminhamento, fixação, edição/exclusão |
 | `reactions` | emoji por usuário e mensagem (único por combinação) |
 | `notifications` | alertas in-app de menções, novas mensagens e publicações em canais |
+| `calls`, `call_signals` | sessão e eventos de sinalização de chamadas WebRTC 1:1 |
 
 Regras principais:
 

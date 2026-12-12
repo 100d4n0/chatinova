@@ -2,6 +2,7 @@ import { ChatAvatar } from "@/components/chat/ChatAvatar";
 import { Composer } from "@/components/chat/Composer";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { Button } from "@/components/ui/button";
+import { useCallStart } from "@/components/chat/CallManager";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -11,7 +12,7 @@ import {
   type MessageView,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, Info, Loader2, Pin, Search, Sparkles, X } from "lucide-react";
+import { ArrowLeft, Info, Loader2, Pin, Phone, Search, Sparkles, Video, X } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 
 type ConversationViewProps = {
@@ -79,6 +80,7 @@ export function ConversationView({
   onDelete,
   onJumpToPinned,
 }: ConversationViewProps) {
+  const startCall = useCallStart();
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const lastCountRef = useRef(0);
@@ -155,6 +157,16 @@ export function ConversationView({
           </div>
         </button>
         <div className="flex items-center gap-0.5">
+          {conversation.kind === "direct" ? (
+            <>
+              <Button variant="ghost" size="icon" onClick={() => void startCall(conversation.id, "audio")} className="h-9 w-9 text-cyan-100" aria-label="Chamada de áudio">
+                <Phone className="h-4 w-4" />
+              </Button>
+              <Button variant="ghost" size="icon" onClick={() => void startCall(conversation.id, "video")} className="h-9 w-9 text-cyan-100" aria-label="Chamada de vídeo">
+                <Video className="h-4 w-4" />
+              </Button>
+            </>
+          ) : null}
           <Button
             variant="ghost"
             size="icon"

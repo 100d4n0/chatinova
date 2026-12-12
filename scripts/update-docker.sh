@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+if [[ "$EUID" -ne 0 ]]; then
+  echo "Execute com sudo: sudo bash scripts/update-docker.sh" >&2
+  exit 1
+fi
+
+for command in docker git openssl python3; do
+  command -v "$command" >/dev/null 2>&1 || { echo "Comando obrigatório não encontrado: $command" >&2; exit 1; }
+done
+docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 não encontrado." >&2; exit 1; }
+docker info >/dev/null 2>&1 || { echo "O daemon Docker não está disponível." >&2; exit 1; }
+
+configure_docker_networking() {
+  local daemon_json=/etc/docker/daemon.json
+  local backup_json=/etc/docker/daemon.json.chatinova.backup
+  local before after
+  mkdir -p /etc/docker
+  before="$(cat "$daemon_json" 2>/dev/null || true)"
+  if [[ -f "$daemon_json" && ! -f "$backup_json" ]]; then
+    cp -p "$daemon_json" "$backup_json"
+  fi
+  python3 - "$daemon_json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+try:
+    data = json.loads(path.read_text()) if path.exists() else {}
+except json.JSONDecodeError as exc:
+    raise SystemExit(f"/etc/docker/daemon.json inválido: {exc}")
+if not isinstance(data, dict):
+    raise SystemExit("/etc/docker/daemon.json precisa conter um objeto JSON")
+data["userland-proxy"] = False
+path.write_text(json.dumps(data, indent=2) + "\n")
+PY
+  after="$(cat "$daemon_json")"
+  if [[ "$before" != "$after" ]]; then
+    echo "Configurando Docker para o intervalo UDP do LiveKit (userland-proxy=false)."
+    systemctl restart docker
+    docker info >/dev/null 2>&1 || { echo "Docker não voltou após a alteração de daemon.json." >&2; exit 1; }
+  fi
+}
+
+configure_docker_networking
+
+[[ -f .env ]] || { echo "Arquivo .env não encontrado. Execute setup-docker.sh primeiro." >&2; exit 1; }
+[[ -f deploy/livekit.yaml ]] || { echo "deploy/livekit.yaml não encontrado. Execute setup-docker.sh primeiro." >&2; exit 1; }
+
+set -a
+# shellcheck disable=SC1091
+. ./.env
+set +a
+
+backup_dir="backups/$(date +%Y%m%d-%H%M%S)"
+umask 077
+mkdir -p "$backup_dir"
+cp -p .env deploy/livekit.yaml "$backup_dir/"
+echo "Backup da configuração salvo em $backup_dir"
+
+if [[ -n "$(git status --porcelain)" ]]; then
+  echo "Existem alterações locais no código. Faça commit ou stash antes de atualizar:" >&2
+  git status --short >&2
+  exit 1
+fi
+
+git fetch origin --prune
+git pull --ff-only origin main
+
+# Complete older installations without replacing existing secrets.
+append_env_if_missing() {
+  local name="$1" value="$2"
+  if ! grep -q "^${name}=" .env; then
+    printf '%s=%s\n' "$name" "$value" >> .env
+  fi
+}
+append_env_if_missing S3_BUCKET nexochat-files
+append_env_if_missing S3_REGION us-east-1
+append_env_if_missing MINIO_ROOT_USER "nxroot$(openssl rand -hex 8)"
+append_env_if_missing MINIO_ROOT_PASSWORD "$(openssl rand -hex 32)"
+append_env_if_missing S3_ACCESS_KEY_ID "nxapp$(openssl rand -hex 10)"
+append_env_if_missing S3_SECRET_ACCESS_KEY "$(openssl rand -hex 32)"
+append_env_if_missing OBJECT_STORE_IMAGE "pgsty/minio:latest"
+append_env_if_missing OBJECT_STORE_CLI_IMAGE "pgsty/mc:latest"
+append_env_if_missing LIVEKIT_UDP_MUX_PORT 7882
+append_env_if_missing CADDY_APP_ADDRESS "${APP_DOMAIN:-}"
+append_env_if_missing CADDY_LIVEKIT_ADDRESS "${LIVEKIT_DOMAIN:-}"
+append_env_if_missing LIVEKIT_URL "wss://${LIVEKIT_DOMAIN:-}"
+append_env_if_missing LIVEKIT_SIGNALING_BIND 127.0.0.1
+append_env_if_missing LIVEKIT_UDP_PORT_START 50000
+append_env_if_missing LIVEKIT_UDP_PORT_END 50009
+if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
+  sed -i 's/^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$/LIVEKIT_UDP_PORT_END=50009/' .env
+fi
+if grep -q '^  port_range_end: 60000$' deploy/livekit.yaml; then
+  sed -i 's/^  port_range_end: 60000$/  port_range_end: 50009/' deploy/livekit.yaml
+  echo "Intervalo UDP do LiveKit ajustado para 50000-50009 para evitar demora no Docker."
+elif grep -q '^  port_range_end: 51000$' deploy/livekit.yaml; then
+  sed -i 's/^  port_range_end: 51000$/  port_range_end: 50009/' deploy/livekit.yaml
+  echo "Intervalo UDP do LiveKit ajustado para 50000-50009 para evitar demora no Docker."
+fi
+if ! grep -q '^  udp_port:' deploy/livekit.yaml; then
+  sed -i "/^  tcp_port: 7881$/a\\  udp_port: ${LIVEKIT_UDP_MUX_PORT}" deploy/livekit.yaml
+  echo "LiveKit configurado para usar UDP multiplexado na porta ${LIVEKIT_UDP_MUX_PORT}."
+fi
+chmod 600 .env deploy/livekit.yaml
+
+docker compose config --quiet
+docker compose pull
+docker compose up --build -d
+docker compose ps
+
+cat <<'EOF'
+
+Atualização concluída sem remover volumes.
+Verifique os logs com:
+  sudo docker compose logs --tail=100 app minio minio-init caddy livekit
+
+Não use "docker compose down -v": isso apagaria os dados do banco, storage e certificados.
+EOF

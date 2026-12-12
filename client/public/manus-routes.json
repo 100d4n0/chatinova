@@ -1,0 +1,6 @@
+{
+  "routes": [
+    { "path": "/", "title": "Conversas — Nexo Chat" },
+    { "path": "/admin", "title": "Painel da empresa — Nexo Chat" }
+  ]
+}

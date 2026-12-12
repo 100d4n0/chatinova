@@ -1,0 +1,13 @@
+{$CADDY_APP_ADDRESS} {
+	encode zstd gzip
+	handle /{$S3_BUCKET}/* {
+		reverse_proxy minio:9000
+	}
+	handle {
+		reverse_proxy app:3000
+	}
+}
+
+{$CADDY_LIVEKIT_ADDRESS} {
+	reverse_proxy livekit:7880
+}

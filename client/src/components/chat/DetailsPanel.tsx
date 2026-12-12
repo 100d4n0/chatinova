@@ -1,0 +1,242 @@
+import { ChatAvatar } from "@/components/chat/ChatAvatar";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import type { ConversationHeader, MemberView } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  Archive,
+  BellOff,
+  BellRing,
+  Check,
+  Copy,
+  Crown,
+  LogOut,
+  Shield,
+  ShieldOff,
+  UserPlus,
+  X,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+
+type DetailsPanelProps = {
+  header: ConversationHeader;
+  members: MemberView[];
+  meId: number;
+  onClose: () => void;
+  onAddMembers: () => void;
+  onRemoveMember: (member: MemberView) => void;
+  onSetRole: (member: MemberView, role: "admin" | "member") => void;
+  onLeave: () => void;
+  onToggleMute: () => void;
+  onToggleArchive: () => void;
+  onUpdate: (input: { title?: string; description?: string | null }) => void;
+  onOpenDirect: (member: MemberView) => void;
+};
+
+export function DetailsPanel({
+  header,
+  members,
+  meId,
+  onClose,
+  onAddMembers,
+  onRemoveMember,
+  onSetRole,
+  onLeave,
+  onToggleMute,
+  onToggleArchive,
+  onUpdate,
+  onOpenDirect,
+}: DetailsPanelProps) {
+  const { conversation } = header;
+  const isAdmin = conversation.role === "owner" || conversation.role === "admin";
+  const canEdit = isAdmin && conversation.kind !== "direct";
+  const [title, setTitle] = useState(conversation.title);
+  const [description, setDescription] = useState(conversation.description ?? "");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    setTitle(conversation.title);
+    setDescription(conversation.description ?? "");
+  }, [conversation.id, conversation.title, conversation.description]);
+
+  const copyInvite = async () => {
+    if (!conversation.inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(conversation.inviteCode);
+      setCopied(true);
+      toast.success("Código de convite copiado");
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Não foi possível copiar");
+    }
+  };
+
+  return (
+    <aside className="flex h-full w-full flex-col border-l border-cyan-200/10 bg-[#081829]/80 lg:w-[320px]">
+      <header className="flex items-center justify-between border-b border-cyan-200/10 px-4 py-3">
+        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Detalhes</h3>
+        <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8" aria-label="Fechar detalhes">
+          <X className="h-4 w-4" />
+        </Button>
+      </header>
+
+      <div className="chat-scroll flex-1 overflow-y-auto px-4 py-4">
+        <div className="flex flex-col items-center text-center">
+          <ChatAvatar
+            name={conversation.title}
+            src={conversation.avatarUrl}
+            kind={conversation.kind}
+            online={conversation.kind === "direct" ? header.peer?.online : undefined}
+            size="xl"
+          />
+          <h4 className="mt-3 text-[15px] font-semibold">{conversation.title}</h4>
+          <p className="text-[11.5px] text-muted-foreground">
+            {conversation.kind === "channel"
+              ? `Canal · ${conversation.memberCount} inscritos`
+              : conversation.kind === "group"
+                ? `Grupo · ${conversation.memberCount} membros`
+                : header.peer?.lastSeenLabel}
+          </p>
+          {conversation.description ? (
+            <p className="mt-2 text-[12px] leading-relaxed text-slate-300/80">{conversation.description}</p>
+          ) : null}
+        </div>
+
+        {conversation.kind !== "direct" && conversation.inviteCode ? (
+          <div className="mt-4 rounded-xl border border-cyan-200/15 bg-cyan-400/5 p-3">
+            <p className="text-[10.5px] uppercase tracking-wider text-cyan-200/70">Convite</p>
+            <div className="mt-1 flex items-center gap-2">
+              <code className="flex-1 truncate font-mono text-[12.5px] text-cyan-100">{conversation.inviteCode}</code>
+              <Button size="sm" variant="ghost" onClick={copyInvite} className="h-7 px-2 text-cyan-200" aria-label="Copiar convite">
+                {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              </Button>
+            </div>
+            <p className="mt-1 text-[10.5px] text-muted-foreground">Compartilhe este código para novos participantes entrarem.</p>
+          </div>
+        ) : null}
+
+        {canEdit ? (
+          <div className="mt-4 space-y-2 rounded-xl border border-white/8 bg-white/[0.02] p-3">
+            <p className="text-[10.5px] uppercase tracking-wider text-muted-foreground">Administração</p>
+            <Input
+              value={title}
+              onChange={event => setTitle(event.target.value)}
+              className="h-8 border-cyan-200/10 bg-[#0e2239]/70 text-[12.5px]"
+              aria-label="Nome da conversa"
+            />
+            <Textarea
+              value={description}
+              onChange={event => setDescription(event.target.value)}
+              rows={2}
+              placeholder="Descrição"
+              className="resize-none border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
+            />
+            <Button
+              size="sm"
+              onClick={() => onUpdate({ title, description })}
+              disabled={title.trim().length < 2}
+              className="h-8 w-full rounded-lg bg-cyan-400 text-[#04121f] hover:bg-cyan-300"
+            >
+              Salvar alterações
+            </Button>
+          </div>
+        ) : null}
+
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onToggleMute}
+            className="h-9 justify-start border-cyan-200/10 bg-white/[0.02] text-[11.5px] hover:border-cyan-300/30"
+          >
+            {conversation.muted ? <BellRing className="mr-2 h-3.5 w-3.5" /> : <BellOff className="mr-2 h-3.5 w-3.5" />}
+            {conversation.muted ? "Ativar alertas" : "Silenciar"}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onToggleArchive}
+            className="h-9 justify-start border-cyan-200/10 bg-white/[0.02] text-[11.5px] hover:border-cyan-300/30"
+          >
+            <Archive className="mr-2 h-3.5 w-3.5" />
+            {conversation.archived ? "Desarquivar" : "Arquivar"}
+          </Button>
+        </div>
+
+        <div className="mt-5">
+          <div className="flex items-center justify-between">
+            <h5 className="text-[11px] uppercase tracking-wider text-muted-foreground">
+              {conversation.kind === "channel" ? "Inscritos" : "Membros"} · {members.length}
+            </h5>
+            {isAdmin && conversation.kind !== "direct" ? (
+              <Button variant="ghost" size="sm" onClick={onAddMembers} className="h-7 px-2 text-[11px] text-cyan-200">
+                <UserPlus className="mr-1 h-3.5 w-3.5" /> Adicionar
+              </Button>
+            ) : null}
+          </div>
+          <ul className="mt-2 space-y-1">
+            {members.map(member => {
+              const roleLabel = member.role === "owner" ? "dono" : member.role === "admin" ? "admin" : "membro";
+              return (
+                <li key={member.id} className="flex items-center gap-2 rounded-xl px-1.5 py-1.5 hover:bg-white/[0.03]">
+                  <button
+                    type="button"
+                    onClick={() => member.id !== meId && conversation.kind !== "channel" && onOpenDirect(member)}
+                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                  >
+                    <ChatAvatar name={member.name ?? member.username} src={member.avatarUrl} size="sm" online={member.online} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[12.5px]">
+                        {member.name ?? member.username}
+                        {member.id === meId ? <span className="ml-1 text-[10px] text-muted-foreground">(você)</span> : null}
+                      </span>
+                      <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                        @{member.username} · {roleLabel}
+                      </span>
+                    </span>
+                  </button>
+                  {conversation.role === "owner" && member.id !== meId && member.role !== "owner" ? (
+                    <button
+                      type="button"
+                      onClick={() => onSetRole(member, member.role === "admin" ? "member" : "admin")}
+                      className={cn("rounded-full p-1.5 transition", member.role === "admin" ? "text-cyan-300 hover:text-cyan-100" : "text-muted-foreground hover:text-cyan-200")}
+                      aria-label={member.role === "admin" ? "Rebaixar para membro" : "Promover a administrador"}
+                      title={member.role === "admin" ? "Rebaixar para membro" : "Promover a administrador"}
+                    >
+                      {member.role === "admin" ? <Shield className="h-3.5 w-3.5" /> : <ShieldOff className="h-3.5 w-3.5" />}
+                    </button>
+                  ) : member.role === "owner" ? (
+                    <Crown className="mr-1 h-3.5 w-3.5 text-amber-300/80" aria-label="Dono" />
+                  ) : null}
+                  {isAdmin && member.id !== meId && member.role !== "owner" ? (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveMember(member)}
+                      className="rounded-full p-1.5 text-muted-foreground hover:text-rose-300"
+                      aria-label={`Remover ${member.name ?? member.username}`}
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+
+      <div className="border-t border-cyan-200/10 p-3">
+        <Button
+          variant="outline"
+          onClick={onLeave}
+          className="h-9 w-full justify-center border-rose-300/20 bg-rose-400/5 text-[12px] text-rose-200 hover:bg-rose-400/10"
+        >
+          <LogOut className="mr-2 h-3.5 w-3.5" />
+          {conversation.kind === "direct" ? "Apagar conversa" : "Sair da conversa"}
+        </Button>
+      </div>
+    </aside>
+  );
+}

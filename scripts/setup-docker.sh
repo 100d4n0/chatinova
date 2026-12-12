@@ -105,6 +105,7 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing S3_SECRET_ACCESS_KEY "$(openssl rand -hex 32)"
     append_env_if_missing OBJECT_STORE_IMAGE "pgsty/minio:latest"
     append_env_if_missing OBJECT_STORE_CLI_IMAGE "pgsty/mc:latest"
+    append_env_if_missing LIVEKIT_UDP_MUX_PORT 7882
     append_env_if_missing LIVEKIT_UDP_PORT_START 50000
     append_env_if_missing LIVEKIT_UDP_PORT_END 50009
     if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
@@ -146,6 +147,7 @@ OBJECT_STORE_IMAGE="pgsty/minio:latest"
 OBJECT_STORE_CLI_IMAGE="pgsty/mc:latest"
 LIVEKIT_UDP_PORT_START="50000"
 LIVEKIT_UDP_PORT_END="50009"
+LIVEKIT_UDP_MUX_PORT="7882"
 
 umask 077
 cat > .env <<EOF
@@ -167,6 +169,7 @@ S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
 S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
 OBJECT_STORE_IMAGE=${OBJECT_STORE_IMAGE}
 OBJECT_STORE_CLI_IMAGE=${OBJECT_STORE_CLI_IMAGE}
+LIVEKIT_UDP_MUX_PORT=${LIVEKIT_UDP_MUX_PORT}
 LIVEKIT_UDP_PORT_START=${LIVEKIT_UDP_PORT_START}
 LIVEKIT_UDP_PORT_END=${LIVEKIT_UDP_PORT_END}
 # Opcionais: habilitam recursos de IA que ainda usam os serviços Manus.
@@ -184,6 +187,7 @@ keys:
   "${LIVEKIT_API_KEY}": "${LIVEKIT_API_SECRET}"
 rtc:
   tcp_port: 7881
+  udp_port: ${LIVEKIT_UDP_MUX_PORT}
   port_range_start: ${LIVEKIT_UDP_PORT_START}
   port_range_end: ${LIVEKIT_UDP_PORT_END}
   use_external_ip: true
@@ -212,5 +216,5 @@ Instalação iniciada.
   Chamadas:  wss://${LIVEKIT_DOMAIN}
 
 Confirme que DNS aponta para este servidor e que o firewall do provedor permite TCP 80/443,
-TCP 7881, UDP 3478 e UDP ${LIVEKIT_UDP_PORT_START}-${LIVEKIT_UDP_PORT_END}. Confira os logs com: docker compose logs -f app livekit caddy
+TCP 7881, UDP ${LIVEKIT_UDP_MUX_PORT} e UDP 3478. Confira os logs com: docker compose logs -f app livekit caddy
 EOF

@@ -89,8 +89,8 @@ configure_firewall() {
   ufw allow 80/tcp comment 'Nexo Chat HTTP'
   ufw allow 443/tcp comment 'Nexo Chat HTTPS'
   ufw allow 7881/tcp comment 'LiveKit RTC TCP'
+  ufw allow "${LIVEKIT_UDP_MUX_PORT:-7882}/udp" comment 'LiveKit RTC UDP multiplexed'
   ufw allow 3478/udp comment 'LiveKit TURN UDP'
-  ufw allow "${LIVEKIT_UDP_PORT_START:-50000}:${LIVEKIT_UDP_PORT_END:-50009}/udp" comment 'LiveKit media UDP'
   ufw --force enable
 }
 

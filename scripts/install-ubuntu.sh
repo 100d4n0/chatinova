@@ -25,7 +25,15 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl git openssl python3 ufw
+apt-get install -y ca-certificates curl git openssl python3 ufw unattended-upgrades
+
+cat > /etc/apt/apt.conf.d/20chatinova-auto-upgrades <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Download-Upgradeable-Packages "1";
+APT::Periodic::AutocleanInterval "7";
+APT::Periodic::Unattended-Upgrade "1";
+EOF
+systemctl enable --now apt-daily.timer apt-daily-upgrade.timer
 
 if ! command -v docker >/dev/null 2>&1; then
   conflicts=()

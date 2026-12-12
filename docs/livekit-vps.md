@@ -52,8 +52,8 @@ Abra as portas abaixo no firewall do provedor e no firewall do VPS, conforme a c
 | 80 | TCP | Emissão/renovação de certificado TLS |
 | 443 | TCP | HTTPS/WSS e, quando configurado, TURN/TLS |
 | 7881 | TCP | ICE/WebRTC por TCP quando UDP não funciona |
+| 7882 | UDP | Mídia ICE/WebRTC multiplexada em uma única porta |
 | 3478 | UDP | TURN/UDP opcional |
-| 7882 | UDP | Mídia ICE/WebRTC por UDP multiplexado em uma única porta (modo de teste) |
 
 A API/WebSocket na porta 7880 normalmente fica atrás do proxy TLS e não deve ser exposta diretamente à internet. Confirme a configuração final com as portas que o gerador colocou no `livekit.yaml` e no Compose. A rede UDP é essencial: abrir apenas 80/443 não basta para a melhor conectividade de áudio/vídeo.
 

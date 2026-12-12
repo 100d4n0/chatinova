@@ -11,17 +11,17 @@ O Caddy desta stack usa as portas TCP 80/443. Se já houver Nginx, Caddy, Traefi
 ```bash
 git clone https://github.com/100d4n0/chatinova.git
 cd chatinova
-sudo bash scripts/install-ubuntu.sh --app-domain chat.seudominio.com --livekit-domain rtc.seudominio.com
+sudo bash install.sh --app-domain chat.seudominio.com --livekit-domain rtc.seudominio.com
 ```
 
-O script usa o repositório APT oficial do Docker se o Engine ainda não estiver instalado; depois gera segredos locais, prepara LiveKit/Redis, configura o Docker para usar UDP multiplexado em uma única porta (`7882`), configura o UFW sem apagar regras existentes, constrói o app, aplica as migrations e inicia a stack. Esse modo é ideal para teste e poucos usuários. Ele não remove pacotes conflitantes nem sobrescreve arquivos de configuração existentes. Se já houver `/etc/docker/daemon.json`, uma cópia é preservada em `/etc/docker/daemon.json.chatinova.backup` antes da alteração.
+O `install.sh` é o instalador único: instala e configura Docker/Compose, atualizações automáticas do Ubuntu, firewall UFW, MySQL, Redis, MinIO/S3, LiveKit e Caddy. Também configura o Docker para usar UDP multiplexado em uma única porta (`7882`), constrói o app, aplica as migrations e inicia a stack. Esse modo é ideal para teste e poucos usuários. Ele não remove pacotes conflitantes nem sobrescreve arquivos de configuração existentes. Se já houver `/etc/docker/daemon.json`, uma cópia é preservada em `/etc/docker/daemon.json.chatinova.backup` antes da alteração.
 
-Ao concluir, o instalador também habilita `chatinova-update.timer`, que verifica o GitHub e atualiza a aplicação diariamente por volta de 04:00, preservando `.env`, `deploy/livekit.yaml` e os volumes Docker. Para consultar ou desativar:
+Ao concluir, o instalador habilita `chatinova-update.timer`, que verifica o GitHub e atualiza a aplicação e as imagens Docker diariamente por volta de 04:00, preservando `.env`, `deploy/livekit.yaml` e os volumes Docker. O Ubuntu também fica com `unattended-upgrades` habilitado para atualizações automáticas de pacotes. Para consultar:
 
 ```bash
 sudo systemctl status chatinova-update.timer
+sudo systemctl status apt-daily-upgrade.timer
 sudo journalctl -u chatinova-update.service -n 100 --no-pager
-sudo systemctl disable --now chatinova-update.timer
 ```
 
 O UFW libera SSH, HTTP, HTTPS e as portas do LiveKit. O firewall da empresa provedora da VPS é externo e ainda precisa permitir as mesmas portas.

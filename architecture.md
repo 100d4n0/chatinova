@@ -63,7 +63,8 @@ Regras principais:
 ## Estrutura de código
 
 ```
-drizzle/schema.ts            tabelas e índices
+drizzle/schema.ts            esquema Drizzle em TypeScript (fonte única)
+db/*.sql + db/meta/          migrations SQL, snapshots e journal versionados (sem dados de clientes)
 server/db.ts                 pool + usuários
 server/auth/*.ts             senha, sessão, cookie, rate limit
 server/chat/*.ts             conversas, mensagens, presença, permissões, arquivos

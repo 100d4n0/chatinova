@@ -17,7 +17,7 @@ Mensageiro para a empresa de SaaS: unir a simplicidade de uso do WhatsApp (conve
 
 - Lista com busca por título/nome, filtros (todas, não lidas, grupos, canais, arquivadas), contador de não lidas e prévia da última mensagem.
 - Conversa direta 1:1 criada pela busca de pessoas; deduplicada.
-- Chamadas de áudio e vídeo 1:1 continuam disponíveis no cabeçalho das conversas diretas; solicitação recebida, atender, recusar e encerrar, com permissão de microfone/câmera do navegador.
+- Chamadas de áudio e vídeo 1:1 continuam disponíveis no cabeçalho das conversas diretas; solicitação recebida, atender e recusar, com controles visíveis durante a chamada para silenciar/ativar o microfone, ligar/desligar a câmera em vídeo, silenciar/ativar o som recebido e encerrar. O navegador solicita permissão de microfone/câmera.
 - Em grupos, membros podem iniciar chamadas de áudio/vídeo, ver quando há chamada ativa e entrar nela, com limite de 32 participantes. Durante a chamada: silenciar/ativar microfone, ligar/desligar câmera, compartilhar tela pelo navegador, ver participantes e conversar por chat temporário da sala; qualquer participante pode sair e quem iniciou ou um admin/dono pode encerrar para todos. Canais não oferecem chamadas.
 - Grupos: criar com nome/descrição, convidar por link de convite ou adicionando membros, papéis dono/admin/membro, renomear, remover membro, sair.
 - Canais: só administradores publicam; qualquer pessoa entra pelo link/código de convite; leitores não enviam mensagens.

@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
-import { Phone, PhoneOff, Video } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff, Volume2, VolumeX } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -25,6 +25,8 @@ export function CallManager({ userId, children }: { userId: number; children: Re
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [lastSignalId, setLastSignalId] = useState(0);
+  const [microphoneOn, setMicrophoneOn] = useState(true);
+  const [cameraOn, setCameraOn] = useState(true);
   const [speakerOn, setSpeakerOn] = useState(true);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const activeIdRef = useRef<string | null>(null);
@@ -49,6 +51,9 @@ export function CallManager({ userId, children }: { userId: number; children: Re
     localStream?.getTracks().forEach(track => track.stop());
     setLocalStream(null);
     setRemoteStream(null);
+    setMicrophoneOn(true);
+    setCameraOn(true);
+    setSpeakerOn(true);
     pendingCandidatesRef.current = [];
     processedRef.current.clear();
     setLastSignalId(0);
@@ -94,6 +99,9 @@ export function CallManager({ userId, children }: { userId: number; children: Re
       pendingCallRef.current = true;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === "video" });
       setLocalStream(stream);
+      setMicrophoneOn(stream.getAudioTracks().some(track => track.enabled));
+      setCameraOn(mode === "video" && stream.getVideoTracks().some(track => track.enabled));
+      setSpeakerOn(true);
       const result = await startMutation.mutateAsync({ conversationId, mode });
       activeIdRef.current = result.id;
       await utils.chat.callActive.invalidate();
@@ -104,6 +112,9 @@ export function CallManager({ userId, children }: { userId: number; children: Re
         current?.getTracks().forEach(track => track.stop());
         return null;
       });
+      setMicrophoneOn(true);
+      setCameraOn(true);
+      setSpeakerOn(true);
     }
   }, [active, startMutation, utils.chat.callActive]);
 
@@ -112,6 +123,9 @@ export function CallManager({ userId, children }: { userId: number; children: Re
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: active.mode === "video" });
       setLocalStream(stream);
+      setMicrophoneOn(stream.getAudioTracks().some(track => track.enabled));
+      setCameraOn(active.mode === "video" && stream.getVideoTracks().some(track => track.enabled));
+      setSpeakerOn(true);
       await acceptMutation.mutateAsync({ callId: active.id });
       await utils.chat.callActive.invalidate();
     } catch (error) {
@@ -210,6 +224,28 @@ export function CallManager({ userId, children }: { userId: number; children: Re
     })();
   }, [active, callStateQuery.data, signalMutation, userId]);
 
+  const toggleMicrophone = () => {
+    const tracks = localStream?.getAudioTracks() ?? [];
+    if (!tracks.length) {
+      toast.error("O microfone não está disponível nesta chamada");
+      return;
+    }
+    const next = !microphoneOn;
+    tracks.forEach(track => { track.enabled = next; });
+    setMicrophoneOn(next);
+  };
+
+  const toggleCamera = () => {
+    const tracks = localStream?.getVideoTracks() ?? [];
+    if (!tracks.length) {
+      toast.error("A câmera não está disponível nesta chamada");
+      return;
+    }
+    const next = !cameraOn;
+    tracks.forEach(track => { track.enabled = next; });
+    setCameraOn(next);
+  };
+
   useEffect(() => () => {
     pcRef.current?.close();
     localStream?.getTracks().forEach(track => track.stop());
@@ -241,9 +277,43 @@ export function CallManager({ userId, children }: { userId: number; children: Re
               {isIncoming ? `Chamada de ${active.mode === "video" ? "vídeo" : "áudio"} recebida` : isOutgoing ? "Chamando…" : "Em chamada"}
             </p>
             {active.status === "accepted" ? (
-              <div className="mt-5 flex items-center gap-3">
-                <Button variant="outline" className="rounded-full" onClick={() => setSpeakerOn(value => !value)} aria-label="Alternar áudio">{speakerOn ? "Áudio ligado" : "Áudio desligado"}</Button>
-                <Button variant="destructive" size="icon" className="h-12 w-12 rounded-full" onClick={() => void finish("ended")} aria-label="Encerrar chamada"><PhoneOff className="h-5 w-5" /></Button>
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                <Button
+                  variant={microphoneOn ? "outline" : "destructive"}
+                  className="h-14 w-[68px] flex-col gap-1 rounded-2xl px-1"
+                  onClick={toggleMicrophone}
+                  aria-label={microphoneOn ? "Silenciar microfone" : "Ativar microfone"}
+                  aria-pressed={microphoneOn}
+                  title={microphoneOn ? "Silenciar microfone" : "Ativar microfone"}
+                >
+                  {microphoneOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}
+                  <span className="text-[9px]">Microfone</span>
+                </Button>
+                {active.mode === "video" ? (
+                  <Button
+                    variant={cameraOn ? "outline" : "destructive"}
+                    className="h-14 w-[68px] flex-col gap-1 rounded-2xl px-1"
+                    onClick={toggleCamera}
+                    aria-label={cameraOn ? "Desligar câmera" : "Ligar câmera"}
+                    aria-pressed={cameraOn}
+                    title={cameraOn ? "Desligar câmera" : "Ligar câmera"}
+                  >
+                    {cameraOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
+                    <span className="text-[9px]">Câmera</span>
+                  </Button>
+                ) : null}
+                <Button
+                  variant={speakerOn ? "outline" : "destructive"}
+                  className="h-14 w-[68px] flex-col gap-1 rounded-2xl px-1"
+                  onClick={() => setSpeakerOn(value => !value)}
+                  aria-label={speakerOn ? "Silenciar som recebido" : "Ativar som recebido"}
+                  aria-pressed={speakerOn}
+                  title={speakerOn ? "Silenciar som recebido" : "Ativar som recebido"}
+                >
+                  {speakerOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+                  <span className="text-[9px]">Som</span>
+                </Button>
+                <Button variant="destructive" size="icon" className="h-12 w-12 rounded-full" onClick={() => void finish("ended")} aria-label="Encerrar chamada" title="Encerrar chamada"><PhoneOff className="h-5 w-5" /></Button>
               </div>
             ) : isIncoming ? (
               <div className="mt-5 flex items-center gap-4">

@@ -141,23 +141,6 @@ export function GroupCallManager({ children }: { children: ReactNode }) {
                 <DialogTitle className="truncate text-sm font-semibold text-slate-100">{session.conversationTitle}</DialogTitle>
                 <p className="text-[11px] text-slate-400">{session.mode === "video" ? "Áudio e vídeo" : "Áudio"} · até 32 participantes</p>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                {session.canEndForAll ? (
-                  <Button
-                    variant="destructive"
-                    size="sm"
-                    className="h-8 px-2.5 text-[11px] sm:px-3"
-                    onClick={() => void endForEveryone()}
-                    disabled={endMutation.isPending}
-                  >
-                    {endMutation.isPending ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : null}
-                    Encerrar para todos
-                  </Button>
-                ) : null}
-                <Button variant="outline" size="sm" className="h-8 px-3 text-[11px]" onClick={leave}>
-                  Sair
-                </Button>
-              </div>
             </DialogHeader>
             <div data-lk-theme="default" className="nexo-livekit min-h-0 flex-1">
               <Suspense fallback={<div className="flex h-full items-center justify-center gap-2 text-sm text-slate-300"><Loader2 className="h-4 w-4 animate-spin" />Carregando chamada…</div>}>
@@ -165,9 +148,13 @@ export function GroupCallManager({ children }: { children: ReactNode }) {
                   token={session.token}
                   serverUrl={session.serverUrl}
                   mode={session.mode}
+                  canEndForAll={session.canEndForAll}
+                  isEnding={endMutation.isPending}
                   onConnected={() => void utils.chat.groupCallActive.invalidate({ conversationId: session.conversationId })}
                   onDisconnected={handleDisconnected}
                   onError={error => toast.error(error.message || "Falha na conexão com a sala LiveKit")}
+                  onLeave={leave}
+                  onEndForEveryone={() => void endForEveryone()}
                 />
               </Suspense>
             </div>

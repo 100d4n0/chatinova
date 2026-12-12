@@ -48,6 +48,7 @@ pids
 *.seed
 *.pid.lock
 *.bak
+/backups/
 
 # Coverage directory used by tools like istanbul
 coverage/

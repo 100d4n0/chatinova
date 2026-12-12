@@ -67,8 +67,12 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing MINIO_ROOT_PASSWORD "$(openssl rand -hex 32)"
     append_env_if_missing S3_ACCESS_KEY_ID "nxapp$(openssl rand -hex 10)"
     append_env_if_missing S3_SECRET_ACCESS_KEY "$(openssl rand -hex 32)"
+    append_env_if_missing OBJECT_STORE_IMAGE "pgsty/minio:latest"
+    append_env_if_missing OBJECT_STORE_CLI_IMAGE "pgsty/mc:latest"
     chmod 600 .env deploy/livekit.yaml
-    echo "Configuração local preservada; valores S3 ausentes foram gerados localmente. Subindo a stack."
+    echo "Configuração local preservada; valores ausentes foram gerados localmente. Baixando imagens e subindo a stack."
+    docker compose config --quiet
+    docker compose pull
     docker compose up --build -d
     docker compose ps
     exit 0
@@ -90,6 +94,8 @@ MINIO_ROOT_USER="nxroot$(openssl rand -hex 8)"
 MINIO_ROOT_PASSWORD="$(openssl rand -hex 32)"
 S3_ACCESS_KEY_ID="nxapp$(openssl rand -hex 10)"
 S3_SECRET_ACCESS_KEY="$(openssl rand -hex 32)"
+OBJECT_STORE_IMAGE="pgsty/minio:latest"
+OBJECT_STORE_CLI_IMAGE="pgsty/mc:latest"
 
 umask 077
 cat > .env <<EOF
@@ -109,6 +115,8 @@ MINIO_ROOT_USER=${MINIO_ROOT_USER}
 MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD}
 S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
 S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
+OBJECT_STORE_IMAGE=${OBJECT_STORE_IMAGE}
+OBJECT_STORE_CLI_IMAGE=${OBJECT_STORE_CLI_IMAGE}
 # Opcionais: habilitam recursos de IA que ainda usam os serviços Manus.
 MANUS_API_URL=
 MANUS_API_KEY=
@@ -141,6 +149,8 @@ fi
 
 echo "Segredos e configuração LiveKit criados com permissão restrita. Os valores não serão exibidos."
 echo "Subindo os containers; na primeira execução a imagem da aplicação será compilada e as migrations aplicadas."
+docker compose config --quiet
+docker compose pull
 docker compose up --build -d
 docker compose ps
 cat <<EOF

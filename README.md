@@ -16,6 +16,13 @@ sudo bash scripts/install-ubuntu.sh --app-domain chat.seudominio.com --livekit-d
 
 O script usa o repositório APT oficial do Docker se o Engine ainda não estiver instalado; depois gera segredos locais, prepara LiveKit/Redis, constrói o app, aplica as migrations e inicia a stack. Ele não remove pacotes conflitantes nem sobrescreve arquivos de configuração existentes.
 
+Para atualizar uma instalação existente sem apagar banco, arquivos ou certificados:
+
+```bash
+cd /caminho/para/chatinova
+sudo bash scripts/update-docker.sh
+```
+
 ## Instalação com Docker já instalado
 
 Em Ubuntu, Debian ou outro host com Docker Engine, Compose v2 e daemon ativos:
@@ -26,7 +33,7 @@ cd chatinova
 sudo bash scripts/setup-docker.sh --app-domain chat.seudominio.com --livekit-domain rtc.seudominio.com
 ```
 
-A stack inclui Nexo Chat, MySQL, Redis, MinIO, LiveKit e Caddy com certificados TLS automáticos. Banco, Redis, objetos MinIO e Caddy ficam em volumes Docker persistentes. MinIO não publica sua porta de armazenamento à Internet; o Caddy encaminha o caminho do bucket pelo domínio HTTPS do chat. Para acompanhar o estado e os logs:
+A stack inclui Nexo Chat, MySQL, Redis, storage S3 compatível, LiveKit e Caddy com certificados TLS automáticos. O padrão usa `pgsty/minio` (fork compatível mantido pela comunidade) e `pgsty/mc`, porque as imagens antigas `minio/minio` e `minio/mc` deixaram de ser distribuídas no Docker Hub. Banco, Redis, objetos e Caddy ficam em volumes Docker persistentes. O storage não publica sua porta à Internet; o Caddy encaminha o caminho do bucket pelo domínio HTTPS do chat. Para acompanhar o estado e os logs:
 
 ```bash
 sudo docker compose ps
@@ -66,6 +73,7 @@ Chamadas diretas 1:1 continuam sendo chamadas entre navegadores e precisam de HT
 - `pnpm db:migrate`: aplicar migrations existentes. `pnpm db:push`: gerar e aplicar alterações de schema.
 - `pnpm check` / `pnpm test`: verificação de tipos e testes.
 - `docker compose up --build -d`: reconstruir e iniciar a instalação já configurada.
+- `sudo bash scripts/update-docker.sh`: atualizar o código e as imagens preservando os volumes, `.env` e `deploy/livekit.yaml`.
 - `docker compose down`: parar a stack sem apagar volumes. **Não use `docker compose down -v`** se quiser preservar banco e dados.
 
 ## Referências de implantação

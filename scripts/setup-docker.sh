@@ -46,11 +46,47 @@ if [[ "$APP_DOMAIN" == "$LIVEKIT_DOMAIN" ]]; then
   exit 2
 fi
 
-for command in docker openssl; do
+for command in docker openssl python3; do
   command -v "$command" >/dev/null 2>&1 || { echo "Comando obrigatório não encontrado: $command" >&2; exit 1; }
 done
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 não encontrado. Instale o plugin oficial docker-compose-plugin." >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "O daemon Docker não está disponível. Inicie o serviço Docker e tente novamente." >&2; exit 1; }
+
+# LiveKit publishes a large UDP range. Disable Docker's legacy per-port
+# userland proxy, which can time out while creating thousands of UDP mappings.
+configure_docker_networking() {
+  local daemon_json=/etc/docker/daemon.json
+  local backup_json=/etc/docker/daemon.json.chatinova.backup
+  local before after
+  mkdir -p /etc/docker
+  before="$(cat "$daemon_json" 2>/dev/null || true)"
+  if [[ -f "$daemon_json" && ! -f "$backup_json" ]]; then
+    cp -p "$daemon_json" "$backup_json"
+  fi
+  python3 - "$daemon_json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+try:
+    data = json.loads(path.read_text()) if path.exists() else {}
+except json.JSONDecodeError as exc:
+    raise SystemExit(f"/etc/docker/daemon.json inválido: {exc}")
+if not isinstance(data, dict):
+    raise SystemExit("/etc/docker/daemon.json precisa conter um objeto JSON")
+data["userland-proxy"] = False
+path.write_text(json.dumps(data, indent=2) + "\n")
+PY
+  after="$(cat "$daemon_json")"
+  if [[ "$before" != "$after" ]]; then
+    echo "Configurando Docker para o intervalo UDP do LiveKit (userland-proxy=false)."
+    systemctl restart docker
+    docker info >/dev/null 2>&1 || { echo "Docker não voltou após a alteração de daemon.json." >&2; exit 1; }
+  fi
+}
+
+configure_docker_networking
 
 cd "$ROOT_DIR"
 mkdir -p deploy

@@ -14,7 +14,7 @@ cd chatinova
 sudo bash scripts/install-ubuntu.sh --app-domain chat.seudominio.com --livekit-domain rtc.seudominio.com
 ```
 
-O script usa o repositório APT oficial do Docker se o Engine ainda não estiver instalado; depois gera segredos locais, prepara LiveKit/Redis, constrói o app, aplica as migrations e inicia a stack. Ele não remove pacotes conflitantes nem sobrescreve arquivos de configuração existentes.
+O script usa o repositório APT oficial do Docker se o Engine ainda não estiver instalado; depois gera segredos locais, prepara LiveKit/Redis, configura o Docker para publicar com segurança o intervalo UDP de mídia do LiveKit, constrói o app, aplica as migrations e inicia a stack. Ele não remove pacotes conflitantes nem sobrescreve arquivos de configuração existentes. Se já houver `/etc/docker/daemon.json`, uma cópia é preservada em `/etc/docker/daemon.json.chatinova.backup` antes da alteração.
 
 Para atualizar uma instalação existente sem apagar banco, arquivos ou certificados:
 

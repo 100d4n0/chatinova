@@ -1,6 +1,7 @@
 import { BrandMark } from "@/components/chat/ChatAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { setSessionToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { ArrowRight, Check, Copy, KeyRound, Loader2, Lock, Mail, ShieldCheck, User } from "lucide-react";
@@ -27,16 +28,17 @@ export default function Login() {
   const utils = trpc.useUtils();
 
   const login = trpc.auth.login.useMutation({
-    onSuccess: async () => {
+    onSuccess: async data => {
+      setSessionToken(data.token);
       await utils.auth.me.invalidate();
     },
     onError: error => toast.error(error.message),
   });
 
   const register = trpc.auth.register.useMutation({
-    onSuccess: async data => {
+    onSuccess: data => {
+      setSessionToken(data.token);
       setRecoveryCode(data.recoveryCode);
-      await utils.auth.me.invalidate();
     },
     onError: error => toast.error(error.message),
   });
@@ -134,7 +136,10 @@ export default function Login() {
                 </button>
               </div>
               <Button
-                onClick={() => setRecoveryCode(null)}
+                onClick={async () => {
+                  setRecoveryCode(null);
+                  await utils.auth.me.invalidate();
+                }}
                 className="mt-5 h-10 w-full rounded-xl bg-cyan-400 text-[13px] font-medium text-[#04121f] hover:bg-cyan-300"
               >
                 Já guardei, continuar <ArrowRight className="ml-2 h-4 w-4" />

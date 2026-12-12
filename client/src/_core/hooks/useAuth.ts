@@ -1,3 +1,4 @@
+import { clearSessionToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
 import { useCallback } from "react";
 
@@ -17,7 +18,11 @@ export function useAuth() {
   });
 
   const logout = useCallback(async () => {
-    await logoutMutation.mutateAsync();
+    try {
+      await logoutMutation.mutateAsync();
+    } finally {
+      clearSessionToken();
+    }
   }, [logoutMutation]);
 
   return {

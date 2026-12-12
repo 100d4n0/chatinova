@@ -37,7 +37,7 @@ import {
   updateConversation,
 } from "./chat/service";
 import { avatarKey, chatAttachmentKey, isAllowedMime, MAX_ATTACHMENT_BYTES, presignUpload } from "./chat/storage";
-import { SESSION_COOKIE, clearSessionCookie, createSession, revokeAllSessions, revokeSession, setSessionCookie } from "./auth/session";
+import { clearSessionCookie, createSession, revokeAllSessions, revokeSession, setSessionCookie } from "./auth/session";
 import {
   generateRecoveryCode,
   hashPassword,
@@ -46,6 +46,7 @@ import {
   verifyPassword,
 } from "./auth/password";
 import { clearAttempts, registerAttempt } from "./auth/rate-limit";
+import { getRequestToken } from "./auth/session";
 import { getDb } from "./db";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
@@ -134,7 +135,7 @@ const authRouter = router({
       clearAttempts(clientKey(ctx.req, input.email));
 
       const [created] = await d.select().from(users).where(eq(users.id, userId)).limit(1);
-      return { user: account(created), recoveryCode };
+      return { user: account(created), recoveryCode, token };
     }),
 
   login: publicProcedure
@@ -152,13 +153,12 @@ const authRouter = router({
       setSessionCookie(ctx.res, token);
       await d.update(users).set({ lastSeenAt: new Date(), lastSignedIn: new Date() }).where(eq(users.id, user.id));
       clearAttempts(clientKey(ctx.req, input.email));
-      return { user: account({ ...user, lastSeenAt: new Date() }) };
+      return { user: account({ ...user, lastSeenAt: new Date() }), token };
     }),
 
   logout: publicProcedure.mutation(async ({ ctx }) => {
-    const raw = ctx.req.headers.cookie ?? "";
-    const match = new RegExp(`${SESSION_COOKIE}=([^;]+)`).exec(raw);
-    if (match?.[1]) await revokeSession(decodeURIComponent(match[1]));
+    const token = getRequestToken(ctx.req);
+    if (token) await revokeSession(token);
     clearSessionCookie(ctx.res);
     return { success: true } as const;
   }),
@@ -208,9 +208,7 @@ const authRouter = router({
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível");
       await d.update(users).set({ passwordHash: hashPassword(input.newPassword) }).where(eq(users.id, ctx.user.id));
-      const raw = ctx.req.headers.cookie ?? "";
-      const match = new RegExp(`${SESSION_COOKIE}=([^;]+)`).exec(raw);
-      await revokeAllSessions(ctx.user.id, match?.[1] ? decodeURIComponent(match[1]) : undefined);
+      await revokeAllSessions(ctx.user.id, getRequestToken(ctx.req));
       return { ok: true as const };
     }),
 

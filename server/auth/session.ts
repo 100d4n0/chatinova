@@ -54,15 +54,39 @@ export async function findUserBySessionToken(token: string): Promise<User | null
   return rows[0]?.user ?? null;
 }
 
-export async function getUserFromRequest(req: Request): Promise<User | null> {
-  const header = req.headers.cookie;
-  if (!header) return null;
-  let token: string | undefined;
-  try {
-    token = parseCookie(header)[SESSION_COOKIE];
-  } catch {
-    return null;
+export const SESSION_HEADER = "x-nexo-token";
+
+/**
+ * Resolves the session token from, in order: the explicit header used by the
+ * SPA, an Authorization bearer token, a `t` query parameter (file downloads
+ * opened directly in the browser) and finally the cookie. The header and query
+ * fallbacks keep the app usable when the embedded Preview frame blocks
+ * third-party cookies.
+ */
+export function getRequestToken(req: Request): string | undefined {
+  const headerToken = req.headers[SESSION_HEADER];
+  if (typeof headerToken === "string" && headerToken.trim()) return headerToken.trim();
+
+  const authorization = req.headers.authorization;
+  if (authorization?.startsWith("Bearer ")) {
+    const bearer = authorization.slice(7).trim();
+    if (bearer) return bearer;
   }
+
+  const queryToken = typeof req.query?.t === "string" ? req.query.t.trim() : "";
+  if (queryToken) return queryToken;
+
+  const header = req.headers.cookie;
+  if (!header) return undefined;
+  try {
+    return parseCookie(header)[SESSION_COOKIE];
+  } catch {
+    return undefined;
+  }
+}
+
+export async function getUserFromRequest(req: Request): Promise<User | null> {
+  const token = getRequestToken(req);
   if (!token) return null;
   return findUserBySessionToken(token);
 }

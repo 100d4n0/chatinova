@@ -1,5 +1,6 @@
 import { EmojiPicker } from "@/components/chat/EmojiPicker";
 import { formatBytes, formatDuration, formatTime, type MessageView } from "@/lib/format";
+import { withSessionToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
   CornerUpLeft,
@@ -103,7 +104,7 @@ export function MessageBubble({
   }
 
   const own = message.mine;
-  const fileUrl = `/api/files/${message.id}`;
+  const fileUrl = withSessionToken(`/api/files/${message.id}`);
 
   return (
     <div className={cn("group flex w-full gap-2", own ? "flex-row-reverse" : "flex-row")}>

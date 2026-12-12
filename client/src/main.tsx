@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { getSessionToken } from "@/lib/session";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import { createRoot } from "react-dom/client";
@@ -41,7 +42,10 @@ const trpcClient = trpc.createClient({
       url: "/api/trpc",
       transformer: superjson,
       fetch(input, init) {
-        return globalThis.fetch(input, { ...(init ?? {}), credentials: "include" });
+        const token = getSessionToken();
+        const headers = new Headers(init?.headers);
+        if (token) headers.set("x-nexo-token", token);
+        return globalThis.fetch(input, { ...(init ?? {}), headers, credentials: "include" });
       },
     }),
   ],

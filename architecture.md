@@ -2,16 +2,17 @@
 
 ## Visão geral
 
-Nexo Chat é um mensageiro para empresas de SaaS: conversas diretas, grupos e canais de transmissão, com painel administrativo. O produto é uma aplicação web responsiva (mobile-first) que se comporta como app no celular e pode ser instalada como PWA. O mesmo código atende desktop em duas/três colunas e celular em uma coluna com navegação por telas.
+Nexo Chat é um mensageiro para empresas de SaaS: conversas diretas, grupos e canais de transmissão, com painel administrativo. O produto inclui uma aplicação web responsiva (mobile-first), instalável como PWA, e um cliente Android nativo separado. O mesmo código web atende desktop em duas/três colunas e celular em uma coluna com navegação por telas.
 
 Stack do template `web-db-user`:
 
 - **Frontend**: React 19 + Vite + Tailwind CSS 4, componentes Radix/shadcn em `client/src/components/ui`, roteamento com `wouter`, estado de servidor com React Query via tRPC.
 - **Backend**: Express + tRPC v11 (`server/routers.ts`), contexto por requisição com sessão de aplicação.
 - **Banco**: MySQL gerenciado + Drizzle ORM (`drizzle/schema.ts`, consultas em `server/db.ts` e módulos `server/chat/*`).
-- **Arquivos**: object storage da plataforma via presigned S3. Anexos e áudios ficam em `private/chat/...` (só membros da conversa baixam, por URL assinada de curta duração); avatares ficam em `public/avatars/...`.
+- **Arquivos**: MinIO auto-hospedado, compatível com S3, integrado pelo AWS SDK v3 e URLs assinadas. O serviço usa volume Docker persistente e não publica sua porta na Internet; o Caddy encaminha o bucket em path-style no domínio do chat. Anexos ficam em `private/chat/...` e continuam privados, com upload autorizado por membership e download via endpoint autenticado que verifica membership antes de emitir URL curta; só `public/avatars/...` permite leitura anônima. Uploads/downloads não dependem da Manus.
 - **IA**: `invokeLLM` da plataforma (`server/_core/llm.ts`) para resumo de conversas e sugestões de resposta.
 - **PWA**: manifest da plataforma (`platform_default`) + service worker próprio para shell offline e cache leve.
+- **Android nativo**: app independente em `mobile/`, com Expo/React Native, TypeScript e Expo Router. Usa `expo-secure-store` para o token de sessão e chama o backend existente em `/api/trpc` com `x-nexo-token`; polling atualiza conversas e mensagens. A interface usa componentes nativos, sem WebView; esta primeira etapa cobre cadastro/login, lista de conversas e mensagens de texto.
 
 ## Tempo real
 
@@ -23,6 +24,7 @@ A plataforma roda um único processo Node e o proxy do Preview suporta SSE, mas 
 - chamadas 1:1 usam WebRTC ponto a ponto, com sinalização persistida em tabelas `calls`/`call_signals` e consultada por polling autenticado; STUN configurado por padrão, com TURN opcional/recomendado para redes restritivas;
 - chamadas em grupo usam LiveKit auto-hospedado como SFU; backend autentica associação ao grupo e emite JWT de 5 minutos com identidade e nome de sala opacos. `LIVEKIT_API_SECRET` nunca chega ao navegador. `group_call_sessions` guarda apenas o estado corrente/último da sala por grupo; participantes e mídia são fonte de verdade no LiveKit;
 - presença online: `users.lastSeenAt` atualizado no máximo a cada 30 s por usuário; "online" = visto nos últimos 70 s.
+- Android nativo: a lista de conversas atualiza a cada 5 s e a conversa aberta a cada 2 s; ainda não há transporte WebSocket no backend.
 
 Isso entrega a sensação de tempo real sem depender de WebSocket, que o proxy do Preview não garante.
 
@@ -73,6 +75,8 @@ client/src/pages/Chat.tsx    app principal (lista + conversa + detalhes)
 client/src/pages/Admin.tsx   painel da empresa
 client/src/components/chat/* bolhas, compositor, mídia, painéis e gerenciador de chamadas
 client/public/sw.js          service worker
+mobile/src/app/*             login/cadastro, conversas e chat Android nativo
+mobile/src/lib/api.ts        cliente tRPC nativo e token de sessão seguro
 ```
 
 ## Design — "Orbital"

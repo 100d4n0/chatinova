@@ -26,7 +26,7 @@ cd chatinova
 sudo bash scripts/setup-docker.sh --app-domain chat.seudominio.com --livekit-domain rtc.seudominio.com
 ```
 
-A stack inclui Nexo Chat, MySQL, Redis, LiveKit e Caddy com certificados TLS automáticos. Os dados do banco, Redis e Caddy ficam em volumes Docker. Para acompanhar o estado e os logs:
+A stack inclui Nexo Chat, MySQL, Redis, MinIO, LiveKit e Caddy com certificados TLS automáticos. Banco, Redis, objetos MinIO e Caddy ficam em volumes Docker persistentes. MinIO não publica sua porta de armazenamento à Internet; o Caddy encaminha o caminho do bucket pelo domínio HTTPS do chat. Para acompanhar o estado e os logs:
 
 ```bash
 sudo docker compose ps
@@ -37,11 +37,25 @@ Acesse `https://chat.seudominio.com`. O domínio `rtc.seudominio.com` atende sin
 
 A primeira conta cadastrada recebe papel de administrador. O cadastro permanece aberto no código atual: publique o domínio somente se aceitar novos cadastros ou proteja o acesso por uma política externa adequada.
 
+## Aplicativo Android nativo (MVP inicial)
+
+O diretório `mobile/` contém um cliente Expo/React Native com componentes nativos — sem WebView. A primeira etapa inclui cadastro/login, lista de conversas, leitura e envio de mensagens de texto. Chamadas nativas, anexos no app, notificações e recursos avançados ainda não estão implementados; chamadas e anexos continuam disponíveis apenas nos fluxos web existentes.
+
+Configure um backend Nexo Chat acessível pelo dispositivo, copiando `mobile/.env.example` para `mobile/.env` e ajustando `EXPO_PUBLIC_API_URL` para a URL HTTPS do endpoint tRPC (por exemplo, `https://chat.seudominio.com/api/trpc`). Em emulador Android com backend no computador, use `10.0.2.2` em vez de `localhost`; em aparelho físico, o host deve ser alcançável pela rede. Não coloque senhas, tokens ou chaves em variáveis `EXPO_PUBLIC_*`.
+
+```bash
+pnpm --dir mobile install
+pnpm --dir mobile check
+pnpm --dir mobile start
+```
+
+`pnpm --dir mobile android` tenta abrir um emulador Android já instalado. `pnpm --dir mobile export:android` exporta o bundle JavaScript; isso **não** compila nem entrega um APK/AAB. A geração/assinatura do instalador e publicação na Play Store ficam para uma etapa própria.
+
 ## O que está e não está incluído
 
 As conversas e contas usam o MySQL da stack, e as chamadas em grupo usam o LiveKit local com chaves geradas pelo instalador. O script de configuração de mídia não foi testado ponta a ponta em um VPS público; áudio/vídeo reais dependem de DNS, TLS, permissões de microfone/câmera e firewall WebRTC. A captura enviada durante o teste visual mostrou uma chamada 1:1 em estado “Em chamada”, com controles de microfone, som e encerramento visíveis. Isso confirma a renderização dos controles, não a transmissão de áudio: a tentativa feita no navegador do Sandbox encontrou “Requested device not found”.
 
-**Anexos e recursos de IA não são independentes nesta versão.** Upload/download de arquivos e o assistente de IA dependem de `MANUS_API_URL` e `MANUS_API_KEY`. Esses campos ficam vazios por padrão no `.env`; configure-os com credenciais válidas de um serviço compatível antes de usar anexos e IA. Não substitua por chaves de desenvolvimento. Não versione `.env` nem `deploy/livekit.yaml`; ambos contêm segredos. Para editar a configuração, preserve cópias de segurança privadas e rode `sudo docker compose up -d` após a mudança.
+**Anexos e avatares são armazenados no MinIO auto-hospedado.** Anexos ficam privados e só são baixados por URLs curtas emitidas pelo handler autenticado após verificar associação à conversa; apenas `public/avatars/` permite leitura anônima. O instalador gera credenciais locais, provisiona o bucket e persiste objetos em volume Docker. A porta MinIO 9000 não é publicada no host. O assistente de IA ainda pode depender de `MANUS_API_URL` e `MANUS_API_KEY`; esta alteração não migra os recursos de IA. Não versione `.env` nem `deploy/livekit.yaml`, que contêm segredos. Para editar a configuração, preserve cópias de segurança privadas e rode `sudo docker compose up -d` após a mudança.
 
 Chamadas diretas 1:1 continuam sendo chamadas entre navegadores e precisam de HTTPS e conectividade de mídia entre os pares. O LiveKit desta stack habilita UDP de mídia e TURN/UDP; redes muito restritivas que bloqueiam UDP podem exigir uma configuração adicional de TURN/TLS.
 

@@ -38,7 +38,7 @@ import {
   totalUnread,
   updateConversation,
 } from "./chat/service";
-import { avatarKey, chatAttachmentKey, isAllowedMime, MAX_ATTACHMENT_BYTES, presignUpload } from "./chat/storage";
+import { avatarKey, chatAttachmentKey, isAllowedMime, MAX_ATTACHMENT_BYTES, presignUpload, publicAvatarUrl } from "./chat/storage";
 import { clearSessionCookie, createSession, revokeAllSessions, revokeSession, setSessionCookie } from "./auth/session";
 import {
   generateRecoveryCode,
@@ -185,7 +185,7 @@ const authRouter = router({
           .limit(1);
         if (existing[0]) fail("Este nome de usuário já está em uso", "CONFLICT");
       }
-      if (input.avatarUrl && !input.avatarUrl.startsWith("/manus-storage/public/avatars/")) {
+      if (input.avatarUrl && !input.avatarUrl.startsWith(`https://${process.env.APP_DOMAIN}/`)) {
         fail("Endereço de foto inválido");
       }
       await d
@@ -243,8 +243,8 @@ const authRouter = router({
       if (!input.mimeType.startsWith("image/")) fail("Envie uma imagem");
       if (input.size > 4 * 1024 * 1024) fail("A foto pode ter até 4 MB");
       const key = avatarKey(ctx.user.id, input.fileName, input.mimeType);
-      const uploadUrl = await presignUpload(key);
-      return { uploadUrl, publicUrl: `/manus-storage/${key}` };
+      const uploadUrl = await presignUpload(key, input.mimeType);
+      return { uploadUrl, publicUrl: publicAvatarUrl(key) };
     }),
 });
 
@@ -469,7 +469,7 @@ const filesRouter = router({
       const membership = await getMembers(input.conversationId, ctx.user.id);
       if (!membership) fail("Você não participa desta conversa", "FORBIDDEN");
       const key = chatAttachmentKey(input.conversationId, input.fileName, input.mimeType);
-      const uploadUrl = await presignUpload(key);
+      const uploadUrl = await presignUpload(key, input.mimeType);
       return { key, uploadUrl };
     }),
 });

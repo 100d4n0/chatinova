@@ -56,7 +56,19 @@ cd "$ROOT_DIR"
 mkdir -p deploy
 if [[ -e .env || -e deploy/livekit.yaml ]]; then
   if [[ -f .env && -f deploy/livekit.yaml ]]; then
-    echo "Configuração local já existe; ela foi preservada. Subindo a stack sem substituir segredos."
+    umask 077
+    append_env_if_missing() {
+      local name="$1" value="$2"
+      if ! grep -q "^${name}=" .env; then printf '%s=%s\n' "$name" "$value" >> .env; fi
+    }
+    append_env_if_missing S3_BUCKET nexochat-files
+    append_env_if_missing S3_REGION us-east-1
+    append_env_if_missing MINIO_ROOT_USER "nxroot$(openssl rand -hex 8)"
+    append_env_if_missing MINIO_ROOT_PASSWORD "$(openssl rand -hex 32)"
+    append_env_if_missing S3_ACCESS_KEY_ID "nxapp$(openssl rand -hex 10)"
+    append_env_if_missing S3_SECRET_ACCESS_KEY "$(openssl rand -hex 32)"
+    chmod 600 .env deploy/livekit.yaml
+    echo "Configuração local preservada; valores S3 ausentes foram gerados localmente. Subindo a stack."
     docker compose up --build -d
     docker compose ps
     exit 0
@@ -67,11 +79,17 @@ fi
 
 MYSQL_DATABASE="nexochat"
 MYSQL_USER="nexochat"
+S3_BUCKET="nexochat-files"
+S3_REGION="us-east-1"
 MYSQL_PASSWORD="$(openssl rand -hex 24)"
 MYSQL_ROOT_PASSWORD="$(openssl rand -hex 32)"
 REDIS_PASSWORD="$(openssl rand -hex 32)"
 LIVEKIT_API_KEY="NX$(openssl rand -hex 12)"
 LIVEKIT_API_SECRET="$(openssl rand -hex 32)"
+MINIO_ROOT_USER="nxroot$(openssl rand -hex 8)"
+MINIO_ROOT_PASSWORD="$(openssl rand -hex 32)"
+S3_ACCESS_KEY_ID="nxapp$(openssl rand -hex 10)"
+S3_SECRET_ACCESS_KEY="$(openssl rand -hex 32)"
 
 umask 077
 cat > .env <<EOF
@@ -84,7 +102,14 @@ MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
 REDIS_PASSWORD=${REDIS_PASSWORD}
 LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
 LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
-# Opcionais: habilitam IA e anexos usando os serviços Manus.
+# S3/MinIO local para anexos e avatares.
+S3_BUCKET=${S3_BUCKET}
+S3_REGION=${S3_REGION}
+MINIO_ROOT_USER=${MINIO_ROOT_USER}
+MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD}
+S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
+S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
+# Opcionais: habilitam recursos de IA que ainda usam os serviços Manus.
 MANUS_API_URL=
 MANUS_API_KEY=
 EOF

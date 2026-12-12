@@ -1,4 +1,46 @@
 services:
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Defina MINIO_ROOT_USER no .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Defina MINIO_ROOT_PASSWORD no .env}
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/ready >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    networks: [backend]
+
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
+        mc mb --ignore-existing "local/$${S3_BUCKET}"
+        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket","s3:PutObject","s3:GetObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::%s","arn:aws:s3:::%s/*"]}]}' "$${S3_BUCKET}" "$${S3_BUCKET}" >/tmp/app-policy.json
+        mc admin policy info local nexochat-storage >/dev/null 2>&1 || mc admin policy create local nexochat-storage /tmp/app-policy.json
+        mc admin user info local "$${S3_ACCESS_KEY_ID}" >/dev/null 2>&1 || mc admin user add local "$${S3_ACCESS_KEY_ID}" "$${S3_SECRET_ACCESS_KEY}"
+        mc admin policy attach local nexochat-storage --user "$${S3_ACCESS_KEY_ID}"
+        mc anonymous set download "local/$${S3_BUCKET}/public/avatars"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Defina MINIO_ROOT_USER no .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Defina MINIO_ROOT_PASSWORD no .env}
+      S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Defina S3_ACCESS_KEY_ID no .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Defina S3_SECRET_ACCESS_KEY no .env}
+    networks: [backend]
+
   mysql:
     image: mysql:8.4
     restart: unless-stopped
@@ -65,10 +107,18 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Defina LIVEKIT_API_SECRET no .env}
       MANUS_API_URL: ${MANUS_API_URL:-}
       MANUS_API_KEY: ${MANUS_API_KEY:-}
+      APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no .env}
+      S3_ENDPOINT: https://${APP_DOMAIN:?Defina APP_DOMAIN no .env}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Defina S3_ACCESS_KEY_ID no .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Defina S3_SECRET_ACCESS_KEY no .env}
     command: ["sh", "-c", "pnpm db:migrate && node dist/index.js"]
     depends_on:
       mysql:
         condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -84,6 +134,7 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no .env}
       LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?Defina LIVEKIT_DOMAIN no .env}
+      S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
     ports:
       - "80:80/tcp"
       - "443:443/tcp"
@@ -95,6 +146,7 @@ services:
     depends_on:
       - app
       - livekit
+      - minio
     networks:
       - backend
 
@@ -103,6 +155,7 @@ networks:
     driver: bridge
 
 volumes:
+  minio_data:
   mysql_data:
   redis_data:
   caddy_data:

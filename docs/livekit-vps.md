@@ -63,7 +63,7 @@ Os dois serviços podem rodar no mesmo VPS: o Nexo atende HTTP na porta interna 
 
 **Não inicie dois proxies tentando ocupar as portas 80/443.** O gerador LiveKit instala Caddy; se o VPS já tiver Caddy, Nginx, Traefik ou painel usando essas portas, é necessário integrar as rotas num proxy compartilhado antes de subir os dois conjuntos. O suporte TURN/TLS também depende da configuração gerada; não substitua essa configuração por um `reverse_proxy` genérico sem validar o transporte TURN.
 
-Há ainda uma etapa de portabilidade do aplicativo: atualmente uploads de anexos e o assistente de IA usam `MANUS_API_URL`/`MANUS_API_KEY`, enquanto os dados do chat usam MySQL (`DATABASE_URL`). Para o chat ser totalmente independente e instalado em um único `docker compose up`, será preciso escolher/manter um provedor para esses recursos ou migrar anexos para armazenamento compatível com S3 (por exemplo, MinIO) e substituir/configurar a integração de IA. O Compose final deverá incluir esse requisito explicitamente; este guia não afirma que os recursos Manus foram migrados.
+O Compose do Nexo Chat inclui armazenamento auto-hospedado MinIO para anexos e avatares, com bucket persistente e sem publicar a porta de armazenamento diretamente. Downloads privados continuam passando pela autorização do aplicativo. A integração do assistente de IA ainda pode depender de `MANUS_API_URL`/`MANUS_API_KEY`; a migração de arquivos não porta os recursos Manus de IA.
 
 ## Configurar o Nexo Chat para usar o LiveKit
 

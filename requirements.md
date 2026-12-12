@@ -41,11 +41,17 @@ Mensageiro para a empresa de SaaS: unir a simplicidade de uso do WhatsApp (conve
 - Gestão de canais: listar, entrar/sair, publicar aviso rápido.
 - Ação "carregar dados de demonstração" cria time de exemplo com conversas e mensagens.
 
+## Cliente Android nativo
+
+- O aplicativo Android usa React Native/Expo e componentes nativos; não pode ser implementado como WebView.
+- Primeira etapa: cadastro/login, lista de conversas, leitura e envio de mensagens de texto, autenticados pelo backend Nexo Chat.
+- Chamadas de áudio/vídeo nativas, anexos, notificações e os demais recursos avançados não estão incluídos nesta primeira etapa; não confundir essa limitação do cliente com a disponibilidade dos recursos web existentes.
+
 ## Não funcional
 
 - Mobile-first, com três colunas no desktop e barra inferior no celular.
 - PWA instalável com manifest e service worker (shell offline); chamadas 1:1 requerem conexão HTTPS e conectividade WebRTC entre os pares; chamadas em grupo dependem de um LiveKit auto-hospedado acessível por WSS e de mídia WebRTC liberada no firewall.
 - Credenciais LiveKit ficam apenas no backend (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`); sem configuração, o app informa que chamadas em grupo não estão disponíveis.
-- Anexos privados acessíveis apenas a membros da conversa.
+- Anexos privados acessíveis apenas a membros da conversa; anexos e avatares usam armazenamento MinIO auto-hospedado, sem depender dos serviços Manus para upload/download.
 - Interface em português do Brasil.
 - Acessibilidade: foco visível, rótulos ARIA nos botões de ícone, contraste AA.

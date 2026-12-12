@@ -17,7 +17,8 @@ Mensageiro para a empresa de SaaS: unir a simplicidade de uso do WhatsApp (conve
 
 - Lista com busca por título/nome, filtros (todas, não lidas, grupos, canais, arquivadas), contador de não lidas e prévia da última mensagem.
 - Conversa direta 1:1 criada pela busca de pessoas; deduplicada.
-- Chamadas de áudio e vídeo 1:1 disponíveis no cabeçalho das conversas diretas; solicitação recebida, atender, recusar e encerrar, com permissão de microfone/câmera do navegador. Chamadas em grupo não incluídas na primeira versão.
+- Chamadas de áudio e vídeo 1:1 continuam disponíveis no cabeçalho das conversas diretas; solicitação recebida, atender, recusar e encerrar, com permissão de microfone/câmera do navegador.
+- Em grupos, membros podem iniciar chamadas de áudio/vídeo, ver quando há chamada ativa e entrar nela, com limite de 32 participantes. Durante a chamada: silenciar/ativar microfone, ligar/desligar câmera, compartilhar tela pelo navegador, ver participantes e conversar por chat temporário da sala; qualquer participante pode sair e quem iniciou ou um admin/dono pode encerrar para todos. Canais não oferecem chamadas.
 - Grupos: criar com nome/descrição, convidar por link de convite ou adicionando membros, papéis dono/admin/membro, renomear, remover membro, sair.
 - Canais: só administradores publicam; qualquer pessoa entra pelo link/código de convite; leitores não enviam mensagens.
 - Arquivar/desarquivar conversa, silenciar notificações da conversa.
@@ -43,7 +44,8 @@ Mensageiro para a empresa de SaaS: unir a simplicidade de uso do WhatsApp (conve
 ## Não funcional
 
 - Mobile-first, com três colunas no desktop e barra inferior no celular.
-- PWA instalável com manifest e service worker (shell offline); chamadas requerem conexão HTTPS e conectividade WebRTC entre os pares.
+- PWA instalável com manifest e service worker (shell offline); chamadas 1:1 requerem conexão HTTPS e conectividade WebRTC entre os pares; chamadas em grupo dependem de um LiveKit auto-hospedado acessível por WSS e de mídia WebRTC liberada no firewall.
+- Credenciais LiveKit ficam apenas no backend (`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`); sem configuração, o app informa que chamadas em grupo não estão disponíveis.
 - Anexos privados acessíveis apenas a membros da conversa.
 - Interface em português do Brasil.
 - Acessibilidade: foco visível, rótulos ARIA nos botões de ícone, contraste AA.

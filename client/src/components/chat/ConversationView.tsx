@@ -3,6 +3,7 @@ import { Composer } from "@/components/chat/Composer";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { Button } from "@/components/ui/button";
 import { useCallStart } from "@/components/chat/CallManager";
+import { GroupCallControls } from "@/components/chat/GroupCallManager";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -167,6 +168,7 @@ export function ConversationView({
               </Button>
             </>
           ) : null}
+          {conversation.kind === "group" ? <GroupCallControls conversationId={conversation.id} conversationTitle={conversation.title} /> : null}
           <Button
             variant="ghost"
             size="icon"

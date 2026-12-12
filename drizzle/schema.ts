@@ -178,6 +178,21 @@ export const callSignals = mysqlTable(
   table => [index("call_signals_call_idx").on(table.callId, table.id)]
 );
 
+export const groupCallSessions = mysqlTable(
+  "group_call_sessions",
+  {
+    conversationId: int("conversationId").primaryKey(),
+    callId: varchar("callId", { length: 32 }),
+    roomName: varchar("roomName", { length: 64 }),
+    mode: mysqlEnum("mode", ["audio", "video"]).default("audio").notNull(),
+    status: mysqlEnum("status", ["active", "ended"]).default("ended").notNull(),
+    startedBy: int("startedBy"),
+    startedAt: timestamp("startedAt"),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [uniqueIndex("group_call_call_id_idx").on(table.callId)]
+);
+
 export type Conversation = typeof conversations.$inferSelect;
 export type ConversationMember = typeof conversationMembers.$inferSelect;
 export type Message = typeof messages.$inferSelect;

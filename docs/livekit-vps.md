@@ -1,6 +1,6 @@
 # LiveKit no mesmo VPS do Nexo Chat
 
-Este guia prepara o LiveKit Server auto-hospedado para chamadas em grupo. Ele pode compartilhar o VPS com o Nexo Chat, mas o servidor de mídia e o aplicativo ainda não estão integrados: o Nexo Chat atual continua usando chamadas 1:1 WebRTC e ainda não emite tokens LiveKit nem inicia salas de grupo.
+Este guia prepara o LiveKit Server auto-hospedado para chamadas em grupo. A integração do Nexo Chat agora emite tokens temporários no backend e oferece chamadas de grupo sem substituir as chamadas 1:1 existentes. O servidor LiveKit e o fluxo real de mídia ainda precisam ser configurados/testados no VPS.
 
 ## Teste feito nesta máquina
 
@@ -65,9 +65,21 @@ Os dois serviços podem rodar no mesmo VPS: o Nexo atende HTTP na porta interna 
 
 Há ainda uma etapa de portabilidade do aplicativo: atualmente uploads de anexos e o assistente de IA usam `MANUS_API_URL`/`MANUS_API_KEY`, enquanto os dados do chat usam MySQL (`DATABASE_URL`). Para o chat ser totalmente independente e instalado em um único `docker compose up`, será preciso escolher/manter um provedor para esses recursos ou migrar anexos para armazenamento compatível com S3 (por exemplo, MinIO) e substituir/configurar a integração de IA. O Compose final deverá incluir esse requisito explicitamente; este guia não afirma que os recursos Manus foram migrados.
 
-## Integração futura com chamadas em grupo
+## Configurar o Nexo Chat para usar o LiveKit
 
-Quando o LiveKit estiver instalado, a integração do Nexo deve manter `LIVEKIT_URL`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` somente no ambiente do servidor. O backend autenticará o usuário, verificará se ele pertence à conversa/grupo, criará nomes de sala opacos e emitirá tokens temporários com permissões mínimas. O segredo da API nunca vai para o código React, variáveis `VITE_*`, imagem pública ou GitHub. O navegador recebe somente a URL pública WSS e o token temporário do participante.
+Depois de instalar o LiveKit, configure estas variáveis no ambiente do processo Node do Nexo (não no React):
+
+```dotenv
+LIVEKIT_URL=wss://rtc.seudominio.com
+LIVEKIT_API_KEY=<chave gerada pelo LiveKit>
+LIVEKIT_API_SECRET=<segredo gerado pelo LiveKit>
+```
+
+No Docker Compose, use `environment:` ligado a secrets/variáveis protegidas do host ou um `.env` local fora do Git. No Webdev, cadastre os três valores como secrets do projeto. Nunca coloque `LIVEKIT_API_SECRET` em `VITE_*`, no bundle do navegador, no `livekit.yaml` do repositório, em logs ou no GitHub. O navegador recebe apenas a URL WSS e um JWT de participante com validade de 5 minutos.
+
+O backend confere que o usuário pertence a um grupo (canais e conversas diretas não são aceitos), cria uma sala com nome aleatório e limite de 32 participantes, e restringe o fim da sala ao iniciador ou a um admin/dono do grupo. O prefab React do LiveKit inclui controles de microfone, câmera, compartilhamento de tela e chat temporário. Se as variáveis não estiverem configuradas, o endpoint retorna erro explícito em vez de usar credenciais de desenvolvimento.
+
+Após configurar as variáveis e reiniciar o app, teste com dois ou mais dispositivos em redes distintas. A integração de código e os tokens podem ser verificados localmente, mas o teste anterior nesta máquina não cobriu mídia WebRTC real, permissões de navegador, TURN/firewall nem chamada ponta a ponta.
 
 ## Referências oficiais
 

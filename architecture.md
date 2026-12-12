@@ -21,6 +21,7 @@ A plataforma roda um único processo Node e o proxy do Preview suporta SSE, mas 
 - mensagens da conversa aberta: 2 s (pausado quando a aba está oculta);
 - indicador "digitando": mutação leve gravada em memória no servidor (`server/chat/presence.ts`) e consultada no mesmo ciclo;
 - chamadas 1:1 usam WebRTC ponto a ponto, com sinalização persistida em tabelas `calls`/`call_signals` e consultada por polling autenticado; STUN configurado por padrão, com TURN opcional/recomendado para redes restritivas;
+- chamadas em grupo usam LiveKit auto-hospedado como SFU; backend autentica associação ao grupo e emite JWT de 5 minutos com identidade e nome de sala opacos. `LIVEKIT_API_SECRET` nunca chega ao navegador. `group_call_sessions` guarda apenas o estado corrente/último da sala por grupo; participantes e mídia são fonte de verdade no LiveKit;
 - presença online: `users.lastSeenAt` atualizado no máximo a cada 30 s por usuário; "online" = visto nos últimos 70 s.
 
 Isso entrega a sensação de tempo real sem depender de WebSocket, que o proxy do Preview não garante.
@@ -47,6 +48,7 @@ O produto é vendido para os clientes da empresa, então o login é **e-mail e s
 | `reactions` | emoji por usuário e mensagem (único por combinação) |
 | `notifications` | alertas in-app de menções, novas mensagens e publicações em canais |
 | `calls`, `call_signals` | sessão e eventos de sinalização de chamadas WebRTC 1:1 |
+| `group_call_sessions` | estado corrente/último da chamada LiveKit por grupo; sala e identidade são opacas, tokens não são persistidos |
 
 Regras principais:
 
@@ -63,12 +65,13 @@ drizzle/schema.ts            tabelas e índices
 server/db.ts                 pool + usuários
 server/auth/*.ts             senha, sessão, cookie, rate limit
 server/chat/*.ts             conversas, mensagens, presença, permissões, arquivos
+server/chat/group-calls.ts   autorização, estado da sala e tokens temporários LiveKit
 server/routers.ts            tRPC: auth, chat, files, assistant, admin, notifications
 server/_core/index.ts        Express, health, /api/files/:id, estáticos
 client/src/pages/Login.tsx   cadastro/login/recuperação
 client/src/pages/Chat.tsx    app principal (lista + conversa + detalhes)
 client/src/pages/Admin.tsx   painel da empresa
-client/src/components/chat/* bolhas, compositor, mídia, painéis
+client/src/components/chat/* bolhas, compositor, mídia, painéis e gerenciador de chamadas
 client/public/sw.js          service worker
 ```
 

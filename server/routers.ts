@@ -5,6 +5,7 @@ import { z } from "zod";
 import { users } from "../drizzle/schema";
 import { adminListChannels, adminListUsers, adminMetrics, adminSetRole } from "./chat/admin";
 import { acceptCall, addCallSignal, finishCall, getActiveCall, getCallState, startCall, touchCall } from "./chat/calls";
+import { endGroupCall, getActiveGroupCall, joinGroupCall, startGroupCall } from "./chat/group-calls";
 import { suggestReplies, summarizeConversation } from "./chat/assistant";
 import { clearTyping, formatLastSeen, isOnline, markTyping } from "./chat/presence";
 import { seedDemoData } from "./chat/seed";
@@ -273,6 +274,22 @@ const chatRouter = router({
   callSignal: protectedProcedure
     .input(z.object({ callId: z.string().min(1).max(32), kind: z.enum(["offer", "answer", "ice"]), payload: z.unknown() }))
     .mutation(({ input, ctx }) => addCallSignal(ctx.user.id, input.callId, input.kind, input.payload)),
+
+  groupCallActive: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .query(({ input, ctx }) => getActiveGroupCall(ctx.user.id, input.conversationId)),
+
+  groupCallStart: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive(), mode: z.enum(["audio", "video"]) }))
+    .mutation(({ input, ctx }) => startGroupCall(ctx.user.id, input.conversationId, input.mode)),
+
+  groupCallJoin: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => joinGroupCall(ctx.user.id, input.conversationId)),
+
+  groupCallEnd: protectedProcedure
+    .input(z.object({ callId: z.string().min(1).max(32) }))
+    .mutation(({ input, ctx }) => endGroupCall(ctx.user.id, input.callId)),
 
   conversations: protectedProcedure.query(({ ctx }) => listConversations(ctx.user.id)),
 

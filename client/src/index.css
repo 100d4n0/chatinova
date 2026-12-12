@@ -273,3 +273,24 @@
     max-width: 1280px;
   }
 }
+
+.nexo-livekit {
+  --lk-bg: #071322;
+  --lk-bg2: #0b1d33;
+  --lk-bg3: #122a47;
+  --lk-bg4: #16334f;
+  --lk-bg5: #1c3d5d;
+  --lk-accent-bg: #4cc9f0;
+  --lk-accent-fg: #04121f;
+  --lk-accent2: #65d7f7;
+  --lk-danger: #f0567a;
+  --lk-control-bg: #102742;
+  --lk-control-hover-bg: #16334f;
+  --lk-border-color: rgba(124, 184, 232, 0.16);
+  height: 100%;
+  color: #e8f1fa;
+}
+
+.nexo-livekit .lk-video-conference {
+  height: 100%;
+}

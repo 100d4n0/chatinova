@@ -23,6 +23,10 @@ if [[ "${ID:-}" != ubuntu ]]; then
   exit 1
 fi
 
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y ca-certificates curl git openssl python3 ufw
+
 if ! command -v docker >/dev/null 2>&1; then
   conflicts=()
   for package in docker.io docker-compose docker-compose-v2 docker-doc docker-buildx podman-docker containerd runc; do
@@ -36,9 +40,6 @@ if ! command -v docker >/dev/null 2>&1; then
     exit 1
   fi
 
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update
-  apt-get install -y ca-certificates curl
   install -m 0755 -d /etc/apt/keyrings
   if [[ ! -s /etc/apt/keyrings/docker.asc ]]; then
     curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
@@ -66,4 +67,70 @@ fi
 systemctl enable --now docker
 docker info >/dev/null
 
-exec bash "$ROOT_DIR/scripts/setup-docker.sh" "$@"
+bash "$ROOT_DIR/scripts/setup-docker.sh" "$@"
+
+configure_firewall() {
+  echo "Configurando firewall local (UFW). Regras existentes serão preservadas."
+  ufw default deny incoming
+  ufw default allow outgoing
+
+  # Keep the active SSH port reachable to avoid locking out the administrator.
+  ssh_ports="$(sshd -T 2>/dev/null | awk '$1 == "port" {print $2}' | sort -nu || true)"
+  if [[ -z "$ssh_ports" ]]; then ssh_ports="22"; fi
+  while read -r port; do
+    [[ -n "$port" ]] && ufw allow "${port}/tcp" comment 'SSH'
+  done <<< "$ssh_ports"
+
+  ufw allow 80/tcp comment 'Nexo Chat HTTP'
+  ufw allow 443/tcp comment 'Nexo Chat HTTPS'
+  ufw allow 7881/tcp comment 'LiveKit RTC TCP'
+  ufw allow 3478/udp comment 'LiveKit TURN UDP'
+  ufw allow 50000:60000/udp comment 'LiveKit media UDP'
+  ufw --force enable
+}
+
+install_auto_update_timer() {
+  local service=/etc/systemd/system/chatinova-update.service
+  local timer=/etc/systemd/system/chatinova-update.timer
+  cat > "$service" <<EOF
+[Unit]
+Description=Atualiza e reinicia o Nexo Chat a partir do GitHub
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=$ROOT_DIR
+ExecStart=/usr/bin/env bash $ROOT_DIR/scripts/update-docker.sh
+EOF
+  cat > "$timer" <<'EOF'
+[Unit]
+Description=Atualização diária do Nexo Chat
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+Persistent=true
+RandomizedDelaySec=30m
+
+[Install]
+WantedBy=timers.target
+EOF
+  chmod 644 "$service" "$timer"
+  systemctl daemon-reload
+  systemctl enable --now chatinova-update.timer
+}
+
+configure_firewall
+install_auto_update_timer
+
+cat <<EOF
+
+Instalação concluída.
+  Chat:        https://${APP_DOMAIN:-chat.seudominio.com}
+  Atualização: diária, por volta de 04:00 (systemd timer)
+
+Verifique:
+  sudo docker compose ps
+  sudo systemctl status chatinova-update.timer
+  sudo journalctl -u chatinova-update.service -n 100 --no-pager
+EOF

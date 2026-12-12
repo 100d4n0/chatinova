@@ -4,7 +4,7 @@ Aplicação de mensagens em React, Express, tRPC, Drizzle e MySQL, com chamadas 
 
 ## Instalação em Ubuntu
 
-Recomendado: Ubuntu Server 22.04 ou 24.04, acesso `sudo`, pelo menos dois nomes DNS apontados para o IP público do servidor (um para o chat e outro para o LiveKit), e portas TCP 80/443, TCP 7881 e UDP 3478/50000–60000 permitidas no firewall do provedor. O instalador não altera as regras do firewall.
+Recomendado: Ubuntu Server 22.04 ou 24.04, acesso `sudo`, pelo menos dois nomes DNS apontados para o IP público do servidor (um para o chat e outro para o LiveKit), e portas TCP 80/443, TCP 7881 e UDP 3478/50000–60000 permitidas no firewall do provedor. O instalador configura o UFW local, mas o firewall do provedor precisa ser liberado separadamente.
 
 O Caddy desta stack usa as portas TCP 80/443. Se já houver Nginx, Caddy, Traefik ou outro serviço ocupando essas portas, integre os domínios ao proxy existente antes de instalar; não execute dois proxies tentando publicar as mesmas portas.
 
@@ -14,7 +14,17 @@ cd chatinova
 sudo bash scripts/install-ubuntu.sh --app-domain chat.seudominio.com --livekit-domain rtc.seudominio.com
 ```
 
-O script usa o repositório APT oficial do Docker se o Engine ainda não estiver instalado; depois gera segredos locais, prepara LiveKit/Redis, configura o Docker para publicar com segurança o intervalo UDP de mídia do LiveKit, constrói o app, aplica as migrations e inicia a stack. Ele não remove pacotes conflitantes nem sobrescreve arquivos de configuração existentes. Se já houver `/etc/docker/daemon.json`, uma cópia é preservada em `/etc/docker/daemon.json.chatinova.backup` antes da alteração.
+O script usa o repositório APT oficial do Docker se o Engine ainda não estiver instalado; depois gera segredos locais, prepara LiveKit/Redis, configura o Docker para publicar com segurança o intervalo UDP de mídia do LiveKit, configura o UFW sem apagar regras existentes, constrói o app, aplica as migrations e inicia a stack. Ele não remove pacotes conflitantes nem sobrescreve arquivos de configuração existentes. Se já houver `/etc/docker/daemon.json`, uma cópia é preservada em `/etc/docker/daemon.json.chatinova.backup` antes da alteração.
+
+Ao concluir, o instalador também habilita `chatinova-update.timer`, que verifica o GitHub e atualiza a aplicação diariamente por volta de 04:00, preservando `.env`, `deploy/livekit.yaml` e os volumes Docker. Para consultar ou desativar:
+
+```bash
+sudo systemctl status chatinova-update.timer
+sudo journalctl -u chatinova-update.service -n 100 --no-pager
+sudo systemctl disable --now chatinova-update.timer
+```
+
+O UFW libera SSH, HTTP, HTTPS e as portas do LiveKit. O firewall da empresa provedora da VPS é externo e ainda precisa permitir as mesmas portas.
 
 Para atualizar uma instalação existente sem apagar banco, arquivos ou certificados:
 

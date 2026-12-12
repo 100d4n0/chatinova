@@ -46,12 +46,31 @@ export async function findUserBySessionToken(token: string): Promise<User | null
   const db = await getDb();
   if (!db || !token) return null;
   const rows = await db
-    .select({ user: users, expiresAt: sessions.expiresAt })
+    .select({
+      user: {
+        id: users.id,
+        openId: users.openId,
+        username: users.username,
+        name: users.name,
+        email: users.email,
+        passwordHash: users.passwordHash,
+        recoveryCodeHash: users.recoveryCodeHash,
+        avatarUrl: users.avatarUrl,
+        bio: users.bio,
+        loginMethod: users.loginMethod,
+        role: users.role,
+        lastSeenAt: users.lastSeenAt,
+        createdAt: users.createdAt,
+        updatedAt: users.updatedAt,
+        lastSignedIn: users.lastSignedIn,
+      },
+      expiresAt: sessions.expiresAt,
+    })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, sha256(token)), gt(sessions.expiresAt, new Date())))
     .limit(1);
-  return rows[0]?.user ?? null;
+  return rows[0] ? { ...rows[0].user, phone: null } : null;
 }
 
 export const SESSION_HEADER = "x-nexo-token";

@@ -12,7 +12,7 @@ import {
   type Message,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
-import { normalizePhoneSearch, normalizeUsernameSearch } from "../auth/phone";
+import { isPhoneColumnMissing, normalizePhoneSearch, normalizeUsernameSearch } from "../auth/phone";
 import { canModerateMessages, canPost, directKeyFor, getMembership, isAdminRole, type MemberRole } from "./permissions";
 import { formatLastSeen, isOnline, typingUserIds } from "./presence";
 
@@ -919,19 +919,32 @@ export async function searchUsers(userId: number, query: string): Promise<Public
       : []),
   ];
   const searchCondition = or(...conditions);
-  const rows = await d
-    .select({
-      id: users.id,
-      name: users.name,
-      username: users.username,
-      avatarUrl: users.avatarUrl,
-      bio: users.bio,
-      lastSeenAt: users.lastSeenAt,
-    })
-    .from(users)
-    .where(and(ne(users.id, userId), searchCondition))
-    .orderBy(desc(users.lastSeenAt))
-    .limit(12);
+  const selection = {
+    id: users.id,
+    name: users.name,
+    username: users.username,
+    avatarUrl: users.avatarUrl,
+    bio: users.bio,
+    lastSeenAt: users.lastSeenAt,
+  };
+  let rows;
+  try {
+    rows = await d
+      .select(selection)
+      .from(users)
+      .where(and(ne(users.id, userId), searchCondition))
+      .orderBy(desc(users.lastSeenAt))
+      .limit(12);
+  } catch (error) {
+    if (!phone || !isPhoneColumnMissing(error)) throw error;
+    if (!username) return [];
+    rows = await d
+      .select(selection)
+      .from(users)
+      .where(and(ne(users.id, userId), eq(users.username, username)))
+      .orderBy(desc(users.lastSeenAt))
+      .limit(12);
+  }
   return rows.map(toPublicUser);
 }
 

@@ -49,13 +49,27 @@ import {
 } from "./auth/password";
 import { clearAttempts, registerAttempt } from "./auth/rate-limit";
 import { getRequestToken } from "./auth/session";
-import { normalizePhone } from "./auth/phone";
+import { isPhoneColumnMissing, normalizePhone } from "./auth/phone";
 import { getDb } from "./db";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import type { User } from "../drizzle/schema";
 
-function account(user: User) {
+type AccountFields = Pick<User, "id" | "name" | "username" | "email" | "avatarUrl" | "bio" | "role" | "lastSeenAt" | "createdAt">;
+
+const accountFields = {
+  id: users.id,
+  name: users.name,
+  username: users.username,
+  email: users.email,
+  avatarUrl: users.avatarUrl,
+  bio: users.bio,
+  role: users.role,
+  lastSeenAt: users.lastSeenAt,
+  createdAt: users.createdAt,
+};
+
+function account(user: AccountFields) {
   return {
     id: user.id,
     name: user.name,
@@ -112,7 +126,13 @@ const authRouter = router({
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível");
       if (phone) {
-        const existingPhone = await d.select({ id: users.id }).from(users).where(eq(users.phone, phone)).limit(1);
+        let existingPhone;
+        try {
+          existingPhone = await d.select({ id: users.id }).from(users).where(eq(users.phone, phone)).limit(1);
+        } catch (error) {
+          if (isPhoneColumnMissing(error)) fail("Cadastro por telefone estará disponível após aplicar a migration do banco");
+          throw error;
+        }
         if (existingPhone[0]) fail("Este telefone já está cadastrado", "CONFLICT");
       }
       const existingEmail = await d.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
@@ -133,7 +153,7 @@ const authRouter = router({
         name: input.name,
         email: input.email,
         username: input.username,
-        phone,
+        ...(phone ? { phone } : {}),
         passwordHash: hashPassword(input.password),
         recoveryCodeHash: hashRecoveryCode(recoveryCode),
         role,
@@ -145,7 +165,7 @@ const authRouter = router({
       setSessionCookie(ctx.res, token);
       clearAttempts(clientKey(ctx.req, input.email));
 
-      const [created] = await d.select().from(users).where(eq(users.id, userId)).limit(1);
+      const [created] = await d.select(accountFields).from(users).where(eq(users.id, userId)).limit(1);
       return { user: account(created), recoveryCode, token };
     }),
 
@@ -156,7 +176,11 @@ const authRouter = router({
       if (!limit.allowed) fail(`Muitas tentativas. Tente novamente em ${limit.retryAfterSec}s.`, "FORBIDDEN");
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível");
-      const [user] = await d.select().from(users).where(eq(users.email, input.email)).limit(1);
+      const [user] = await d
+        .select({ ...accountFields, passwordHash: users.passwordHash })
+        .from(users)
+        .where(eq(users.email, input.email))
+        .limit(1);
       if (!user || !verifyPassword(input.password, user.passwordHash)) {
         fail("E-mail ou senha incorretos", "UNAUTHORIZED");
       }
@@ -206,7 +230,7 @@ const authRouter = router({
           ...(input.avatarUrl !== undefined ? { avatarUrl: input.avatarUrl } : {}),
         })
         .where(eq(users.id, ctx.user.id));
-      const [updated] = await d.select().from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      const [updated] = await d.select(accountFields).from(users).where(eq(users.id, ctx.user.id)).limit(1);
       return account(updated);
     }),
 
@@ -232,7 +256,11 @@ const authRouter = router({
       if (problem) fail(problem);
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível");
-      const [user] = await d.select().from(users).where(eq(users.email, input.email)).limit(1);
+      const [user] = await d
+        .select({ id: users.id, recoveryCodeHash: users.recoveryCodeHash })
+        .from(users)
+        .where(eq(users.email, input.email))
+        .limit(1);
       if (!user || !user.recoveryCodeHash || user.recoveryCodeHash !== hashRecoveryCode(input.recoveryCode)) {
         fail("E-mail ou código de recuperação inválidos", "UNAUTHORIZED");
       }

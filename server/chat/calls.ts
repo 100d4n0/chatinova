@@ -52,7 +52,11 @@ export async function getActiveCall(userId: number) {
   if (!rows.length) return null;
   const call = rows[0];
   const peerId = call.callerId === userId ? call.calleeId : call.callerId;
-  const [peer] = await d.select().from(users).where(eq(users.id, peerId)).limit(1);
+  const [peer] = await d
+    .select({ id: users.id, name: users.name, username: users.username, avatarUrl: users.avatarUrl })
+    .from(users)
+    .where(eq(users.id, peerId))
+    .limit(1);
   if (!peer) return null;
   return {
     id: call.id,

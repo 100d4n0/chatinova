@@ -9,7 +9,7 @@ import {
   verifyPassword,
 } from "../auth/password";
 import { registerAttempt, clearAttempts } from "../auth/rate-limit";
-import { normalizePhone, normalizePhoneSearch, normalizeUsernameSearch } from "../auth/phone";
+import { isPhoneColumnMissing, normalizePhone, normalizePhoneSearch, normalizeUsernameSearch } from "../auth/phone";
 import { canManageConversation, canModerateMessages, canPost, directKeyFor } from "./permissions";
 import { messagePreview, searchUsers } from "./service";
 
@@ -111,6 +111,11 @@ describe("user discovery privacy", () => {
     expect(normalizeUsernameSearch("@Breno.suporte")).toBe("breno.suporte");
     expect(normalizeUsernameSearch("%%%")).toBeNull();
     expect(normalizeUsernameSearch("ab")).toBeNull();
+  });
+
+  it("recognizes an unapplied phone column migration", () => {
+    expect(isPhoneColumnMissing({ code: "ER_BAD_FIELD_ERROR", message: "Unknown column 'users.phone' in where clause" })).toBe(true);
+    expect(isPhoneColumnMissing({ code: "ER_BAD_FIELD_ERROR", message: "Unknown column 'users.email'" })).toBe(false);
   });
 });
 

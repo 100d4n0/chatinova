@@ -4,11 +4,12 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_DOMAIN=""
 LIVEKIT_DOMAIN=""
+LOCAL_HTTP=false
 
 usage() {
   cat <<'EOF'
 Uso:
-  sudo bash scripts/setup-docker.sh --app-domain chat.exemplo.com --livekit-domain rtc.exemplo.com
+  sudo bash scripts/setup-docker.sh --app-domain chat.exemplo.com --livekit-domain rtc.exemplo.com [--local-http]
 
 Cria .env e deploy/livekit.yaml (segredos locais, não versionados) e inicia a stack.
 EOF
@@ -22,6 +23,8 @@ while (($#)); do
     --livekit-domain)
       [[ $# -ge 2 ]] || { usage >&2; exit 2; }
       LIVEKIT_DOMAIN="$2"; shift 2 ;;
+    --local-http)
+      LOCAL_HTTP=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Argumento desconhecido: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -44,6 +47,15 @@ fi
 if [[ "$APP_DOMAIN" == "$LIVEKIT_DOMAIN" ]]; then
   echo "O domínio do chat e o domínio do LiveKit devem ser diferentes." >&2
   exit 2
+fi
+
+CADDY_APP_ADDRESS="$APP_DOMAIN"
+CADDY_LIVEKIT_ADDRESS="$LIVEKIT_DOMAIN"
+LIVEKIT_URL="wss://${LIVEKIT_DOMAIN}"
+if [[ "$LOCAL_HTTP" == true ]]; then
+  CADDY_APP_ADDRESS="http://${APP_DOMAIN}"
+  CADDY_LIVEKIT_ADDRESS="http://${LIVEKIT_DOMAIN}"
+  LIVEKIT_URL="ws://${LIVEKIT_DOMAIN}"
 fi
 
 for command in docker openssl python3; do
@@ -106,6 +118,9 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing OBJECT_STORE_IMAGE "pgsty/minio:latest"
     append_env_if_missing OBJECT_STORE_CLI_IMAGE "pgsty/mc:latest"
     append_env_if_missing LIVEKIT_UDP_MUX_PORT 7882
+    append_env_if_missing CADDY_APP_ADDRESS "$CADDY_APP_ADDRESS"
+    append_env_if_missing CADDY_LIVEKIT_ADDRESS "$CADDY_LIVEKIT_ADDRESS"
+    append_env_if_missing LIVEKIT_URL "$LIVEKIT_URL"
     append_env_if_missing LIVEKIT_UDP_PORT_START 50000
     append_env_if_missing LIVEKIT_UDP_PORT_END 50009
     if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
@@ -148,11 +163,17 @@ OBJECT_STORE_CLI_IMAGE="pgsty/mc:latest"
 LIVEKIT_UDP_PORT_START="50000"
 LIVEKIT_UDP_PORT_END="50009"
 LIVEKIT_UDP_MUX_PORT="7882"
+CADDY_APP_ADDRESS="${CADDY_APP_ADDRESS}"
+CADDY_LIVEKIT_ADDRESS="${CADDY_LIVEKIT_ADDRESS}"
+LIVEKIT_URL="${LIVEKIT_URL}"
 
 umask 077
 cat > .env <<EOF
 APP_DOMAIN=${APP_DOMAIN}
 LIVEKIT_DOMAIN=${LIVEKIT_DOMAIN}
+CADDY_APP_ADDRESS=${CADDY_APP_ADDRESS}
+CADDY_LIVEKIT_ADDRESS=${CADDY_LIVEKIT_ADDRESS}
+LIVEKIT_URL=${LIVEKIT_URL}
 MYSQL_DATABASE=${MYSQL_DATABASE}
 MYSQL_USER=${MYSQL_USER}
 MYSQL_PASSWORD=${MYSQL_PASSWORD}

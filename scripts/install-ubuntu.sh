@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  echo "Uso: sudo bash scripts/install-ubuntu.sh --app-domain chat.exemplo.com --livekit-domain rtc.exemplo.com"
+  echo "Uso: sudo bash install.sh --app-domain chat.exemplo.com --livekit-domain rtc.exemplo.com [--local-http]"
   exit 0
 fi
 

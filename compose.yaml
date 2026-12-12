@@ -104,7 +104,7 @@ services:
       NODE_ENV: production
       PORT: "3000"
       DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}
-      LIVEKIT_URL: wss://${LIVEKIT_DOMAIN:?Defina LIVEKIT_DOMAIN no .env}
+      LIVEKIT_URL: ${LIVEKIT_URL:?Defina LIVEKIT_URL no .env}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Defina LIVEKIT_API_KEY no .env}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Defina LIVEKIT_API_SECRET no .env}
       MANUS_API_URL: ${MANUS_API_URL:-}
@@ -136,6 +136,8 @@ services:
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no .env}
       LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?Defina LIVEKIT_DOMAIN no .env}
+      CADDY_APP_ADDRESS: ${CADDY_APP_ADDRESS:?Defina CADDY_APP_ADDRESS no .env}
+      CADDY_LIVEKIT_ADDRESS: ${CADDY_LIVEKIT_ADDRESS:?Defina CADDY_LIVEKIT_ADDRESS no .env}
       S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
     ports:
       - "80:80/tcp"

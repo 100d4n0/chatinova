@@ -5,11 +5,13 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_DOMAIN=""
 LIVEKIT_DOMAIN=""
 LOCAL_HTTP=false
+DIRECT_LIVEKIT=false
+LOCAL_HTTP=false
 
 usage() {
   cat <<'EOF'
 Uso:
-  sudo bash scripts/setup-docker.sh --app-domain chat.exemplo.com --livekit-domain rtc.exemplo.com [--local-http]
+  sudo bash scripts/setup-docker.sh --app-domain chat.exemplo.com --livekit-domain rtc.exemplo.com [--local-http] [--direct-livekit]
 
 Cria .env e deploy/livekit.yaml (segredos locais, não versionados) e inicia a stack.
 EOF
@@ -25,6 +27,8 @@ while (($#)); do
       LIVEKIT_DOMAIN="$2"; shift 2 ;;
     --local-http)
       LOCAL_HTTP=true; shift ;;
+    --direct-livekit)
+      DIRECT_LIVEKIT=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Argumento desconhecido: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -44,7 +48,7 @@ if ! valid_domain "$APP_DOMAIN" || ! valid_domain "$LIVEKIT_DOMAIN"; then
   echo "Informe dois nomes DNS válidos, por exemplo chat.exemplo.com e rtc.exemplo.com." >&2
   exit 2
 fi
-if [[ "$APP_DOMAIN" == "$LIVEKIT_DOMAIN" ]]; then
+if [[ "$APP_DOMAIN" == "$LIVEKIT_DOMAIN" && "$DIRECT_LIVEKIT" != true ]]; then
   echo "O domínio do chat e o domínio do LiveKit devem ser diferentes." >&2
   exit 2
 fi
@@ -52,11 +56,34 @@ fi
 CADDY_APP_ADDRESS="$APP_DOMAIN"
 CADDY_LIVEKIT_ADDRESS="$LIVEKIT_DOMAIN"
 LIVEKIT_URL="wss://${LIVEKIT_DOMAIN}"
+LIVEKIT_SIGNALING_BIND="127.0.0.1"
 if [[ "$LOCAL_HTTP" == true ]]; then
   CADDY_APP_ADDRESS="http://${APP_DOMAIN}"
   CADDY_LIVEKIT_ADDRESS="http://${LIVEKIT_DOMAIN}"
   LIVEKIT_URL="ws://${LIVEKIT_DOMAIN}"
 fi
+if [[ "$DIRECT_LIVEKIT" == true ]]; then
+  LIVEKIT_URL="ws://${LIVEKIT_DOMAIN}:7880"
+  LIVEKIT_SIGNALING_BIND="0.0.0.0"
+fi
+
+write_direct_caddyfile() {
+  [[ "$DIRECT_LIVEKIT" == true ]] || return 0
+  if [[ -f deploy/Caddyfile && ! -f deploy/Caddyfile.chatinova.backup ]]; then
+    cp -p deploy/Caddyfile deploy/Caddyfile.chatinova.backup
+  fi
+  cat > deploy/Caddyfile <<'EOF'
+{$CADDY_APP_ADDRESS} {
+  encode zstd gzip
+  handle /{$S3_BUCKET}/* {
+    reverse_proxy minio:9000
+  }
+  handle {
+    reverse_proxy app:3000
+  }
+}
+EOF
+}
 
 for command in docker openssl python3; do
   command -v "$command" >/dev/null 2>&1 || { echo "Comando obrigatório não encontrado: $command" >&2; exit 1; }
@@ -121,6 +148,10 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing CADDY_APP_ADDRESS "$CADDY_APP_ADDRESS"
     append_env_if_missing CADDY_LIVEKIT_ADDRESS "$CADDY_LIVEKIT_ADDRESS"
     append_env_if_missing LIVEKIT_URL "$LIVEKIT_URL"
+    append_env_if_missing LIVEKIT_SIGNALING_BIND "$LIVEKIT_SIGNALING_BIND"
+    if [[ "$DIRECT_LIVEKIT" == true ]]; then
+      sed -i "s|^LIVEKIT_URL=.*|LIVEKIT_URL=${LIVEKIT_URL}|; s|^LIVEKIT_SIGNALING_BIND=.*|LIVEKIT_SIGNALING_BIND=${LIVEKIT_SIGNALING_BIND}|" .env
+    fi
     append_env_if_missing LIVEKIT_UDP_PORT_START 50000
     append_env_if_missing LIVEKIT_UDP_PORT_END 50009
     if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
@@ -133,6 +164,7 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
       sed -i 's/^  port_range_end: 51000$/  port_range_end: 50009/' deploy/livekit.yaml
       echo "Intervalo UDP do LiveKit ajustado para 50000-50009 para evitar demora no Docker."
     fi
+    write_direct_caddyfile
     chmod 600 .env deploy/livekit.yaml
     echo "Configuração local preservada; valores ausentes foram gerados localmente. Baixando imagens e subindo a stack."
     docker compose config --quiet
@@ -166,6 +198,7 @@ LIVEKIT_UDP_MUX_PORT="7882"
 CADDY_APP_ADDRESS="${CADDY_APP_ADDRESS}"
 CADDY_LIVEKIT_ADDRESS="${CADDY_LIVEKIT_ADDRESS}"
 LIVEKIT_URL="${LIVEKIT_URL}"
+LIVEKIT_SIGNALING_BIND="${LIVEKIT_SIGNALING_BIND}"
 
 umask 077
 cat > .env <<EOF
@@ -174,6 +207,7 @@ LIVEKIT_DOMAIN=${LIVEKIT_DOMAIN}
 CADDY_APP_ADDRESS=${CADDY_APP_ADDRESS}
 CADDY_LIVEKIT_ADDRESS=${CADDY_LIVEKIT_ADDRESS}
 LIVEKIT_URL=${LIVEKIT_URL}
+LIVEKIT_SIGNALING_BIND=${LIVEKIT_SIGNALING_BIND}
 MYSQL_DATABASE=${MYSQL_DATABASE}
 MYSQL_USER=${MYSQL_USER}
 MYSQL_PASSWORD=${MYSQL_PASSWORD}
@@ -216,6 +250,7 @@ turn:
   enabled: true
   udp_port: 3478
 EOF
+write_direct_caddyfile
 chmod 600 .env deploy/livekit.yaml
 
 # Preserve ownership for the person who invoked sudo, while keeping secrets private.

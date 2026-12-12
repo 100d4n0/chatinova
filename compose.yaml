@@ -86,6 +86,7 @@ services:
     volumes:
       - ./deploy/livekit.yaml:/etc/livekit.yaml:ro
     ports:
+      - "${LIVEKIT_SIGNALING_BIND:-127.0.0.1}:7880:7880/tcp"
       - "7881:7881/tcp"
       - "3478:3478/udp"
       - "${LIVEKIT_UDP_MUX_PORT:-7882}:${LIVEKIT_UDP_MUX_PORT:-7882}/udp"

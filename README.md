@@ -27,6 +27,18 @@ sudo bash install.sh \
 
 Acesse `http://chat.192.168.1.15.nip.io` a partir de um dispositivo na mesma rede. Câmera e microfone podem continuar bloqueados por navegadores em HTTP; para chamadas completas, use HTTPS local ou um domínio público.
 
+Para testar sem `.nip.io`, use o LiveKit diretamente na porta 7880, com o mesmo IP local:
+
+```bash
+sudo bash install.sh \
+  --app-domain 192.168.1.15 \
+  --livekit-domain 192.168.1.15 \
+  --local-http \
+  --direct-livekit
+```
+
+Nesse modo, use `http://192.168.1.15` para o chat e `ws://192.168.1.15:7880` para o LiveKit. Libere TCP 7880 na rede local. Esse modo é apenas para teste; chamadas WebRTC podem exigir HTTPS em navegadores móveis.
+
 Ao concluir, o instalador habilita `chatinova-update.timer`, que verifica o GitHub e atualiza a aplicação e as imagens Docker diariamente por volta de 04:00, preservando `.env`, `deploy/livekit.yaml` e os volumes Docker. O Ubuntu também fica com `unattended-upgrades` habilitado para atualizações automáticas de pacotes. Para consultar:
 
 ```bash

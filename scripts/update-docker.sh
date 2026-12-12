@@ -91,6 +91,7 @@ append_env_if_missing LIVEKIT_UDP_MUX_PORT 7882
 append_env_if_missing CADDY_APP_ADDRESS "${APP_DOMAIN:-}"
 append_env_if_missing CADDY_LIVEKIT_ADDRESS "${LIVEKIT_DOMAIN:-}"
 append_env_if_missing LIVEKIT_URL "wss://${LIVEKIT_DOMAIN:-}"
+append_env_if_missing LIVEKIT_SIGNALING_BIND 127.0.0.1
 append_env_if_missing LIVEKIT_UDP_PORT_START 50000
 append_env_if_missing LIVEKIT_UDP_PORT_END 50009
 if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then

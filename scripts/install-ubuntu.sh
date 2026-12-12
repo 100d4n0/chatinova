@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  echo "Uso: sudo bash install.sh --app-domain chat.exemplo.com --livekit-domain rtc.exemplo.com [--local-http]"
+  echo "Uso: sudo bash install.sh --app-domain chat.exemplo.com --livekit-domain rtc.exemplo.com [--local-http] [--direct-livekit]"
   exit 0
 fi
 
@@ -82,6 +82,11 @@ set -a
 . "$ROOT_DIR/.env"
 set +a
 
+DIRECT_LIVEKIT_REQUESTED=false
+for arg in "$@"; do
+  [[ "$arg" == "--direct-livekit" ]] && DIRECT_LIVEKIT_REQUESTED=true
+done
+
 configure_firewall() {
   echo "Configurando firewall local (UFW). Regras existentes serão preservadas."
   ufw default deny incoming
@@ -97,6 +102,9 @@ configure_firewall() {
   ufw allow 80/tcp comment 'Nexo Chat HTTP'
   ufw allow 443/tcp comment 'Nexo Chat HTTPS'
   ufw allow 7881/tcp comment 'LiveKit RTC TCP'
+  if [[ "$DIRECT_LIVEKIT_REQUESTED" == true ]]; then
+    ufw allow 7880/tcp comment 'LiveKit signaling direct'
+  fi
   ufw allow "${LIVEKIT_UDP_MUX_PORT:-7882}/udp" comment 'LiveKit RTC UDP multiplexed'
   ufw allow 3478/udp comment 'LiveKit TURN UDP'
   ufw --force enable

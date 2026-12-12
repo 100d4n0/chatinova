@@ -1,0 +1,160 @@
+import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { conversationMembers, conversations, messages, users } from "../../drizzle/schema";
+import { getDb } from "../db";
+import { isOnline } from "./presence";
+
+async function db() {
+  const instance = await getDb();
+  if (!instance) throw new Error("Banco de dados indisponível");
+  return instance;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export async function adminMetrics() {
+  const d = await db();
+  const since7d = new Date(Date.now() - 7 * DAY_MS);
+
+  const [userCount] = await d.select({ count: sql<number>`count(*)` }).from(users);
+  const [activeCount] = await d
+    .select({ count: sql<number>`count(*)` })
+    .from(users)
+    .where(gte(users.lastSeenAt, since7d));
+  const [messageCount] = await d.select({ count: sql<number>`count(*)` }).from(messages);
+  const [recentMessages] = await d
+    .select({ count: sql<number>`count(*)` })
+    .from(messages)
+    .where(gte(messages.createdAt, since7d));
+  const [directCount] = await d
+    .select({ count: sql<number>`count(*)` })
+    .from(conversations)
+    .where(eq(conversations.kind, "direct"));
+  const [groupCount] = await d
+    .select({ count: sql<number>`count(*)` })
+    .from(conversations)
+    .where(eq(conversations.kind, "group"));
+  const [channelCount] = await d
+    .select({ count: sql<number>`count(*)` })
+    .from(conversations)
+    .where(eq(conversations.kind, "channel"));
+
+  const start = new Date(Date.now() - 6 * DAY_MS);
+  start.setHours(0, 0, 0, 0);
+  const recent = await d
+    .select({ createdAt: messages.createdAt })
+    .from(messages)
+    .where(gte(messages.createdAt, start));
+
+  const dailyMap = new Map<string, number>();
+  for (const row of recent) {
+    const key = new Date(row.createdAt).toISOString().slice(0, 10);
+    dailyMap.set(key, (dailyMap.get(key) ?? 0) + 1);
+  }
+  const daily = Array.from({ length: 7 }).map((_, index) => {
+    const date = new Date(start.getTime() + index * DAY_MS);
+    const key = date.toISOString().slice(0, 10);
+    return { date: key, count: dailyMap.get(key) ?? 0 };
+  });
+
+  const topRows = await d
+    .select({
+      id: conversations.id,
+      kind: conversations.kind,
+      title: conversations.title,
+      count: sql<number>`count(${messages.id})`,
+    })
+    .from(messages)
+    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+    .groupBy(conversations.id, conversations.kind, conversations.title)
+    .orderBy(desc(sql`count(${messages.id})`))
+    .limit(6);
+
+  const [memberCount] = await d.select({ count: sql<number>`count(*)` }).from(conversationMembers);
+
+  return {
+    users: Number(userCount?.count ?? 0),
+    activeUsers: Number(activeCount?.count ?? 0),
+    messages: Number(messageCount?.count ?? 0),
+    messages7d: Number(recentMessages?.count ?? 0),
+    directs: Number(directCount?.count ?? 0),
+    groups: Number(groupCount?.count ?? 0),
+    channels: Number(channelCount?.count ?? 0),
+    memberships: Number(memberCount?.count ?? 0),
+    daily,
+    topConversations: topRows.map(row => ({
+      id: row.id,
+      kind: row.kind,
+      title: row.title ?? (row.kind === "direct" ? "Conversa direta" : "Sem título"),
+      messages: Number(row.count),
+    })),
+  };
+}
+
+export async function adminListUsers() {
+  const d = await db();
+  const rows = await d
+    .select({
+      id: users.id,
+      name: users.name,
+      username: users.username,
+      email: users.email,
+      role: users.role,
+      lastSeenAt: users.lastSeenAt,
+      createdAt: users.createdAt,
+    })
+    .from(users)
+    .orderBy(desc(users.lastSeenAt))
+    .limit(200);
+  return rows.map(row => ({
+    ...row,
+    createdAt: new Date(row.createdAt).toISOString(),
+    lastSeenAt: row.lastSeenAt ? new Date(row.lastSeenAt).toISOString() : null,
+    online: isOnline(row.lastSeenAt),
+  }));
+}
+
+export async function adminSetRole(actorId: number, targetId: number, role: "admin" | "user") {
+  if (actorId === targetId && role === "user") {
+    throw new Error("Você não pode remover o seu próprio acesso administrativo");
+  }
+  const d = await db();
+  if (role === "user") {
+    const [row] = await d
+      .select({ count: sql<number>`count(*)` })
+      .from(users)
+      .where(eq(users.role, "admin"));
+    if (Number(row?.count ?? 0) <= 1) throw new Error("É necessário pelo menos um administrador");
+  }
+  await d.update(users).set({ role }).where(eq(users.id, targetId));
+  return { ok: true as const };
+}
+
+export async function adminListChannels() {
+  const d = await db();
+  const rows = await d
+    .select({
+      id: conversations.id,
+      title: conversations.title,
+      description: conversations.description,
+      inviteCode: conversations.inviteCode,
+      ownerName: users.name,
+      ownerUsername: users.username,
+      createdAt: conversations.createdAt,
+      lastMessageAt: conversations.lastMessageAt,
+      members: sql<number>`(select count(*) from conversation_members cm where cm.conversationId = ${conversations.id})`,
+      messageCount: sql<number>`(select count(*) from messages m where m.conversationId = ${conversations.id})`,
+    })
+    .from(conversations)
+    .leftJoin(users, eq(users.id, conversations.ownerId))
+    .where(and(eq(conversations.kind, "channel")))
+    .orderBy(desc(conversations.lastMessageAt))
+    .limit(100);
+  return rows.map(row => ({
+    ...row,
+    owner: row.ownerName || row.ownerUsername || "—",
+    createdAt: new Date(row.createdAt).toISOString(),
+    lastMessageAt: new Date(row.lastMessageAt).toISOString(),
+    members: Number(row.members),
+    messageCount: Number(row.messageCount),
+  }));
+}

@@ -1,28 +1,155 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import {
+  boolean,
+  index,
+  int,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  varchar,
+} from "drizzle-orm/mysql-core";
 
 /**
- * Core user table backing auth flow.
- * Extend this file with additional tables as your product grows.
- * Columns use camelCase to match both database fields and generated types.
+ * Users authenticate with e-mail + password (customers of the SaaS, not Manus accounts).
+ * `openId` is kept as the stable internal handle required by the starter schema.
  */
-export const users = mysqlTable("users", {
-  /**
-   * Surrogate primary key. Auto-incremented numeric value managed by the database.
-   * Use this for relations between tables.
-   */
-  id: int("id").autoincrement().primaryKey(),
-  /** Manus OAuth identifier (openId) returned from the OAuth callback. Unique per user. */
-  openId: varchar("openId", { length: 64 }).notNull().unique(),
-  name: text("name"),
-  email: varchar("email", { length: 320 }),
-  loginMethod: varchar("loginMethod", { length: 64 }),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
-  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-  lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
-});
+export const users = mysqlTable(
+  "users",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    openId: varchar("openId", { length: 64 }).notNull().unique(),
+    username: varchar("username", { length: 32 }).notNull().unique(),
+    name: text("name"),
+    email: varchar("email", { length: 320 }).notNull().unique(),
+    passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
+    recoveryCodeHash: varchar("recoveryCodeHash", { length: 255 }),
+    avatarUrl: text("avatarUrl"),
+    bio: varchar("bio", { length: 160 }),
+    loginMethod: varchar("loginMethod", { length: 64 }).default("password"),
+    role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+    lastSeenAt: timestamp("lastSeenAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+    lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  },
+  table => [index("users_last_seen_idx").on(table.lastSeenAt)]
+);
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+export const sessions = mysqlTable(
+  "sessions",
+  {
+    id: varchar("id", { length: 64 }).primaryKey(),
+    userId: int("userId").notNull(),
+    tokenHash: varchar("tokenHash", { length: 128 }).notNull().unique(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("sessions_user_idx").on(table.userId)]
+);
+
+export const conversations = mysqlTable(
+  "conversations",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    kind: mysqlEnum("kind", ["direct", "group", "channel"]).notNull(),
+    title: varchar("title", { length: 120 }),
+    description: text("description"),
+    avatarUrl: text("avatarUrl"),
+    ownerId: int("ownerId").notNull(),
+    inviteCode: varchar("inviteCode", { length: 24 }).unique(),
+    directKey: varchar("directKey", { length: 64 }).unique(),
+    lastMessageAt: timestamp("lastMessageAt").defaultNow().notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [index("conversations_kind_idx").on(table.kind)]
+);
+
+export const conversationMembers = mysqlTable(
+  "conversation_members",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    userId: int("userId").notNull(),
+    role: mysqlEnum("role", ["owner", "admin", "member"]).default("member").notNull(),
+    lastReadMessageId: int("lastReadMessageId").default(0).notNull(),
+    archived: boolean("archived").default(false).notNull(),
+    muted: boolean("muted").default(false).notNull(),
+    joinedAt: timestamp("joinedAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("members_conversation_user_idx").on(table.conversationId, table.userId),
+    index("members_user_idx").on(table.userId),
+  ]
+);
+
+export const messages = mysqlTable(
+  "messages",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    senderId: int("senderId"),
+    kind: mysqlEnum("kind", ["text", "image", "video", "file", "audio", "system"])
+      .default("text")
+      .notNull(),
+    body: text("body"),
+    attachmentKey: varchar("attachmentKey", { length: 512 }),
+    attachmentName: varchar("attachmentName", { length: 255 }),
+    attachmentMime: varchar("attachmentMime", { length: 128 }),
+    attachmentSize: int("attachmentSize"),
+    durationSec: int("durationSec"),
+    replyToId: int("replyToId"),
+    forwardedFromId: int("forwardedFromId"),
+    forwardedFromTitle: varchar("forwardedFromTitle", { length: 120 }),
+    pinnedAt: timestamp("pinnedAt"),
+    editedAt: timestamp("editedAt"),
+    deletedAt: timestamp("deletedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    index("messages_conversation_idx").on(table.conversationId, table.id),
+    index("messages_sender_idx").on(table.senderId),
+    index("messages_created_idx").on(table.createdAt),
+  ]
+);
+
+export const reactions = mysqlTable(
+  "reactions",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    messageId: int("messageId").notNull(),
+    userId: int("userId").notNull(),
+    emoji: varchar("emoji", { length: 16 }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("reactions_message_user_emoji_idx").on(table.messageId, table.userId, table.emoji),
+    index("reactions_message_idx").on(table.messageId),
+  ]
+);
+
+export const notifications = mysqlTable(
+  "notifications",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    conversationId: int("conversationId"),
+    messageId: int("messageId"),
+    type: mysqlEnum("type", ["message", "mention", "channel", "system"]).default("message").notNull(),
+    title: varchar("title", { length: 160 }).notNull(),
+    body: varchar("body", { length: 320 }),
+    readAt: timestamp("readAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("notifications_user_idx").on(table.userId, table.createdAt)]
+);
+
+export type Conversation = typeof conversations.$inferSelect;
+export type ConversationMember = typeof conversationMembers.$inferSelect;
+export type Message = typeof messages.$inferSelect;
+export type Reaction = typeof reactions.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;

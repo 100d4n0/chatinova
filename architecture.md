@@ -1,0 +1,88 @@
+# Arquitetura — Nexo Chat
+
+## Visão geral
+
+Nexo Chat é um mensageiro para empresas de SaaS: conversas diretas, grupos e canais de transmissão, com painel administrativo. O produto é uma aplicação web responsiva (mobile-first) que se comporta como app no celular e pode ser instalada como PWA. O mesmo código atende desktop em duas/três colunas e celular em uma coluna com navegação por telas.
+
+Stack do template `web-db-user`:
+
+- **Frontend**: React 19 + Vite + Tailwind CSS 4, componentes Radix/shadcn em `client/src/components/ui`, roteamento com `wouter`, estado de servidor com React Query via tRPC.
+- **Backend**: Express + tRPC v11 (`server/routers.ts`), contexto por requisição com sessão de aplicação.
+- **Banco**: MySQL gerenciado + Drizzle ORM (`drizzle/schema.ts`, consultas em `server/db.ts` e módulos `server/chat/*`).
+- **Arquivos**: object storage da plataforma via presigned S3. Anexos e áudios ficam em `private/chat/...` (só membros da conversa baixam, por URL assinada de curta duração); avatares ficam em `public/avatars/...`.
+- **IA**: `invokeLLM` da plataforma (`server/_core/llm.ts`) para resumo de conversas e sugestões de resposta.
+- **PWA**: manifest da plataforma (`platform_default`) + service worker próprio para shell offline e cache leve.
+
+## Tempo real
+
+A plataforma roda um único processo Node e o proxy do Preview suporta SSE, mas o caminho mais confiável neste ambiente é **polling adaptativo** com React Query:
+
+- lista de conversas: 4 s;
+- mensagens da conversa aberta: 2 s (pausado quando a aba está oculta);
+- indicador "digitando": mutação leve gravada em memória no servidor (`server/chat/presence.ts`) e consultada no mesmo ciclo;
+- presença online: `users.lastSeenAt` atualizado no máximo a cada 30 s por usuário; "online" = visto nos últimos 70 s.
+
+Isso entrega a sensação de tempo real sem depender de WebSocket, que o proxy do Preview não garante.
+
+## Autenticação
+
+O produto é vendido para os clientes da empresa, então o login é **e-mail e senha** (não Manus OAuth, que atenderia contas Manus, não clientes do SaaS).
+
+- Senha: `scrypt` (`node:crypto`), formato `scrypt$salt$hash`, comparação em tempo constante.
+- Sessão: token aleatório de 32 bytes; o banco guarda apenas o SHA-256. Cookie `nexo_session` (`HttpOnly`, `SameSite=None`, `Secure`, 30 dias) — necessário porque o Preview é HTTPS cross-site.
+- Recuperação de acesso: no cadastro é gerado um **código de recuperação** exibido uma única vez; e-mail + código permitem redefinir a senha e encerrar todas as sessões. Não há envio de e-mail configurado, então o código é o caminho determinístico e verificável.
+- Rate limit simples em memória para login/cadastro (5 tentativas por 10 min por e-mail + IP).
+- Papéis: `user` e `admin` (admin acessa `/admin`).
+
+## Modelo de dados
+
+| Tabela | Papel |
+| --- | --- |
+| `users` | conta, perfil, presença, papel, hash de senha e código de recuperação |
+| `sessions` | sessões ativas (hash do token, expiração) |
+| `conversations` | `direct`, `group` ou `channel`; título, descrição, avatar, dono, `inviteCode`, `directKey` único para deduplicar 1:1 |
+| `conversation_members` | vínculo usuário↔conversa, papel (`owner`/`admin`/`member`), último lido, arquivada, silenciada |
+| `messages` | texto ou anexo (imagem/vídeo/arquivo/áudio), resposta citada, encaminhamento, fixação, edição/exclusão |
+| `reactions` | emoji por usuário e mensagem (único por combinação) |
+| `notifications` | alertas in-app de menções, novas mensagens e publicações em canais |
+
+Regras principais:
+
+- Conversa direta é criada por `POST chat.startDirect` e deduplicada por `directKey` (ids ordenados).
+- Em grupos: dono e admins podem renomear, adicionar/remover membros e promover admins.
+- Em canais: só `owner`/`admin` publicam; inscrição é aberta via código de convite.
+- Não-membro não lê mensagens, não baixa anexos e não recebe URLs assinadas.
+- Mensagens excluídas ficam com `deletedAt` e corpo vazio (soft delete).
+
+## Estrutura de código
+
+```
+drizzle/schema.ts            tabelas e índices
+server/db.ts                 pool + usuários
+server/auth/*.ts             senha, sessão, cookie, rate limit
+server/chat/*.ts             conversas, mensagens, presença, permissões, arquivos
+server/routers.ts            tRPC: auth, chat, files, assistant, admin, notifications
+server/_core/index.ts        Express, health, /api/files/:id, estáticos
+client/src/pages/Login.tsx   cadastro/login/recuperação
+client/src/pages/Chat.tsx    app principal (lista + conversa + detalhes)
+client/src/pages/Admin.tsx   painel da empresa
+client/src/components/chat/* bolhas, compositor, mídia, painéis
+client/public/sw.js          service worker
+```
+
+## Design — "Orbital"
+
+Direção confirmada no blueprint: azul-marinho profundo, painéis translúcidos e ciano frio marcando estados ativos; fonte Sora.
+
+- **Movimento estético**: interfaces de sala de controle — vidro escuro, luz ciano, hierarquia por profundidade, não por molduras.
+- **Princípios**: (1) a conversa é o centro de gravidade; (2) cromo mínimo, contraste alto; (3) estados ativos sempre em ciano, nunca em vermelho; (4) densidade confortável no desktop, toque generoso no celular.
+- **Filosofia de cor**: `#0B1B33` como espaço profundo (fundo), `#0E223F`/vidro `rgba(255,255,255,.04)` como camadas, `#4CC9F0` como sinal (presença, envio, seleção), texto `#E8F1FA`, secundário `#8FA3BC`. Âmbar `#F4B860` só para alertas administrativos.
+- **Layout**: três colunas no desktop (trilho de 72 px, lista 340 px, conversa flexível, detalhes 300 px opcionais); no celular, uma coluna com troca de tela e barra inferior de 4 destinos. Órbitas concêntricas como motivo no login e nos estados vazios.
+- **Elementos assinatura**: anel orbital com núcleo ciano (logo/avatar online), bolhas com borda superior luminosa para mensagens próprias, "constelação" de membros no cabeçalho.
+- **Interação**: tudo responde em 120–180 ms; ações destrutivas pedem confirmação; feedback por toast discreto no canto inferior.
+- **Animação**: entrada de mensagens com `translateY(6px) + opacity` em 180 ms; painéis deslizam 220 ms com `cubic-bezier(.22,.61,.36,1)`; pulsação lenta (2,4 s) apenas no anel "online".
+- **Tipografia**: Sora 400/500/600 para interface; IBM Plex Mono 400/500 para horários, contadores e métricas; escala 12/13/15/18/24/32 com `tracking-tight` nos títulos.
+- **Essência**: "O canal direto entre a sua empresa e quem usa o seu SaaS" — precisa, calma, confiável.
+- **Voz**: direta e cordial, sem jargão. Exemplos: "Nenhuma conversa por aqui ainda. Comece com um colega." / "Mensagem fixada no topo para o time inteiro."
+- **Marca**: "Nexo" em Sora 600 com o "x" formado por duas órbitas cruzadas; símbolo = bolha de conversa dentro de um anel aberto.
+- **Cor assinatura**: ciano orbital `#4CC9F0`.

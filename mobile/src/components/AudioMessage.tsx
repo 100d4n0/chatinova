@@ -15,6 +15,7 @@ export function AudioMessage({ messageId, durationSec }: AudioMessageProps) {
   const [pendingPlay, setPendingPlay] = useState(false);
   const [loadingUrl, setLoadingUrl] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState(1);
   useEffect(() => {
     let active = true;
     void SecureStore.getItemAsync(TOKEN_KEY).then(value => { if (active) setToken(value); });
@@ -22,6 +23,10 @@ export function AudioMessage({ messageId, durationSec }: AudioMessageProps) {
   }, []);
   const player = useAudioPlayer(source);
   const status = useAudioPlayerStatus(player);
+
+  useEffect(() => {
+    player.setPlaybackRate(playbackRate);
+  }, [player, playbackRate]);
 
   useEffect(() => {
     if (pendingPlay && status.isLoaded) {
@@ -64,7 +69,7 @@ export function AudioMessage({ messageId, durationSec }: AudioMessageProps) {
   const time = (value: number) => `${Math.floor(value / 60)}:${String(value % 60).padStart(2, "0")}`;
 
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minWidth: 180 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, minWidth: 180 }}>
       <Pressable
         onPress={() => void play()}
         disabled={!token || loadingUrl}
@@ -82,6 +87,19 @@ export function AudioMessage({ messageId, durationSec }: AudioMessageProps) {
           {loadError ? "Áudio indisponível" : loadingUrl || status.isBuffering ? "Carregando áudio…" : `${time(current)} / ${time(total)}`}
         </Text>
       </View>
+      <Pressable
+        onPress={() => {
+          const rates = [1, 1.5, 2];
+          const currentIndex = rates.indexOf(playbackRate as 1 | 1.5 | 2);
+          const nextRate = rates[(currentIndex + 1) % rates.length];
+          setPlaybackRate(nextRate);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Velocidade do áudio ${playbackRate}×; alterar velocidade`}
+        style={{ borderWidth: 1, borderColor: "#254260", borderRadius: 8, paddingHorizontal: 7, paddingVertical: 5 }}
+      >
+        <Text style={{ color: colors.cyan, fontSize: 11, fontWeight: "700" }}>{playbackRate}×</Text>
+      </Pressable>
     </View>
   );
 }

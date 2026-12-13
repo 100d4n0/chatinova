@@ -14,7 +14,7 @@ import {
   Share2,
   Trash2,
 } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -96,6 +96,10 @@ export function MessageBubble({
   onDelete,
   onDeleteForMe,
 }: MessageBubbleProps) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playbackRateIndex, setPlaybackRateIndex] = useState(0);
+  const playbackRates = [1, 1.5, 2] as const;
+  const playbackRate = playbackRates[playbackRateIndex];
   if (message.kind === "system") {
     return (
       <div className="flex justify-center py-1">
@@ -168,7 +172,20 @@ export function MessageBubble({
 
               {message.kind === "audio" && message.attachmentMime ? (
                 <div className="mb-1 flex items-center gap-2">
-                  <audio src={fileUrl} controls className="h-9 max-w-[240px]" />
+                  <audio ref={audioRef} src={fileUrl} controls className="h-9 max-w-[220px]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextIndex = (playbackRateIndex + 1) % playbackRates.length;
+                      setPlaybackRateIndex(nextIndex);
+                      if (audioRef.current) audioRef.current.playbackRate = playbackRates[nextIndex];
+                    }}
+                    className="rounded-md border border-cyan-200/15 px-2 py-1 font-mono text-[10px] text-cyan-100 hover:bg-cyan-300/10"
+                    aria-label={`Velocidade do áudio: ${playbackRate}×; alterar velocidade`}
+                    title="Alterar velocidade do áudio"
+                  >
+                    {playbackRate}×
+                  </button>
                   <span className="font-mono text-[10px] text-cyan-100/60">{formatDuration(message.durationSec)}</span>
                 </div>
               ) : null}

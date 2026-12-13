@@ -159,6 +159,7 @@ export default function Chat() {
   const removeForMe = trpc.chat.removeForMe.useMutation();
   const leave = trpc.chat.leave.useMutation();
   const flags = trpc.chat.setFlags.useMutation();
+  const setDisappearing = trpc.chat.setDisappearing.useMutation();
   const updateConversation = trpc.chat.update.useMutation();
   const addMembers = trpc.chat.addMembers.useMutation();
   const removeMember = trpc.chat.removeMember.useMutation();
@@ -518,6 +519,19 @@ export default function Chat() {
                   onSuccess: () => {
                     toast.success("Conversa atualizada");
                     refreshChat();
+                  },
+                  onError: error => toast.error(error.message),
+                }
+              );
+            }}
+            onSetDisappearing={ttlSeconds => {
+              if (!activeId) return;
+              setDisappearing.mutate(
+                { conversationId: activeId, ttlSeconds: ttlSeconds as 86_400 | 604_800 | 7_776_000 | null },
+                {
+                  onSuccess: () => {
+                    refreshChat();
+                    toast.success(ttlSeconds ? "Mensagens temporárias atualizadas" : "Mensagens temporárias desativadas");
                   },
                   onError: error => toast.error(error.message),
                 }

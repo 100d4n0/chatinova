@@ -32,6 +32,7 @@ type MessageView = {
   senderName?: string | null;
   replyTo?: { id: number; preview: string; senderName: string | null } | null;
   forwardedFromTitle?: string | null;
+  expiresAt?: string | null;
   reactions?: Array<{ emoji: string; count: number; mine: boolean }>;
   poll?: { options: Array<{ id: number; label: string; voteCount: number; voters: Array<{ userId: number; name: string }> }>; totalVotes: number; myOptionId: number | null; closedAt: string | null } | null;
 };
@@ -50,6 +51,7 @@ export default function ChatScreen() {
   const [blockedByMe, setBlockedByMe] = useState(false);
   const [muted, setMuted] = useState(false);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
+  const [disappearingTtlSeconds, setDisappearingTtlSeconds] = useState<number | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<Array<{ id: number; body: string; createdAt: string; mine: boolean }>>([]);
@@ -103,6 +105,7 @@ export default function ChatScreen() {
       setPeerId(header.peer?.id ?? null);
       setMuted(Boolean(header.conversation?.muted));
       setInviteCode(header.conversation?.inviteCode ?? null);
+      setDisappearingTtlSeconds(header.conversation?.disappearingTtlSeconds ?? null);
       if (header.peer?.id) {
         const status = await trpc.chat.blockStatus.query({ targetUserId: header.peer.id });
         if (focused.current) setBlockedByMe(status.blockedByMe);
@@ -299,6 +302,31 @@ export default function ChatScreen() {
     }
   };
 
+  const updateDisappearing = async (ttlSeconds: number | null) => {
+    try {
+      await trpc.chat.setDisappearing.mutate({ conversationId, ttlSeconds });
+      setDisappearingTtlSeconds(ttlSeconds);
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Não foi possível atualizar mensagens temporárias.");
+    }
+  };
+
+  const chooseDisappearing = () => {
+    const current = disappearingTtlSeconds === 86400 ? "24 horas" : disappearingTtlSeconds === 604800 ? "7 dias" : disappearingTtlSeconds === 7776000 ? "90 dias" : "desativadas";
+    Alert.alert(
+      "Mensagens temporárias",
+      `Agora: ${current}. A mudança vale apenas para mensagens enviadas depois. Cópias e backups podem sobreviver.`,
+      [
+        { text: "24 horas", onPress: () => void updateDisappearing(86400) },
+        { text: "7 dias", onPress: () => void updateDisappearing(604800) },
+        { text: "90 dias", onPress: () => void updateDisappearing(7776000) },
+        { text: "Desativar", onPress: () => void updateDisappearing(null) },
+        { text: "Cancelar", style: "cancel" },
+      ]
+    );
+  };
+
   const shareInvite = async () => {
     if (!inviteCode) return;
     try {
@@ -434,6 +462,10 @@ export default function ChatScreen() {
         <Pressable onPress={() => void toggleMuted()} accessibilityRole="button" accessibilityLabel={muted ? "Ativar notificações da conversa" : "Silenciar notificações da conversa"}>
           <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>{muted ? "Ativar notificações desta conversa" : "Silenciar notificações desta conversa"}</Text>
         </Pressable>
+        <Pressable onPress={chooseDisappearing} accessibilityRole="button" style={{ marginTop: 8 }}>
+          <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>Mensagens temporárias: {disappearingTtlSeconds === 86400 ? "24 horas" : disappearingTtlSeconds === 604800 ? "7 dias" : disappearingTtlSeconds === 7776000 ? "90 dias" : "desativadas"} · Alterar</Text>
+        </Pressable>
+        {disappearingTtlSeconds ? <Text style={{ color: colors.muted, fontSize: 10, marginTop: 3 }}>Só mensagens novas. Cópias e backups podem sobreviver.</Text> : null}
         {inviteCode ? (
           <Pressable onPress={() => void shareInvite()} accessibilityRole="button" style={{ marginTop: 8 }}>
             <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>Compartilhar convite: {inviteCode}</Text>
@@ -540,6 +572,7 @@ export default function ChatScreen() {
                     {item.readByPeer ? "✓✓ Lida" : "✓ Enviada"}
                   </Text>
                 ) : null}
+                {item.expiresAt ? <Text style={{ color: colors.muted, fontSize: 9, textAlign: "right", marginTop: 3 }}>Mensagem temporária</Text> : null}
               </Pressable>
             );
           }}

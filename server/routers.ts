@@ -52,6 +52,7 @@ import {
   removeMember,
   searchUsers,
   searchMessages,
+  setDisappearingMessages,
   sendMessage,
   setConversationFlags,
   setMemberRole,
@@ -188,6 +189,13 @@ const chatRouter = router({
     .query(({ input, ctx }) =>
       getConversationHeader(input.conversationId, ctx.user.id)
     ),
+
+  setDisappearing: protectedProcedure
+    .input(z.object({
+      conversationId: z.number().int().positive(),
+      ttlSeconds: z.union([z.literal(86400), z.literal(604800), z.literal(7776000), z.null()]),
+    }))
+    .mutation(({ input, ctx }) => setDisappearingMessages(input.conversationId, ctx.user.id, input.ttlSeconds)),
 
   messages: protectedProcedure
     .input(

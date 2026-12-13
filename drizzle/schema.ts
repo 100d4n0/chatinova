@@ -68,6 +68,7 @@ export const conversations = mysqlTable(
     ownerId: int("ownerId").notNull(),
     inviteCode: varchar("inviteCode", { length: 24 }).unique(),
     directKey: varchar("directKey", { length: 64 }).unique(),
+    disappearingTtlSeconds: int("disappearingTtlSeconds"),
     lastMessageAt: timestamp("lastMessageAt").defaultNow().notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -177,12 +178,14 @@ export const messages = mysqlTable(
     forwardedFromId: int("forwardedFromId"),
     forwardedFromTitle: varchar("forwardedFromTitle", { length: 120 }),
     pinnedAt: timestamp("pinnedAt"),
+    expiresAt: timestamp("expiresAt"),
     editedAt: timestamp("editedAt"),
     deletedAt: timestamp("deletedAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   table => [
     index("messages_conversation_idx").on(table.conversationId, table.id),
+    index("messages_expiry_idx").on(table.expiresAt),
     index("messages_sender_idx").on(table.senderId),
     index("messages_created_idx").on(table.createdAt),
   ]

@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import {
   conversationMembers,
@@ -24,6 +24,17 @@ import { isBlockedBetween } from "./safety";
 
 export const MAX_PINNED = 3;
 export const PAGE_SIZE = 60;
+export const DISAPPEARING_TTL_OPTIONS = [86_400, 604_800, 7_776_000] as const;
+
+function messageExpiresAt(ttlSeconds: number | null | undefined, sentAt = new Date()): Date | null {
+  return ttlSeconds && DISAPPEARING_TTL_OPTIONS.includes(ttlSeconds as (typeof DISAPPEARING_TTL_OPTIONS)[number])
+    ? new Date(sentAt.getTime() + ttlSeconds * 1000)
+    : null;
+}
+
+function unexpiredMessages(now = new Date()) {
+  return or(isNull(messages.expiresAt), gt(messages.expiresAt, now));
+}
 
 async function db() {
   const instance = await getDb();
@@ -94,6 +105,7 @@ export type ConversationSummary = {
   memberCount: number;
   pinnedCount: number;
   inviteCode: string | null;
+  disappearingTtlSeconds: number | null;
   lastMessageAt: string;
   peer: PublicUser | null;
   lastMessage: {
@@ -129,7 +141,7 @@ export async function listConversations(userId: number): Promise<ConversationSum
   const lastRows = await d
     .select({ conversationId: messages.conversationId, maxId: sql<number>`max(${messages.id})` })
     .from(messages)
-    .where(inArray(messages.conversationId, ids))
+    .where(and(inArray(messages.conversationId, ids), unexpiredMessages()))
     .groupBy(messages.conversationId);
   const lastIds = lastRows.map(row => Number(row.maxId)).filter(Boolean);
 
@@ -165,6 +177,7 @@ export async function listConversations(userId: number): Promise<ConversationSum
         inArray(messages.conversationId, ids),
         gt(messages.id, conversationMembers.lastReadMessageId),
         isNull(messages.deletedAt),
+        unexpiredMessages(),
         sql`(${messages.senderId} is null or ${messages.senderId} <> ${userId})`
       )
     )
@@ -181,7 +194,7 @@ export async function listConversations(userId: number): Promise<ConversationSum
   const pinnedRows = await d
     .select({ conversationId: messages.conversationId, count: sql<number>`count(*)` })
     .from(messages)
-    .where(and(inArray(messages.conversationId, ids), sql`${messages.pinnedAt} is not null`))
+    .where(and(inArray(messages.conversationId, ids), unexpiredMessages(), sql`${messages.pinnedAt} is not null`))
     .groupBy(messages.conversationId);
   const pinnedByConversation = new Map(pinnedRows.map(row => [row.conversationId, Number(row.count)]));
 
@@ -221,6 +234,7 @@ export async function listConversations(userId: number): Promise<ConversationSum
         memberCount: memberCountByConversation.get(conversation.id) ?? 1,
         pinnedCount: pinnedByConversation.get(conversation.id) ?? 0,
         inviteCode: conversation.kind === "direct" ? null : conversation.inviteCode,
+        disappearingTtlSeconds: conversation.disappearingTtlSeconds,
         lastMessageAt: new Date(conversation.lastMessageAt).toISOString(),
         peer,
         lastMessage: last
@@ -265,6 +279,7 @@ export type MessageView = {
   edited: boolean;
   deleted: boolean;
   createdAt: string;
+  expiresAt: string | null;
   reactions: ReactionView[];
   mine: boolean;
   readByPeer: boolean | null;
@@ -305,7 +320,7 @@ export async function getMessages(
     .from(messages)
     .leftJoin(hiddenMessages, and(eq(hiddenMessages.messageId, messages.id), eq(hiddenMessages.userId, userId)))
     .leftJoin(users, eq(users.id, messages.senderId))
-    .where(and(where, isNull(hiddenMessages.id)))
+    .where(and(where, isNull(hiddenMessages.id), unexpiredMessages()))
     .orderBy(desc(messages.id))
     .limit(limit + 1);
 
@@ -367,7 +382,7 @@ export async function getMessages(
         .select({ message: messages, senderName: users.name, senderUsername: users.username, senderPhone: users.phone, senderHidePhoneFromNonContacts: users.hidePhoneFromNonContacts })
         .from(messages)
         .leftJoin(users, eq(users.id, messages.senderId))
-        .where(inArray(messages.id, replyIds))
+        .where(and(inArray(messages.id, replyIds), unexpiredMessages()))
     : [];
   const replyMap = new Map(replyRows.map(row => [row.message.id, row]));
   const directContactIds = await findDirectContactIds(d, userId, [...page.map(row => row.message.senderId), ...replyRows.map(row => row.message.senderId)].filter((id): id is number => id !== null));
@@ -403,6 +418,7 @@ export async function getMessages(
       edited: Boolean(message.editedAt),
       deleted: Boolean(message.deletedAt),
       createdAt: new Date(message.createdAt).toISOString(),
+      expiresAt: message.expiresAt ? new Date(message.expiresAt).toISOString() : null,
       reactions: emojiMap
         ? Array.from(emojiMap.entries()).map(([emoji, value]) => ({ emoji, ...value }))
         : [],
@@ -435,12 +451,15 @@ export async function createPoll(
   }
 
   const d = await db();
+  const createdAt = new Date();
   const [inserted] = await d.transaction(async tx => {
     const [message] = await tx.insert(messages).values({
       conversationId: input.conversationId,
       senderId: userId,
       kind: "poll",
       body: question,
+      createdAt,
+      expiresAt: messageExpiresAt(membership.conversation.disappearingTtlSeconds, createdAt),
     });
     const id = Number(message.insertId);
     await tx.insert(polls).values({ messageId: id });
@@ -460,7 +479,7 @@ export async function votePoll(userId: number, messageId: number, optionId: numb
   const [row] = await d.select({ message: messages, poll: polls })
     .from(messages)
     .innerJoin(polls, eq(polls.messageId, messages.id))
-    .where(eq(messages.id, messageId))
+    .where(and(eq(messages.id, messageId), unexpiredMessages()))
     .limit(1);
   if (!row || row.message.kind !== "poll" || row.message.deletedAt) throw new Error("Enquete não encontrada");
   if (!await getMembership(row.message.conversationId, userId)) throw new Error("Você não participa desta conversa");
@@ -481,7 +500,7 @@ export async function closePoll(userId: number, messageId: number) {
   const [row] = await d.select({ message: messages, poll: polls })
     .from(messages)
     .innerJoin(polls, eq(polls.messageId, messages.id))
-    .where(eq(messages.id, messageId))
+    .where(and(eq(messages.id, messageId), unexpiredMessages()))
     .limit(1);
   if (!row || row.message.kind !== "poll" || row.message.deletedAt) throw new Error("Enquete não encontrada");
   const membership = await getMembership(row.message.conversationId, userId);
@@ -510,6 +529,7 @@ export async function searchMessages(
       eq(messages.conversationId, conversationId),
       eq(messages.kind, "text"),
       isNull(messages.deletedAt),
+      unexpiredMessages(),
       sql`${messages.body} like ${`%${term}%`}`
     ))
     .orderBy(desc(messages.id))
@@ -552,7 +572,7 @@ export async function getConversationHeader(conversationId: number, userId: numb
   const pinnedRows = await d
     .select()
     .from(messages)
-    .where(and(eq(messages.conversationId, conversationId), sql`${messages.pinnedAt} is not null`))
+    .where(and(eq(messages.conversationId, conversationId), unexpiredMessages(), sql`${messages.pinnedAt} is not null`))
     .orderBy(desc(messages.pinnedAt))
     .limit(MAX_PINNED);
 
@@ -568,6 +588,7 @@ export async function getConversationHeader(conversationId: number, userId: numb
       memberCount: Number(memberRows[0]?.count ?? 1),
       muted: membership.member.muted,
       archived: membership.member.archived,
+      disappearingTtlSeconds: membership.conversation.disappearingTtlSeconds,
     },
     peer,
     pinned: pinnedRows.map(message => ({
@@ -652,11 +673,12 @@ export async function sendMessage(userId: number, input: SendInput): Promise<{ i
   if (kind !== "text" && !input.attachmentKey) throw new Error("Anexo inválido");
 
   const d = await db();
+  const sentAt = new Date();
   if (input.replyToId) {
     const reply = await d
       .select({ id: messages.id })
       .from(messages)
-      .where(and(eq(messages.id, input.replyToId), eq(messages.conversationId, input.conversationId)))
+      .where(and(eq(messages.id, input.replyToId), eq(messages.conversationId, input.conversationId), unexpiredMessages()))
       .limit(1);
     if (!reply[0]) throw new Error("Mensagem citada não encontrada");
   }
@@ -672,6 +694,8 @@ export async function sendMessage(userId: number, input: SendInput): Promise<{ i
     attachmentSize: input.attachmentSize ?? null,
     durationSec: input.durationSec ?? null,
     replyToId: input.replyToId ?? null,
+    createdAt: sentAt,
+    expiresAt: messageExpiresAt(membership.conversation.disappearingTtlSeconds, sentAt),
   });
 
   const messageId = Number(inserted.insertId);
@@ -767,11 +791,52 @@ export async function markRead(conversationId: number, userId: number): Promise<
   return { ok: true };
 }
 
+export async function setDisappearingMessages(
+  conversationId: number,
+  userId: number,
+  ttlSeconds: number | null
+): Promise<{ disappearingTtlSeconds: number | null }> {
+  const membership = await getMembership(conversationId, userId);
+  if (!membership) throw new Error("Você não participa desta conversa");
+  if (ttlSeconds !== null && !DISAPPEARING_TTL_OPTIONS.includes(ttlSeconds as (typeof DISAPPEARING_TTL_OPTIONS)[number])) {
+    throw new Error("Escolha 24 horas, 7 dias, 90 dias ou desative");
+  }
+  if (membership.conversation.disappearingTtlSeconds === ttlSeconds) {
+    return { disappearingTtlSeconds: ttlSeconds };
+  }
+
+  const d = await db();
+  const changedAt = new Date();
+  const durationLabel = ttlSeconds === 86_400 ? "24 horas" : ttlSeconds === 604_800 ? "7 dias" : ttlSeconds === 7_776_000 ? "90 dias" : null;
+  const notice = durationLabel
+    ? `Mensagens temporárias ativadas: mensagens novas se apagam após ${durationLabel}. Cópias e backups podem sobreviver.`
+    : "Mensagens temporárias desativadas para novos envios.";
+  await d.transaction(async tx => {
+    await tx.update(conversations).set({ disappearingTtlSeconds: ttlSeconds }).where(eq(conversations.id, conversationId));
+    const [inserted] = await tx.insert(messages).values({
+      conversationId,
+      senderId: null,
+      kind: "system",
+      body: notice,
+      createdAt: changedAt,
+      expiresAt: messageExpiresAt(ttlSeconds, changedAt),
+    });
+    const noticeId = Number(inserted.insertId);
+    await tx.update(conversations).set({ lastMessageAt: changedAt }).where(eq(conversations.id, conversationId));
+    await tx.update(conversationMembers).set({ lastReadMessageId: noticeId }).where(and(
+      eq(conversationMembers.conversationId, conversationId),
+      eq(conversationMembers.userId, userId),
+    ));
+  });
+  return { disappearingTtlSeconds: ttlSeconds };
+}
+
 async function messageForMember(messageId: number, userId: number) {
   const d = await db();
   const rows = await d.select().from(messages).where(eq(messages.id, messageId)).limit(1);
   const message = rows[0];
   if (!message) throw new Error("Mensagem não encontrada");
+  if (message.expiresAt && message.expiresAt <= new Date()) throw new Error("Mensagem expirada");
   const membership = await getMembership(message.conversationId, userId);
   if (!membership) throw new Error("Você não participa desta conversa");
   return { message, membership };
@@ -805,7 +870,7 @@ export async function setPinned(messageId: number, userId: number, pinned: boole
     const [row] = await d
       .select({ count: sql<number>`count(*)` })
       .from(messages)
-      .where(and(eq(messages.conversationId, message.conversationId), sql`${messages.pinnedAt} is not null`));
+      .where(and(eq(messages.conversationId, message.conversationId), sql`${messages.pinnedAt} is not null`, unexpiredMessages()));
     if (Number(row?.count ?? 0) >= MAX_PINNED) {
       throw new Error(`Limite de ${MAX_PINNED} mensagens fixadas`);
     }
@@ -869,6 +934,7 @@ export async function forwardMessage(
   for (const targetId of targetConversationIds.slice(0, 10)) {
     const target = await getMembership(targetId, userId);
     if (!target || !canPost(target.conversation.kind, target.member.role)) continue;
+    const createdAt = new Date();
     const [inserted] = await d.insert(messages).values({
       conversationId: targetId,
       senderId: userId,
@@ -881,6 +947,8 @@ export async function forwardMessage(
       durationSec: message.durationSec,
       forwardedFromId: message.conversationId,
       forwardedFromTitle: originTitle,
+      createdAt,
+      expiresAt: messageExpiresAt(target.conversation.disappearingTtlSeconds, createdAt),
     });
     await d.update(conversations).set({ lastMessageAt: new Date() }).where(eq(conversations.id, targetId));
     await notifyMembers(targetId, userId, Number(inserted.insertId), message.body);
@@ -973,11 +1041,14 @@ export async function joinByInvite(userId: number, code: string): Promise<{ conv
   const joinLabel = me?.hidePhoneFromNonContacts && hasPhoneFallbackName({ name: me.name, username: me.username ?? "", phone: me.phone })
     ? HIDDEN_PHONE_DISPLAY_NAME
     : me?.name || me?.username || "Alguém";
+  const joinedAt = new Date();
   await d.insert(messages).values({
     conversationId: conversation.id,
     senderId: null,
     kind: "system",
     body: `${joinLabel} entrou no ${conversation.kind === "channel" ? "canal" : "grupo"}.`,
+    createdAt: joinedAt,
+    expiresAt: messageExpiresAt(conversation.disappearingTtlSeconds, joinedAt),
   });
   return { conversationId: conversation.id };
 }
@@ -1186,7 +1257,13 @@ export async function listNotifications(userId: number) {
     .leftJoin(conversations, eq(conversations.id, notifications.conversationId))
     .leftJoin(messages, eq(messages.id, notifications.messageId))
     .leftJoin(users, eq(users.id, messages.senderId))
-    .where(eq(notifications.userId, userId))
+    .where(and(
+      eq(notifications.userId, userId),
+      or(
+        isNull(notifications.messageId),
+        and(isNotNull(messages.id), isNull(messages.deletedAt), unexpiredMessages()),
+      ),
+    ))
     .orderBy(desc(notifications.id))
     .limit(30);
   const directContactIds = await findDirectContactIds(d, userId, rows.map(row => row.senderId).filter((id): id is number => id !== null));
@@ -1234,6 +1311,7 @@ export async function totalUnread(userId: number): Promise<number> {
       and(
         gt(messages.id, conversationMembers.lastReadMessageId),
         isNull(messages.deletedAt),
+        unexpiredMessages(),
         sql`(${messages.senderId} is null or ${messages.senderId} <> ${userId})`
       )
     );

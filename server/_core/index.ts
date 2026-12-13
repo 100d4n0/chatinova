@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
+import { purgeExpiredMessages } from "../chat/expiry";
 import {
   avatarKey,
   getPublicAvatarObject,
@@ -25,6 +26,22 @@ import { serveStatic, setupVite } from "./vite";
 async function startServer() {
   const app = express();
   const server = createServer(app);
+  let expirySweepRunning = false;
+  const sweepExpiredMessages = async () => {
+    if (expirySweepRunning) return;
+    expirySweepRunning = true;
+    try {
+      const purged = await purgeExpiredMessages();
+      if (purged > 0) console.info(`[Expiry] Purged ${purged} expired message(s)`);
+    } catch (error) {
+      console.error("[Expiry] Message cleanup failed:", error);
+    } finally {
+      expirySweepRunning = false;
+    }
+  };
+  void sweepExpiredMessages();
+  const expirySweepTimer = setInterval(() => void sweepExpiredMessages(), 60_000);
+  expirySweepTimer.unref();
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
@@ -145,7 +162,7 @@ async function startServer() {
         return;
       }
       const [message] = await db.select().from(messages).where(eq(messages.id, messageId)).limit(1);
-      if (!message || message.deletedAt || !message.attachmentKey) {
+      if (!message || message.deletedAt || !message.attachmentKey || (message.expiresAt && message.expiresAt <= new Date())) {
         res.status(404).json({ error: "Arquivo não encontrado" });
         return;
       }
@@ -154,7 +171,14 @@ async function startServer() {
         res.status(403).json({ error: "Sem acesso a este arquivo" });
         return;
       }
-      const url = await presignDownload(message.attachmentKey, 300);
+      const remainingSeconds = message.expiresAt
+        ? Math.floor((message.expiresAt.getTime() - Date.now()) / 1000)
+        : 300;
+      if (remainingSeconds < 1) {
+        res.status(404).json({ error: "Arquivo expirado" });
+        return;
+      }
+      const url = await presignDownload(message.attachmentKey, Math.min(300, remainingSeconds));
       res.set("Cache-Control", "no-store");
       if (req.query.url === "1") {
         res.json({ url });

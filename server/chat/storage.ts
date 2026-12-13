@@ -3,7 +3,7 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { Readable } from "node:stream";
-import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -89,6 +89,15 @@ export async function presignDownload(key: string, expires = 300): Promise<strin
   assertStorageKey(key);
   const { client, bucket } = s3();
   return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: expires });
+}
+
+export async function deletePrivateObject(key: string): Promise<void> {
+  assertStorageKey(key);
+  if (!key.startsWith("private/chat/") && !key.startsWith("private/stories/")) {
+    throw new Error("Somente objetos privados podem ser removidos por esta rotina");
+  }
+  const { client, bucket } = s3(true);
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }
 
 export async function getPublicAvatarObject(key: string) {

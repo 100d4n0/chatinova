@@ -34,6 +34,7 @@ type DetailsPanelProps = {
   onToggleMute: () => void;
   onToggleArchive: () => void;
   onUpdate: (input: { title?: string; description?: string | null }) => void;
+  onSetDisappearing: (ttlSeconds: number | null) => void;
   onOpenDirect: (member: MemberView) => void;
   blockedByMe: boolean;
   onBlockToggle: () => void;
@@ -52,6 +53,7 @@ export function DetailsPanel({
   onToggleMute,
   onToggleArchive,
   onUpdate,
+  onSetDisappearing,
   onOpenDirect,
   blockedByMe,
   onBlockToggle,
@@ -151,6 +153,22 @@ export function DetailsPanel({
             </Button>
           </div>
         ) : null}
+
+        <div className="mt-4 rounded-xl border border-cyan-200/15 bg-cyan-400/5 p-3">
+          <label htmlFor="disappearing-ttl" className="text-[10.5px] uppercase tracking-wider text-cyan-100/80">Mensagens temporárias</label>
+          <select
+            id="disappearing-ttl"
+            value={conversation.disappearingTtlSeconds ?? ""}
+            onChange={event => onSetDisappearing(event.target.value ? Number(event.target.value) : null)}
+            className="mt-2 h-9 w-full rounded-lg border border-cyan-200/15 bg-[#0e2239] px-2 text-[12px] text-white outline-none focus:border-cyan-300/50"
+          >
+            <option value="">Desativadas</option>
+            <option value={86400}>24 horas</option>
+            <option value={604800}>7 dias</option>
+            <option value={7776000}>90 dias</option>
+          </select>
+          <p className="mt-2 text-[10.5px] leading-relaxed text-muted-foreground">Aplica-se apenas às mensagens enviadas depois da alteração. Cópias e backups podem sobreviver.</p>
+        </div>
 
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Button

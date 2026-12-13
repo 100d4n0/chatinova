@@ -133,7 +133,7 @@ export default function ChatScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: "#EFEAE2" }}
+      style={{ flex: 1, backgroundColor: "#071A33" }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <View
@@ -143,7 +143,7 @@ export default function ChatScreen() {
           paddingBottom: 12,
           flexDirection: "row",
           alignItems: "center",
-          backgroundColor: "#008069",
+          backgroundColor: "#0A2344",
         }}
       >
         <Pressable
@@ -156,11 +156,11 @@ export default function ChatScreen() {
           <Text style={{ color: "#FFFFFF", fontSize: 28, lineHeight: 30 }}>‹</Text>
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: "#FFFFFF", fontSize: 18, fontWeight: "700" }} numberOfLines={1}>
+          <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
-            <Text style={{ color: "#D9FDD3", fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+            <Text style={{ color: colors.cyan, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
               {subtitle}
             </Text>
           ) : null}
@@ -228,8 +228,10 @@ export default function ChatScreen() {
                 accessibilityLabel={`${sender}: ${text}. ${meta}`}
                 style={{
                   alignSelf: item.mine ? "flex-end" : "flex-start",
-                  backgroundColor: item.mine ? "#D9FDD3" : "#FFFFFF",
-                  borderRadius: 9,
+                  backgroundColor: item.mine ? "#164D68" : colors.panel,
+                  borderColor: item.mine ? "#2A7A99" : colors.line,
+                  borderWidth: 1,
+                  borderRadius: 14,
                   paddingHorizontal: 13,
                   paddingVertical: 8,
                   maxWidth: "84%",
@@ -280,7 +282,7 @@ export default function ChatScreen() {
             paddingHorizontal: 14,
             paddingTop: 10,
             paddingBottom: Math.max(insets.bottom, 12),
-            backgroundColor: "#F0F2F5",
+            backgroundColor: "#0A2344",
           }}
         >
           <ErrorText>{error}</ErrorText>

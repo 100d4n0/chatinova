@@ -16,15 +16,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { initials } from "../lib/format";
 
 export const colors = {
-  bg: "#F0F2F5",
-  panel: "#FFFFFF",
-  raised: "#E9EDEF",
-  cyan: "#008069",
-  text: "#111B21",
-  muted: "#667781",
-  line: "#D1D7DB",
-  danger: "#D93025",
-  success: "#008069",
+  bg: "#071A33",
+  panel: "#0D2748",
+  raised: "#12395F",
+  cyan: "#55C6FF",
+  text: "#F4FAFF",
+  muted: "#8FAAC4",
+  line: "#244B70",
+  danger: "#FF8A9B",
+  success: "#63E6BE",
 };
 
 /** Tela com safe area do Android/iOS aplicada automaticamente. */
@@ -159,9 +159,9 @@ export const styles = StyleSheet.create({
   field: {
     color: colors.text,
     backgroundColor: colors.panel,
-    borderColor: "#E1E5E8",
+    borderColor: colors.line,
     borderWidth: 1,
-    borderRadius: 9,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 13,
     fontSize: 16,
@@ -171,24 +171,26 @@ export const styles = StyleSheet.create({
   hint: { color: colors.muted, fontSize: 12, marginTop: 6 },
   button: {
     backgroundColor: colors.cyan,
-    borderRadius: 8,
+    borderRadius: 12,
     padding: 15,
     alignItems: "center",
     justifyContent: "center",
     minHeight: 52,
     marginTop: 8,
   },
-  quiet: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.cyan },
+  quiet: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.line },
   buttonInactive: { opacity: 0.5 },
   buttonPressed: { opacity: 0.82 },
-  buttonText: { color: colors.bg, fontSize: 16, fontWeight: "700" },
+  buttonText: { color: colors.bg, fontSize: 16, fontWeight: "800" },
   error: { color: colors.danger, marginBottom: 10, fontSize: 14, lineHeight: 20 },
   avatar: {
-    backgroundColor: "#D9FDD3",
+    backgroundColor: "#1C5784",
+    borderWidth: 1,
+    borderColor: "#347CAA",
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: { color: "#075E54", fontWeight: "700" },
+  avatarText: { color: "#D9F2FF", fontWeight: "800" },
   badge: {
     minWidth: 22,
     height: 22,

@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   Text,
   View,
 } from "react-native";
@@ -18,6 +19,13 @@ import { usePolling } from "../lib/use-polling";
 import { useSession } from "./_layout";
 
 const POLL_INTERVAL = 5_000;
+type Filter = "all" | "unread" | "group" | "channel";
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: "all", label: "Todas" },
+  { key: "unread", label: "Não lidas" },
+  { key: "group", label: "Grupos" },
+  { key: "channel", label: "Canais" },
+];
 
 export default function ConversationsScreen() {
   const { setToken } = useSession();
@@ -30,6 +38,7 @@ export default function ConversationsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [greeting, setGreeting] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
 
   const inFlight = useRef(false);
   const searchGeneration = useRef(0);
@@ -136,24 +145,40 @@ export default function ConversationsScreen() {
   };
 
   const searchActive = search.trim().length > 0;
+  const filteredItems = useMemo(
+    () => items.filter(item => {
+      if (filter === "unread") return item.unread > 0;
+      if (filter === "group" || filter === "channel") return item.kind === filter;
+      return true;
+    }),
+    [filter, items]
+  );
+  const unreadTotal = items.reduce((total, item) => total + item.unread, 0);
 
   return (
     <Page>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginHorizontal: -20, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 18, marginBottom: 10, backgroundColor: "#008069" }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: "#FFFFFF", fontSize: 22, fontWeight: "800" }}>NexoChat</Text>
-          <Text style={{ color: "#D9FDD3", fontSize: 13, marginTop: 3 }}>
-            {greeting ? `Olá, ${greeting}` : "Suas conversas"}
-          </Text>
+      <View style={{ marginHorizontal: -20, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 20, backgroundColor: "#0A2344" }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <View>
+            <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "800", letterSpacing: 2 }}>NEXOCHAT</Text>
+            <Text style={{ color: colors.text, fontSize: 27, fontWeight: "800", marginTop: 5 }}>
+              {greeting ? `Olá, ${greeting}` : "Suas mensagens"}
+            </Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Sair da conta" onPress={logout} hitSlop={10} style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 20, paddingHorizontal: 13, paddingVertical: 8 }}>
+            <Text style={{ color: colors.muted, fontWeight: "700", fontSize: 12 }}>Sair</Text>
+          </Pressable>
         </View>
-        <Pressable accessibilityRole="button" accessibilityLabel="Sair da conta" onPress={logout} hitSlop={10}>
-          <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Sair</Text>
-        </Pressable>
+        <View style={{ flexDirection: "row", marginTop: 18 }}>
+          <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{items.length}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>conversas</Text></View>
+          <View style={{ flex: 1 }}><Text style={{ color: colors.cyan, fontSize: 20, fontWeight: "800" }}>{unreadTotal}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>não lidas</Text></View>
+          <View style={{ flex: 1 }}><Text style={{ color: colors.success, fontSize: 20, fontWeight: "800" }}>{items.filter(item => item.kind === "group").length}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>grupos</Text></View>
+        </View>
       </View>
 
       <Field
-        label=""
-        placeholder="@usuario ou telefone"
+        label="Buscar"
+        placeholder="Nome, @usuário ou telefone"
         value={search}
         onChangeText={setSearch}
         autoCapitalize="none"
@@ -161,6 +186,19 @@ export default function ConversationsScreen() {
         returnKeyType="search"
         accessibilityLabel="Buscar pessoas por nome de usuário ou telefone"
       />
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 14, gap: 8 }}>
+        {FILTERS.map(option => {
+          const selected = filter === option.key;
+          const count = option.key === "unread" ? unreadTotal : option.key === "group" ? items.filter(item => item.kind === "group").length : option.key === "channel" ? items.filter(item => item.kind === "channel").length : items.length;
+          return (
+            <Pressable key={option.key} onPress={() => setFilter(option.key)} accessibilityRole="tab" accessibilityState={{ selected }} style={{ flexDirection: "row", alignItems: "center", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: selected ? colors.cyan : colors.panel, borderWidth: 1, borderColor: selected ? colors.cyan : colors.line }}>
+              <Text style={{ color: selected ? colors.bg : colors.muted, fontSize: 13, fontWeight: "800" }}>{option.label}</Text>
+              <Text style={{ color: selected ? colors.bg : colors.cyan, fontSize: 12, fontWeight: "800", marginLeft: 6 }}>{count}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       {error ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -221,7 +259,7 @@ export default function ConversationsScreen() {
       ) : (
         <FlatList
           style={{ flex: 1 }}
-          data={items}
+          data={filteredItems}
           keyExtractor={item => String(item.id)}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingBottom: 24 }}
@@ -232,7 +270,13 @@ export default function ConversationsScreen() {
             <Text style={{ color: colors.muted, marginTop: 24, lineHeight: 21 }}>
               {error
                 ? "Não foi possível carregar suas conversas. Puxe a lista para tentar novamente."
-                : "Nenhuma conversa por enquanto. Busque um colega pelo @username para começar."}
+                : filter === "unread"
+                  ? "Tudo em dia. Não há mensagens não lidas."
+                  : filter === "group"
+                    ? "Seus grupos aparecerão aqui quando você participar de um."
+                    : filter === "channel"
+                      ? "Seus canais aparecerão aqui quando você seguir um."
+                      : "Nenhuma conversa por enquanto. Busque um colega pelo @username para começar."}
             </Text>
           }
           renderItem={({ item }) => {
@@ -248,13 +292,16 @@ export default function ConversationsScreen() {
                 style={({ pressed }) => ({
                   flexDirection: "row",
                   alignItems: "center",
-                  backgroundColor: pressed ? colors.raised : colors.bg,
+                  backgroundColor: pressed ? colors.raised : colors.panel,
                   borderBottomColor: colors.line,
                   borderBottomWidth: 1,
-                  paddingVertical: 13,
+                  paddingVertical: 15,
+                  paddingHorizontal: 12,
+                  marginBottom: 6,
+                  borderRadius: 14,
                 })}
               >
-                <Avatar name={item.title} size={46} />
+                <Avatar name={item.title} size={52} />
                 <View style={{ flex: 1, marginLeft: 12 }}>
                   <View style={{ flexDirection: "row", alignItems: "center" }}>
                     <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16, flex: 1 }} numberOfLines={1}>

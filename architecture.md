@@ -30,19 +30,20 @@ Isso entrega a sensação de tempo real sem depender de WebSocket, que o proxy d
 
 ## Autenticação
 
-O produto é vendido para os clientes da empresa, então o login é **e-mail e senha** (não Manus OAuth, que atenderia contas Manus, não clientes do SaaS).
+O cadastro e o login são feitos somente por telefone: a pessoa informa o número em formato E.164 e confirma um código SMS de uso único. O fluxo não pede e-mail nem senha.
 
-- Senha: `scrypt` (`node:crypto`), formato `scrypt$salt$hash`, comparação em tempo constante.
+- OTP: código aleatório de seis dígitos, válido por cinco minutos; o banco armazena HMAC-SHA-256, não o código em texto puro. Há limite de cinco tentativas de verificação e consumo atômico de uso único.
+- SMS: `server/auth/sms-gateway.ts` envia ao gateway próprio por HTTPS, com `X-API-Key`; o gateway pode aceitar a mensagem na fila antes de o Android/SIM efetivamente enviá-la. A chave e `OTP_CODE_SECRET` são segredos apenas do servidor.
 - Sessão: token aleatório de 32 bytes; o banco guarda apenas o SHA-256. Cookie `nexo_session` (`HttpOnly`, `SameSite=None`, `Secure`, 30 dias) — necessário porque o Preview é HTTPS cross-site.
-- Recuperação de acesso: no cadastro é gerado um **código de recuperação** exibido uma única vez; e-mail + código permitem redefinir a senha e encerrar todas as sessões. Não há envio de e-mail configurado, então o código é o caminho determinístico e verificável.
-- Rate limit simples em memória para login/cadastro (5 tentativas por 10 min por e-mail + IP).
-- Papéis: `user` e `admin` (admin acessa `/admin`).
+- Rate limit de autenticação: oito tentativas por 10 minutos para cada combinação de telefone e IP; usa Redis quando configurado e memória do processo como fallback.
+- Papéis: `user` e `admin`; a primeira conta criada recebe `admin` sob lock no banco e o papel permite acesso a `/admin`.
+- Compatibilidade: campos legados de e-mail e senha continuam no schema como opcionais para preservar dados antigos, mas não participam do fluxo atual de autenticação.
 
 ## Modelo de dados
 
 | Tabela | Papel |
 | --- | --- |
-| `users` | conta, perfil, presença, papel, hash de senha e código de recuperação |
+| `users` | conta, perfil, telefone verificado e papel; colunas legadas de e-mail/senha são opcionais |
 | `sessions` | sessões ativas (hash do token, expiração) |
 | `conversations` | `direct`, `group` ou `channel`; título, descrição, avatar, dono, `inviteCode`, `directKey` único para deduplicar 1:1 |
 | `conversation_members` | vínculo usuário↔conversa, papel (`owner`/`admin`/`member`), último lido, arquivada, silenciada |
@@ -66,12 +67,13 @@ Regras principais:
 drizzle/schema.ts            esquema Drizzle em TypeScript (fonte única)
 db/*.sql + db/meta/          migrations SQL, snapshots e journal versionados (sem dados de clientes)
 server/db.ts                 pool + usuários
-server/auth/*.ts             senha, sessão, cookie, rate limit
+server/auth/*.ts             OTP, gateway SMS, sessão, cookie e rate limit
 server/chat/*.ts             conversas, mensagens, presença, permissões, arquivos
 server/chat/group-calls.ts   autorização, estado da sala e tokens temporários LiveKit
-server/routers.ts            tRPC: auth, chat, files, assistant, admin, notifications
+server/auth/router.ts        procedimentos tRPC de autenticação, perfil e avatar
+server/routers.ts            composição tRPC: auth, chat, files, assistant e admin
 server/_core/index.ts        Express, health, /api/files/:id, estáticos
-client/src/pages/Login.tsx   cadastro/login/recuperação
+client/src/pages/Login.tsx   login/cadastro por telefone e código SMS
 client/src/pages/Chat.tsx    app principal (lista + conversa + detalhes)
 client/src/pages/Admin.tsx   painel da empresa
 client/src/components/chat/* bolhas, compositor, mídia, painéis e gerenciador de chamadas

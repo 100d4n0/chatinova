@@ -1,0 +1,257 @@
+import { eq, sql } from "drizzle-orm";
+import { nanoid } from "nanoid";
+import { z } from "zod";
+import { users } from "../../drizzle/schema";
+import { getDb, withMySqlAdvisoryLock } from "../db";
+import { formatLastSeen, isOnline } from "../chat/presence";
+import {
+  avatarKey,
+  MAX_AVATAR_BYTES,
+  presignUpload,
+  publicAvatarUrl,
+} from "../chat/storage";
+import {
+  clearSessionCookie,
+  createSession,
+  getRequestToken,
+  revokeSession,
+  setSessionCookie,
+} from "./session";
+import { registerAttempt } from "./rate-limit";
+import { normalizePhone } from "./phone";
+import { issueOtp, verifyOtp as verifyOtpCode } from "./otp";
+import { SmsGatewayOperationalError } from "./sms-gateway";
+import { fail } from "../_core/errors";
+import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
+import type { User } from "../../drizzle/schema";
+
+type AccountFields = Pick<
+  User,
+  | "id"
+  | "name"
+  | "username"
+  | "phone"
+  | "phoneVerifiedAt"
+  | "avatarUrl"
+  | "bio"
+  | "role"
+  | "lastSeenAt"
+  | "createdAt"
+>;
+
+const accountFields = {
+  id: users.id,
+  name: users.name,
+  username: users.username,
+  phone: users.phone,
+  phoneVerifiedAt: users.phoneVerifiedAt,
+  avatarUrl: users.avatarUrl,
+  bio: users.bio,
+  role: users.role,
+  lastSeenAt: users.lastSeenAt,
+  createdAt: users.createdAt,
+};
+
+function account(user: AccountFields) {
+  return {
+    id: user.id,
+    name: user.name,
+    username: user.username,
+    phone: user.phone,
+    phoneVerifiedAt: user.phoneVerifiedAt,
+    avatarUrl: user.avatarUrl,
+    bio: user.bio,
+    role: user.role,
+    online: isOnline(user.lastSeenAt),
+    lastSeenLabel: formatLastSeen(user.lastSeenAt),
+    createdAt: user.createdAt,
+  };
+}
+
+const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3, "O nome de usuário precisa ter pelo menos 3 caracteres")
+  .max(24, "O nome de usuário pode ter até 24 caracteres")
+  .regex(/^[a-z0-9._]+$/, "Use apenas letras, números, ponto ou sublinhado");
+
+export const authRouter = router({
+  me: publicProcedure.query(opts =>
+    opts.ctx.user ? account(opts.ctx.user) : null
+  ),
+  requestOtp: publicProcedure
+    .input(z.object({ phone: z.string().trim().min(1).max(32) }))
+    .mutation(async ({ input, ctx }) => {
+      const phone = normalizePhone(input.phone);
+      if (!phone) fail("Informe um telefone válido em formato E.164");
+      const ip =
+        ctx.req.ip ||
+        (typeof ctx.req.headers["x-forwarded-for"] === "string"
+          ? ctx.req.headers["x-forwarded-for"].split(",")[0].trim()
+          : "unknown");
+      const [ipLimit, phoneLimit] = await Promise.all([
+        registerAttempt(`phone-otp:request:ip:${ip}`),
+        registerAttempt(`phone-otp:request:phone:${phone}`),
+      ]);
+      if (!ipLimit.allowed || !phoneLimit.allowed)
+        fail(
+          `Muitas solicitações. Tente novamente em ${Math.max(ipLimit.retryAfterSec, phoneLimit.retryAfterSec)}s.`,
+          "FORBIDDEN"
+        );
+      try {
+        return await issueOtp(phone);
+      } catch (error) {
+        console.error("[AuthOTP] OTP request failed (operational error).");
+        fail(
+          error instanceof SmsGatewayOperationalError
+            ? error.message
+            : "Não foi possível solicitar o código OTP; verifique a configuração operacional do servidor.",
+          "INTERNAL_SERVER_ERROR"
+        );
+      }
+    }),
+  verifyOtp: publicProcedure
+    .input(
+      z.object({
+        phone: z.string().trim().min(1).max(32),
+        code: z
+          .string()
+          .trim()
+          .regex(/^\d{6}$/),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const phone = normalizePhone(input.phone);
+      if (!phone) fail("Informe um telefone válido em formato E.164");
+      const ip =
+        ctx.req.ip ||
+        (typeof ctx.req.headers["x-forwarded-for"] === "string"
+          ? ctx.req.headers["x-forwarded-for"].split(",")[0].trim()
+          : "unknown");
+      const [ipLimit, phoneLimit] = await Promise.all([
+        registerAttempt(`phone-otp:verify:ip:${ip}`),
+        registerAttempt(`phone-otp:verify:phone:${phone}`),
+      ]);
+      if (!ipLimit.allowed || !phoneLimit.allowed)
+        fail(
+          `Muitas tentativas. Tente novamente em ${Math.max(ipLimit.retryAfterSec, phoneLimit.retryAfterSec)}s.`,
+          "FORBIDDEN"
+        );
+      if (!(await verifyOtpCode(phone, input.code)))
+        fail("Código inválido ou expirado", "UNAUTHORIZED");
+      const d = await getDb();
+      if (!d) fail("Banco de dados indisponível", "INTERNAL_SERVER_ERROR");
+      const userId = await withMySqlAdvisoryLock(
+        "chatinova:first-admin",
+        async () => {
+          const [found] = await d
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.phone, phone))
+            .limit(1);
+          if (found) {
+            await d
+              .update(users)
+              .set({
+                phoneVerifiedAt: new Date(),
+                loginMethod: "phone",
+                lastSeenAt: new Date(),
+                lastSignedIn: new Date(),
+              })
+              .where(eq(users.id, found.id));
+            return found.id;
+          }
+          const handle = `u${nanoid(18)
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, "x")}`;
+          const [{ count }] = await d
+            .select({ count: sql<number>`count(*)` })
+            .from(users);
+          const [created] = await d.insert(users).values({
+            openId: `usr_${nanoid(18)}`,
+            username: handle,
+            name: `Usuário ${handle.slice(1, 7)}`,
+            phone,
+            phoneVerifiedAt: new Date(),
+            loginMethod: "phone",
+            role: Number(count) === 0 ? "admin" : "user",
+            lastSeenAt: new Date(),
+            lastSignedIn: new Date(),
+          });
+          return Number(created.insertId);
+        }
+      );
+      const token = await createSession(userId);
+      setSessionCookie(ctx.res, token);
+      return { token };
+    }),
+  updateProfile: protectedProcedure
+    .input(
+      z.object({
+        name: z.string().trim().min(2).max(80).optional(),
+        username: usernameSchema.optional(),
+        bio: z.string().trim().max(160).nullable().optional(),
+        avatarUrl: z.string().trim().max(500).nullable().optional(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const d = await getDb();
+      if (!d) fail("Banco de dados indisponível", "INTERNAL_SERVER_ERROR");
+      if (input.username && input.username !== ctx.user.username) {
+        const [existing] = await d
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.username, input.username))
+          .limit(1);
+        if (existing) fail("Este nome de usuário já está em uso", "CONFLICT");
+      }
+      if (
+        input.avatarUrl &&
+        !input.avatarUrl.startsWith(`https://${process.env.APP_DOMAIN}/`)
+      )
+        fail("Endereço de foto inválido");
+      await d
+        .update(users)
+        .set({
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.username !== undefined ? { username: input.username } : {}),
+          ...(input.bio !== undefined ? { bio: input.bio } : {}),
+          ...(input.avatarUrl !== undefined
+            ? { avatarUrl: input.avatarUrl }
+            : {}),
+        })
+        .where(eq(users.id, ctx.user.id));
+      const [updated] = await d
+        .select(accountFields)
+        .from(users)
+        .where(eq(users.id, ctx.user.id))
+        .limit(1);
+      return account(updated);
+    }),
+  presignAvatar: protectedProcedure
+    .input(
+      z.object({
+        fileName: z.string().max(200),
+        mimeType: z.string().max(120),
+        size: z.number().int().positive(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      if (!input.mimeType.startsWith("image/")) fail("Envie uma imagem");
+      if (input.size > MAX_AVATAR_BYTES) fail("A foto pode ter até 4 MB");
+      const key = avatarKey(ctx.user.id, input.fileName, input.mimeType);
+      const upload = await presignUpload(key, input.mimeType, MAX_AVATAR_BYTES);
+      return {
+        uploadUrl: upload.url,
+        uploadFields: upload.fields,
+        publicUrl: publicAvatarUrl(key),
+      };
+    }),
+  logout: publicProcedure.mutation(async ({ ctx }) => {
+    const token = getRequestToken(ctx.req);
+    if (token) await revokeSession(token);
+    clearSessionCookie(ctx.res);
+    return { success: true } as const;
+  }),
+});

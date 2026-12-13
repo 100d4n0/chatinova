@@ -50,6 +50,15 @@ export default function Chat() {
   const lastUnreadRef = useRef(0);
   const readTimerRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    const generatedName = user ? `Usuário ${user.username.slice(1, 7)}` : "";
+    if (
+      user?.phone &&
+      (!user.name || user.name === user.phone || user.name === generatedName)
+    )
+      setProfileOpen(true);
+  }, [user?.id, user?.name, user?.phone]);
+
   const conversationsQuery = trpc.chat.conversations.useQuery(undefined, {
     enabled: Boolean(user),
     refetchInterval: 4000,
@@ -459,7 +468,10 @@ export default function Chat() {
         open={profileOpen}
         onOpenChange={setProfileOpen}
         account={user}
-        onSaved={() => utils.auth.me.invalidate()}
+        onSaved={() => {
+          setProfileOpen(false);
+          void utils.auth.me.invalidate();
+        }}
         onLogout={async () => {
           await logout();
           setProfileOpen(false);

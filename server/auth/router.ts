@@ -21,6 +21,7 @@ import { registerAttempt } from "./rate-limit";
 import { normalizePhone } from "./phone";
 import { issueOtp, verifyOtp as verifyOtpCode } from "./otp";
 import { SmsGatewayOperationalError } from "./sms-gateway";
+import { resolveLoginDisplayName } from "./display-name";
 import { fail } from "../_core/errors";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import type { User } from "../../drizzle/schema";
@@ -119,6 +120,7 @@ export const authRouter = router({
           .string()
           .trim()
           .regex(/^\d{6}$/),
+        name: z.string().trim().min(2).max(80).optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -142,36 +144,54 @@ export const authRouter = router({
         fail("Código inválido ou expirado", "UNAUTHORIZED");
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível", "INTERNAL_SERVER_ERROR");
-      const userId = await withMySqlAdvisoryLock(
+      const requestedName = input.name?.trim() || undefined;
+      const identity = await withMySqlAdvisoryLock(
         "chatinova:first-admin",
         async () => {
           const [found] = await d
-            .select({ id: users.id })
+            .select({
+              id: users.id,
+              name: users.name,
+              username: users.username,
+            })
             .from(users)
             .where(eq(users.phone, phone))
             .limit(1);
           if (found) {
+            const display = resolveLoginDisplayName({
+              currentName: found.name,
+              username: found.username,
+              phone,
+              requestedName,
+            });
             await d
               .update(users)
               .set({
+                name: display.name,
                 phoneVerifiedAt: new Date(),
                 loginMethod: "phone",
                 lastSeenAt: new Date(),
                 lastSignedIn: new Date(),
               })
               .where(eq(users.id, found.id));
-            return found.id;
+            return { userId: found.id, needsName: display.needsName };
           }
           const handle = `u${nanoid(18)
             .toLowerCase()
             .replace(/[^a-z0-9]/g, "x")}`;
+          const display = resolveLoginDisplayName({
+            currentName: null,
+            username: handle,
+            phone,
+            requestedName,
+          });
           const [{ count }] = await d
             .select({ count: sql<number>`count(*)` })
             .from(users);
           const [created] = await d.insert(users).values({
             openId: `usr_${nanoid(18)}`,
             username: handle,
-            name: `Usuário ${handle.slice(1, 7)}`,
+            name: display.name,
             phone,
             phoneVerifiedAt: new Date(),
             loginMethod: "phone",
@@ -179,12 +199,15 @@ export const authRouter = router({
             lastSeenAt: new Date(),
             lastSignedIn: new Date(),
           });
-          return Number(created.insertId);
+          return {
+            userId: Number(created.insertId),
+            needsName: display.needsName,
+          };
         }
       );
-      const token = await createSession(userId);
+      const token = await createSession(identity.userId);
       setSessionCookie(ctx.res, token);
-      return { token };
+      return { token, needsName: identity.needsName };
     }),
   updateProfile: protectedProcedure
     .input(

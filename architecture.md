@@ -30,9 +30,10 @@ Isso entrega a sensação de tempo real sem depender de WebSocket, que o proxy d
 
 ## Autenticação
 
-O cadastro e o login são feitos somente por telefone: a pessoa informa o número em formato E.164 e confirma um código SMS de uso único. O fluxo não pede e-mail nem senha.
+O cadastro e o login são feitos somente por telefone: a pessoa informa o número em formato E.164 e confirma um código SMS de uso único. O fluxo não pede e-mail nem senha. Durante a confirmação, pode informar um nome de exibição; se deixar em branco, o telefone verificado é exibido até a escolha de um nome. O perfil web solicita o nome novamente quando o telefone ainda é o fallback, e a migration `0007_phone_display_name.sql` corrige nomes aleatórios ou ausentes antigos sem alterar nomes escolhidos.
 
 - OTP: código aleatório de seis dígitos, válido por cinco minutos; o banco armazena HMAC-SHA-256, não o código em texto puro. Há limite de cinco tentativas de verificação e consumo atômico de uso único.
+- Nome: o username aleatório permanece como identificador técnico; o nome público é o nome escolhido ou, enquanto isso, o telefone da conta verificada.
 - SMS: `server/auth/sms-gateway.ts` envia ao gateway próprio por HTTPS, com `X-API-Key`; o gateway pode aceitar a mensagem na fila antes de o Android/SIM efetivamente enviá-la. A chave e `OTP_CODE_SECRET` são segredos apenas do servidor.
 - Sessão: token aleatório de 32 bytes; o banco guarda apenas o SHA-256. Cookie `nexo_session` (`HttpOnly`, `SameSite=None`, `Secure`, 30 dias) — necessário porque o Preview é HTTPS cross-site.
 - Rate limit de autenticação: oito tentativas por 10 minutos para cada combinação de telefone e IP; usa Redis quando configurado e memória do processo como fallback.

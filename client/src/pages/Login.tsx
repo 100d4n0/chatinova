@@ -17,6 +17,7 @@ import { toast } from "sonner";
 export default function Login() {
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [cooldown, setCooldown] = useState(0);
   const utils = trpc.useUtils();
@@ -35,6 +36,8 @@ export default function Login() {
   const verifyOtp = trpc.auth.verifyOtp.useMutation({
     onSuccess: async result => {
       setSessionToken(result.token);
+      if (result.needsName)
+        toast.info("Seu telefone será exibido até você escolher um nome.");
       await utils.auth.me.invalidate();
     },
     onError: error =>
@@ -56,6 +59,7 @@ export default function Login() {
   const normalizedPhone = phone.trim();
   const validPhone = normalizedPhone.replace(/\D/g, "").length >= 10;
   const validCode = /^\d{6}$/.test(code);
+  const validDisplayName = !displayName.trim() || displayName.trim().length >= 2;
 
   return (
     <div className="relative flex min-h-screen flex-col lg:flex-row">
@@ -194,15 +198,48 @@ export default function Login() {
                 onSubmit={event => {
                   event.preventDefault();
                   if (validCode)
-                    verifyOtp.mutate({ phone: normalizedPhone, code });
+                    verifyOtp.mutate({
+                      phone: normalizedPhone,
+                      code,
+                      ...(displayName.trim()
+                        ? { name: displayName.trim() }
+                        : {}),
+                    });
                 }}
               >
                 <p className="text-[12px] text-slate-300">
-                  Número informado:{" "}
+                  Número informado: {" "}
                   <span className="font-medium text-cyan-100">
                     {normalizedPhone}
                   </span>
                 </p>
+                <div>
+                  <label
+                    htmlFor="display-name"
+                    className="block text-[11px] uppercase tracking-wider text-muted-foreground"
+                  >
+                    Nome para aparecer (opcional)
+                  </label>
+                  <Input
+                    id="display-name"
+                    type="text"
+                    autoComplete="name"
+                    value={displayName}
+                    onChange={event => setDisplayName(event.target.value)}
+                    placeholder="Seu nome"
+                    maxLength={80}
+                    aria-describedby="display-name-help"
+                    className="mt-1 h-10 border-cyan-200/10 bg-[#0e2239]/70 text-[13px]"
+                  />
+                  <p
+                    id="display-name-help"
+                    className="mt-1 text-[11px] text-muted-foreground"
+                  >
+                    {displayName.trim().length === 1
+                      ? "O nome precisa ter pelo menos 2 caracteres."
+                      : "Se deixar em branco, seu telefone será exibido até você escolher um nome."}
+                  </p>
+                </div>
                 <label
                   htmlFor="otp-code"
                   className="block text-[11px] uppercase tracking-wider text-muted-foreground"
@@ -236,7 +273,7 @@ export default function Login() {
                 </p>
                 <Button
                   type="submit"
-                  disabled={!validCode || verifyOtp.isPending}
+                  disabled={!validCode || !validDisplayName || verifyOtp.isPending}
                   className="h-11 w-full rounded-xl bg-cyan-400 text-[13px] font-medium text-[#04121f] hover:bg-cyan-300 disabled:opacity-40"
                 >
                   {verifyOtp.isPending ? (
@@ -251,6 +288,7 @@ export default function Login() {
                     onClick={() => {
                       setStep("phone");
                       setCode("");
+                      setDisplayName("");
                     }}
                     className="h-9 px-2 text-[11.5px] text-cyan-100"
                   >

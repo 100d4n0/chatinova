@@ -11,6 +11,7 @@ export default function LoginScreen() {
   const [stage, setStage] = useState<Stage>("phone");
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -55,10 +56,18 @@ export default function LoginScreen() {
       setError("Digite o código de 6 dígitos recebido por SMS.");
       return;
     }
+    if (displayName.trim() && displayName.trim().length < 2) {
+      setError("O nome precisa ter pelo menos 2 caracteres.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      const result = await trpc.auth.verifyOtp.mutate({ phone, code });
+      const result = await trpc.auth.verifyOtp.mutate({
+        phone,
+        code,
+        ...(displayName.trim() ? { name: displayName.trim() } : {}),
+      });
       await setToken(result.token);
     } catch (e: any) {
       setError(
@@ -120,6 +129,26 @@ export default function LoginScreen() {
         ) : (
           <>
             <Field
+              placeholder="Nome para aparecer (opcional)"
+              value={displayName}
+              onChangeText={setDisplayName}
+              autoCapitalize="words"
+              maxLength={80}
+              editable={!busy}
+            />
+            <Text
+              style={{
+                color: colors.muted,
+                fontSize: 12,
+                lineHeight: 17,
+                marginTop: -7,
+                marginBottom: 8,
+              }}
+            >
+              Se deixar em branco, seu telefone será exibido até você escolher
+              um nome.
+            </Text>
+            <Field
               placeholder="Código de 6 dígitos"
               value={code}
               onChangeText={value =>
@@ -159,6 +188,7 @@ export default function LoginScreen() {
                 onPress={() => {
                   setStage("phone");
                   setCode("");
+                  setDisplayName("");
                   setCooldown(0);
                   setError("");
                 }}

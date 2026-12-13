@@ -559,7 +559,12 @@ export function ProfileDialog({
   onSaved: () => void;
   onLogout: () => void;
 }) {
-  const [name, setName] = useState(account.name ?? "");
+  const generatedName = `Usuário ${account.username.slice(1, 7)}`;
+  const isPhoneFallback = Boolean(
+    account.phone &&
+      (!account.name || account.name === account.phone || account.name === generatedName)
+  );
+  const [name, setName] = useState(isPhoneFallback ? "" : account.name ?? "");
   const [username, setUsername] = useState(account.username);
   const [bio, setBio] = useState(account.bio ?? "");
   const [avatarUrl, setAvatarUrl] = useState(account.avatarUrl ?? "");
@@ -574,7 +579,12 @@ export function ProfileDialog({
     onError: error => toast.error(error.message),
   });
   useEffect(() => {
-    setName(account.name ?? "");
+    setName(
+      account.phone &&
+        (!account.name || account.name === account.phone || account.name === generatedName)
+        ? ""
+        : account.name ?? ""
+    );
     setUsername(account.username);
     setBio(account.bio ?? "");
     setAvatarUrl(account.avatarUrl ?? "");
@@ -616,7 +626,9 @@ export function ProfileDialog({
         <DialogHeader>
           <DialogTitle>Seu perfil</DialogTitle>
           <DialogDescription>
-            Como o seu time vê você no Nexo Chat.
+            {isPhoneFallback
+              ? "Escolha um nome para aparecer no Chatinova. Até lá, seu telefone fica visível para as pessoas que podem encontrar sua conta."
+              : "Como o seu time vê você no Chatinova."}
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-3">
@@ -664,6 +676,8 @@ export function ProfileDialog({
               id="profile-name"
               value={name}
               onChange={event => setName(event.target.value)}
+              placeholder="Ex.: Maria Silva"
+              maxLength={80}
               className="mt-1 h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[13px]"
             />
           </div>
@@ -709,7 +723,7 @@ export function ProfileDialog({
           </Button>
           <Button
             onClick={() => update.mutate({ name, username, bio, avatarUrl })}
-            disabled={update.isPending}
+            disabled={update.isPending || name.trim().length < 2}
             className="h-9 bg-cyan-400 text-[#04121f] hover:bg-cyan-300"
           >
             {update.isPending ? (

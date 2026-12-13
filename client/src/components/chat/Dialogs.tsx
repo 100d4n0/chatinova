@@ -576,7 +576,6 @@ export function ProfileDialog({
   );
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const presign = trpc.auth.presignAvatar.useMutation();
   const update = trpc.auth.updateProfile.useMutation({
     onSuccess: () => {
       toast.success("Perfil atualizado");
@@ -604,22 +603,33 @@ export function ProfileDialog({
       toast.error("A foto pode ter até 4 MB");
       return;
     }
+    const extension = file.name.toLowerCase().split(".").pop();
+    const fallbackMime = extension === "jpg" || extension === "jpeg"
+      ? "image/jpeg"
+      : extension === "png"
+        ? "image/png"
+        : extension === "webp"
+          ? "image/webp"
+          : extension === "gif"
+            ? "image/gif"
+            : "";
+    const mimeType = (file.type || fallbackMime).toLowerCase();
+    if (!["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"].includes(mimeType)) {
+      toast.error("Escolha uma foto JPG, PNG, WebP ou GIF");
+      return;
+    }
     setUploading(true);
     try {
-      const result = await presign.mutateAsync({
-        fileName: file.name,
-        mimeType: file.type,
-        size: file.size,
-      });
-      const form = new FormData();
-      for (const [key, value] of Object.entries(result.uploadFields))
-        form.append(key, value);
-      form.append("file", file, file.name);
-      const response = await fetch(result.uploadUrl, {
+      const response = await fetch("/api/avatars/upload", {
         method: "POST",
-        body: form,
+        credentials: "same-origin",
+        headers: { "Content-Type": mimeType },
+        body: file,
       });
-      if (!response.ok) throw new Error("Falha no upload da foto");
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result?.error || "Falha no upload da foto");
+      if (typeof result.publicUrl !== "string")
+        throw new Error("O servidor não confirmou o envio da foto");
       setAvatarUrl(result.publicUrl);
       toast.success("Foto pronta. Salve para confirmar.");
     } catch (error) {

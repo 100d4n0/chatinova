@@ -15,6 +15,7 @@ import { getDb } from "../db";
 import { isPhoneColumnMissing, normalizePhoneSearch, normalizeUsernameSearch } from "../auth/phone";
 import { canModerateMessages, canPost, directKeyFor, getMembership, isAdminRole, type MemberRole } from "./permissions";
 import { formatLastSeen, isOnline, typingUserIds } from "./presence";
+import { displayNameForViewer, findDirectContactIds, hasPhoneFallbackName, HIDDEN_PHONE_DISPLAY_NAME } from "./privacy";
 
 export const MAX_PINNED = 3;
 export const PAGE_SIZE = 60;
@@ -42,10 +43,10 @@ export function toPublicUser(row: {
   avatarUrl: string | null;
   bio?: string | null;
   lastSeenAt: Date | string | null;
-}): PublicUser {
+}, displayName: string | null = row.name): PublicUser {
   return {
     id: row.id,
-    name: row.name,
+    name: displayName,
     username: row.username,
     avatarUrl: row.avatarUrl,
     bio: row.bio ?? null,
@@ -129,11 +130,19 @@ export async function listConversations(userId: number): Promise<ConversationSum
 
   const lastMessages = lastIds.length
     ? await d
-        .select({ message: messages, senderName: users.name, senderUsername: users.username })
+        .select({ message: messages, senderName: users.name, senderUsername: users.username, senderPhone: users.phone, senderHidePhoneFromNonContacts: users.hidePhoneFromNonContacts })
         .from(messages)
         .leftJoin(users, eq(users.id, messages.senderId))
         .where(inArray(messages.id, lastIds))
     : [];
+  const lastContactIds = await findDirectContactIds(d, userId, lastMessages.map(row => row.message.senderId).filter((id): id is number => id !== null));
+  const hiddenPhonesByConversation = new Map<number, Set<string>>();
+  for (const row of lastMessages) {
+    const isGroup = rows.some(item => item.conversation.id === row.message.conversationId && item.conversation.kind === "group");
+    if (isGroup && row.message.kind === "system" && row.message.body) {
+      hiddenPhonesByConversation.set(row.message.conversationId, await hiddenPhonesInGroupForViewer(d, row.message.conversationId, userId));
+    }
+  }
   const lastByConversation = new Map(lastMessages.map(row => [row.message.conversationId, row]));
 
   const unreadRows = await d
@@ -181,12 +190,14 @@ export async function listConversations(userId: number): Promise<ConversationSum
           avatarUrl: users.avatarUrl,
           bio: users.bio,
           lastSeenAt: users.lastSeenAt,
+          phone: users.phone,
+          hidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
         })
         .from(conversationMembers)
         .innerJoin(users, eq(users.id, conversationMembers.userId))
         .where(and(inArray(conversationMembers.conversationId, directIds), ne(conversationMembers.userId, userId)))
     : [];
-  const peerByConversation = new Map(peerRows.map(row => [row.conversationId, toPublicUser(row)]));
+  const peerByConversation = new Map(peerRows.map(row => [row.conversationId, toPublicUser(row, displayNameForViewer(row, userId, new Set([row.id])))]));
 
   return rows
     .map(({ conversation, member }) => {
@@ -210,9 +221,9 @@ export async function listConversations(userId: number): Promise<ConversationSum
         lastMessage: last
           ? {
               id: last.message.id,
-              preview: messagePreview(last.message),
+              preview: messagePreview({ ...last.message, body: redactSystemPhone(last.message.body, hiddenPhonesByConversation.get(last.message.conversationId) ?? new Set()) }),
               senderId: last.message.senderId,
-              senderName: last.senderName || last.senderUsername,
+              senderName: senderNameForViewer({ id: last.message.senderId, name: last.senderName, username: last.senderUsername, phone: last.senderPhone, hidePhoneFromNonContacts: last.senderHidePhoneFromNonContacts }, userId, lastContactIds),
               kind: last.message.kind,
               createdAt: new Date(last.message.createdAt).toISOString(),
               deleted: Boolean(last.message.deletedAt),
@@ -267,6 +278,8 @@ export async function getMessages(
       senderName: users.name,
       senderUsername: users.username,
       senderAvatar: users.avatarUrl,
+      senderPhone: users.phone,
+      senderHidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
     })
     .from(messages)
     .leftJoin(users, eq(users.id, messages.senderId))
@@ -294,24 +307,28 @@ export async function getMessages(
   const replyIds = page.map(row => row.message.replyToId).filter((id): id is number => Boolean(id));
   const replyRows = replyIds.length
     ? await d
-        .select({ message: messages, senderName: users.name, senderUsername: users.username })
+        .select({ message: messages, senderName: users.name, senderUsername: users.username, senderPhone: users.phone, senderHidePhoneFromNonContacts: users.hidePhoneFromNonContacts })
         .from(messages)
         .leftJoin(users, eq(users.id, messages.senderId))
         .where(inArray(messages.id, replyIds))
     : [];
   const replyMap = new Map(replyRows.map(row => [row.message.id, row]));
+  const directContactIds = await findDirectContactIds(d, userId, [...page.map(row => row.message.senderId), ...replyRows.map(row => row.message.senderId)].filter((id): id is number => id !== null));
+  const hiddenSystemPhones = membership.conversation.kind === "group" && page.some(row => row.message.kind === "system" && row.message.body)
+    ? await hiddenPhonesInGroupForViewer(d, conversationId, userId)
+    : new Set<string>();
 
-  const views: MessageView[] = page.map(({ message, senderName, senderUsername, senderAvatar }) => {
+  const views: MessageView[] = page.map(({ message, senderName, senderUsername, senderAvatar, senderPhone, senderHidePhoneFromNonContacts }) => {
     const reply = message.replyToId ? replyMap.get(message.replyToId) : undefined;
     const emojiMap = reactionMap.get(message.id);
     return {
       id: message.id,
       conversationId: message.conversationId,
       senderId: message.senderId,
-      senderName: senderName || senderUsername || null,
+      senderName: senderNameForViewer({ id: message.senderId, name: senderName, username: senderUsername, phone: senderPhone, hidePhoneFromNonContacts: senderHidePhoneFromNonContacts }, userId, directContactIds),
       senderAvatar,
       kind: message.kind,
-      body: message.body,
+      body: message.kind === "system" ? redactSystemPhone(message.body, hiddenSystemPhones) : message.body,
       attachmentName: message.attachmentName,
       attachmentMime: message.attachmentMime,
       attachmentSize: message.attachmentSize,
@@ -319,8 +336,8 @@ export async function getMessages(
       replyTo: reply
         ? {
             id: reply.message.id,
-            body: messagePreview(reply.message).slice(0, 140),
-            senderName: reply.senderName || reply.senderUsername || null,
+            body: messagePreview({ ...reply.message, body: reply.message.kind === "system" ? redactSystemPhone(reply.message.body, hiddenSystemPhones) : reply.message.body }).slice(0, 140),
+            senderName: senderNameForViewer({ id: reply.message.senderId, name: reply.senderName, username: reply.senderUsername, phone: reply.senderPhone, hidePhoneFromNonContacts: reply.senderHidePhoneFromNonContacts }, userId, directContactIds),
           }
         : null,
       forwardedFromTitle: message.forwardedFromTitle,
@@ -350,14 +367,16 @@ export async function getConversationHeader(conversationId: number, userId: numb
         name: users.name,
         username: users.username,
         avatarUrl: users.avatarUrl,
-        bio: users.bio,
-        lastSeenAt: users.lastSeenAt,
-      })
+      bio: users.bio,
+      lastSeenAt: users.lastSeenAt,
+      phone: users.phone,
+      hidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
+    })
       .from(conversationMembers)
       .innerJoin(users, eq(users.id, conversationMembers.userId))
       .where(and(eq(conversationMembers.conversationId, conversationId), ne(conversationMembers.userId, userId)))
       .limit(1);
-    peer = rows[0] ? toPublicUser(rows[0]) : null;
+    peer = rows[0] ? toPublicUser(rows[0], displayNameForViewer(rows[0], userId, new Set([rows[0].id]))) : null;
   }
   const memberRows = await d
     .select({ count: sql<number>`count(*)` })
@@ -406,13 +425,16 @@ export async function getMembers(conversationId: number, userId: number): Promis
       avatarUrl: users.avatarUrl,
       bio: users.bio,
       lastSeenAt: users.lastSeenAt,
+      phone: users.phone,
+      hidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
       role: conversationMembers.role,
     })
     .from(conversationMembers)
     .innerJoin(users, eq(users.id, conversationMembers.userId))
     .where(eq(conversationMembers.conversationId, conversationId));
+  const directContactIds = await findDirectContactIds(d, userId, rows.map(row => row.id));
   return rows
-    .map(row => ({ ...toPublicUser(row), role: row.role }))
+    .map(row => ({ ...toPublicUser(row, displayNameForViewer(row, userId, directContactIds)), role: row.role }))
     .sort((a, b) => a.name?.localeCompare(b.name ?? "") ?? 0);
 }
 
@@ -423,10 +445,11 @@ export async function getTyping(conversationId: number, userId: number): Promise
   if (ids.length === 0) return [];
   const d = await db();
   const rows = await d
-    .select({ name: users.name, username: users.username })
+    .select({ id: users.id, name: users.name, username: users.username, phone: users.phone, hidePhoneFromNonContacts: users.hidePhoneFromNonContacts })
     .from(users)
     .where(inArray(users.id, ids));
-  return rows.map(row => row.name || row.username);
+  const directContactIds = await findDirectContactIds(d, userId, rows.map(row => row.id));
+  return rows.map(row => displayNameForViewer(row, userId, directContactIds));
 }
 
 type SendInput = {
@@ -516,8 +539,10 @@ async function notifyMembers(
     .from(conversations)
     .where(eq(conversations.id, conversationId))
     .limit(1);
-  const [sender] = await d.select({ name: users.name, username: users.username }).from(users).where(eq(users.id, senderId)).limit(1);
-  const senderLabel = sender?.name || sender?.username || "Alguém";
+  const [sender] = await d.select({ id: users.id, name: users.name, username: users.username, phone: users.phone, hidePhoneFromNonContacts: users.hidePhoneFromNonContacts }).from(users).where(eq(users.id, senderId)).limit(1);
+  const senderLabel = conversation?.kind !== "direct" && sender?.hidePhoneFromNonContacts && sender && hasPhoneFallbackName(sender)
+    ? HIDDEN_PHONE_DISPLAY_NAME
+    : sender?.name || sender?.username || "Alguém";
   const title = conversation?.kind === "channel" ? conversation.title || "Canal" : senderLabel;
 
   const targets = rows.filter(row => !row.muted);
@@ -762,12 +787,15 @@ export async function joinByInvite(userId: number, code: string): Promise<{ conv
   const existing = await getMembership(conversation.id, userId);
   if (existing) return { conversationId: conversation.id };
   await d.insert(conversationMembers).values({ conversationId: conversation.id, userId, role: "member" });
-  const [me] = await d.select({ name: users.name, username: users.username }).from(users).where(eq(users.id, userId)).limit(1);
+  const [me] = await d.select({ name: users.name, username: users.username, phone: users.phone, hidePhoneFromNonContacts: users.hidePhoneFromNonContacts }).from(users).where(eq(users.id, userId)).limit(1);
+  const joinLabel = me?.hidePhoneFromNonContacts && hasPhoneFallbackName({ name: me.name, username: me.username ?? "", phone: me.phone })
+    ? HIDDEN_PHONE_DISPLAY_NAME
+    : me?.name || me?.username || "Alguém";
   await d.insert(messages).values({
     conversationId: conversation.id,
     senderId: null,
     kind: "system",
-    body: `${me?.name || me?.username || "Alguém"} entrou no ${conversation.kind === "channel" ? "canal" : "grupo"}.`,
+    body: `${joinLabel} entrou no ${conversation.kind === "channel" ? "canal" : "grupo"}.`,
   });
   return { conversationId: conversation.id };
 }
@@ -909,7 +937,7 @@ export async function setConversationFlags(
 
 export async function searchUsers(userId: number, query: string): Promise<PublicUser[]> {
   const username = normalizeUsernameSearch(query);
-  const phone = normalizePhoneSearch(query);
+  const phone = query.trim().startsWith("@") ? null : normalizePhoneSearch(query);
   if (!username && !phone) return [];
   const d = await db();
   const conditions = [
@@ -926,6 +954,8 @@ export async function searchUsers(userId: number, query: string): Promise<Public
     avatarUrl: users.avatarUrl,
     bio: users.bio,
     lastSeenAt: users.lastSeenAt,
+    phone: users.phone,
+    hidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
   };
   let rows;
   try {
@@ -945,7 +975,11 @@ export async function searchUsers(userId: number, query: string): Promise<Public
       .orderBy(desc(users.lastSeenAt))
       .limit(12);
   }
-  return rows.map(toPublicUser);
+  const directContactIds = await findDirectContactIds(d, userId, rows.map(row => row.id));
+  const phoneSearch = Boolean(phone) && !query.trim().startsWith("@");
+  return rows
+    .filter(row => !(phoneSearch && row.hidePhoneFromNonContacts && !directContactIds.has(row.id)))
+    .map(row => toPublicUser(row, displayNameForViewer(row, userId, directContactIds)));
 }
 
 export async function listNotifications(userId: number) {
@@ -959,16 +993,34 @@ export async function listNotifications(userId: number) {
       conversationId: notifications.conversationId,
       readAt: notifications.readAt,
       createdAt: notifications.createdAt,
+      conversationKind: conversations.kind,
+      senderId: messages.senderId,
+      senderName: users.name,
+      senderUsername: users.username,
+      senderPhone: users.phone,
+      senderHidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
     })
     .from(notifications)
+    .leftJoin(conversations, eq(conversations.id, notifications.conversationId))
+    .leftJoin(messages, eq(messages.id, notifications.messageId))
+    .leftJoin(users, eq(users.id, messages.senderId))
     .where(eq(notifications.userId, userId))
     .orderBy(desc(notifications.id))
     .limit(30);
+  const directContactIds = await findDirectContactIds(d, userId, rows.map(row => row.senderId).filter((id): id is number => id !== null));
   const unread = rows.filter(row => !row.readAt).length;
   return {
     unread,
     items: rows.map(row => ({
-      ...row,
+      id: row.id,
+      type: row.type,
+      title: row.conversationKind === "channel"
+        ? row.title
+        : row.senderId !== null && row.senderUsername
+          ? senderNameForViewer({ id: row.senderId, name: row.senderName, username: row.senderUsername, phone: row.senderPhone, hidePhoneFromNonContacts: row.senderHidePhoneFromNonContacts }, userId, directContactIds) ?? row.title
+          : row.title.replace(/\+?\d[\d\s().-]{7,}\d/g, HIDDEN_PHONE_DISPLAY_NAME),
+      body: row.body,
+      conversationId: row.conversationId,
       createdAt: new Date(row.createdAt).toISOString(),
       read: Boolean(row.readAt),
     })),
@@ -1004,4 +1056,42 @@ export async function totalUnread(userId: number): Promise<number> {
       )
     );
   return Number(rows[0]?.unread ?? 0);
+}
+
+
+function senderNameForViewer(
+  user: { id: number | null; name: string | null; username: string | null; phone: string | null; hidePhoneFromNonContacts: boolean | null },
+  viewerId: number,
+  directContactIds: ReadonlySet<number>
+): string | null {
+  if (user.id === null || !user.username) return user.name || user.username || null;
+  return displayNameForViewer({
+    id: user.id,
+    name: user.name,
+    username: user.username,
+    phone: user.phone,
+    hidePhoneFromNonContacts: Boolean(user.hidePhoneFromNonContacts),
+  }, viewerId, directContactIds);
+}
+
+async function hiddenPhonesInGroupForViewer(
+  d: NonNullable<Awaited<ReturnType<typeof getDb>>>,
+  conversationId: number,
+  viewerId: number
+): Promise<Set<string>> {
+  const members = await d.select({ id: users.id, phone: users.phone, hidePhoneFromNonContacts: users.hidePhoneFromNonContacts })
+    .from(conversationMembers)
+    .innerJoin(users, eq(users.id, conversationMembers.userId))
+    .where(eq(conversationMembers.conversationId, conversationId));
+  const directContactIds = await findDirectContactIds(d, viewerId, members.map(member => member.id));
+  return new Set(members
+    .filter(member => member.hidePhoneFromNonContacts && !directContactIds.has(member.id) && member.phone)
+    .map(member => member.phone!));
+}
+
+function redactSystemPhone(body: string | null, hiddenPhones: ReadonlySet<string>): string | null {
+  if (!body) return body;
+  let redacted = body;
+  for (const phone of hiddenPhones) redacted = redacted.replaceAll(phone, HIDDEN_PHONE_DISPLAY_NAME);
+  return redacted;
 }

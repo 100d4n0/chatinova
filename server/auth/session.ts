@@ -63,6 +63,7 @@ export async function findUserBySessionToken(
         phoneVerifiedAt: users.phoneVerifiedAt,
         avatarUrl: users.avatarUrl,
         bio: users.bio,
+        hidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
         loginMethod: users.loginMethod,
         role: users.role,
         lastSeenAt: users.lastSeenAt,

@@ -7,7 +7,16 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
-    "plugins": ["expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Chatinova usa suas fotos somente quando você escolhe uma imagem de perfil."
+        }
+      ]
+    ],
     "android": { "package": "com.nexochat.mobile" },
     "experiments": { "typedRoutes": true }
   }

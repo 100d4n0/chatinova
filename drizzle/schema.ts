@@ -29,6 +29,9 @@ export const users = mysqlTable(
     recoveryCodeHash: varchar("recoveryCodeHash", { length: 255 }),
     avatarUrl: text("avatarUrl"),
     bio: varchar("bio", { length: 160 }),
+    hidePhoneFromNonContacts: boolean("hidePhoneFromNonContacts")
+      .notNull()
+      .default(false),
     loginMethod: varchar("loginMethod", { length: 64 }).default("password"),
     role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
     lastSeenAt: timestamp("lastSeenAt"),

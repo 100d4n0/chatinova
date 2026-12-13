@@ -35,6 +35,7 @@ type AccountFields = Pick<
   | "phoneVerifiedAt"
   | "avatarUrl"
   | "bio"
+  | "hidePhoneFromNonContacts"
   | "role"
   | "lastSeenAt"
   | "createdAt"
@@ -48,6 +49,7 @@ const accountFields = {
   phoneVerifiedAt: users.phoneVerifiedAt,
   avatarUrl: users.avatarUrl,
   bio: users.bio,
+  hidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
   role: users.role,
   lastSeenAt: users.lastSeenAt,
   createdAt: users.createdAt,
@@ -62,6 +64,7 @@ function account(user: AccountFields) {
     phoneVerifiedAt: user.phoneVerifiedAt,
     avatarUrl: user.avatarUrl,
     bio: user.bio,
+    hidePhoneFromNonContacts: user.hidePhoneFromNonContacts,
     role: user.role,
     online: isOnline(user.lastSeenAt),
     lastSeenLabel: formatLastSeen(user.lastSeenAt),
@@ -216,6 +219,7 @@ export const authRouter = router({
         username: usernameSchema.optional(),
         bio: z.string().trim().max(160).nullable().optional(),
         avatarUrl: z.string().trim().max(500).nullable().optional(),
+        hidePhoneFromNonContacts: z.boolean().optional(),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -242,6 +246,9 @@ export const authRouter = router({
           ...(input.bio !== undefined ? { bio: input.bio } : {}),
           ...(input.avatarUrl !== undefined
             ? { avatarUrl: input.avatarUrl }
+            : {}),
+          ...(input.hidePhoneFromNonContacts !== undefined
+            ? { hidePhoneFromNonContacts: input.hidePhoneFromNonContacts }
             : {}),
         })
         .where(eq(users.id, ctx.user.id));

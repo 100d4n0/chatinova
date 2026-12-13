@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
 import type {
@@ -562,12 +563,17 @@ export function ProfileDialog({
   const generatedName = `Usuário ${account.username.slice(1, 7)}`;
   const isPhoneFallback = Boolean(
     account.phone &&
-      (!account.name || account.name === account.phone || account.name === generatedName)
+      (!account.name ||
+        account.name === account.phone ||
+        account.name === generatedName)
   );
-  const [name, setName] = useState(isPhoneFallback ? "" : account.name ?? "");
+  const [name, setName] = useState(isPhoneFallback ? "" : (account.name ?? ""));
   const [username, setUsername] = useState(account.username);
   const [bio, setBio] = useState(account.bio ?? "");
   const [avatarUrl, setAvatarUrl] = useState(account.avatarUrl ?? "");
+  const [hidePhoneFromNonContacts, setHidePhoneFromNonContacts] = useState(
+    account.hidePhoneFromNonContacts
+  );
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const presign = trpc.auth.presignAvatar.useMutation();
@@ -581,13 +587,16 @@ export function ProfileDialog({
   useEffect(() => {
     setName(
       account.phone &&
-        (!account.name || account.name === account.phone || account.name === generatedName)
+        (!account.name ||
+          account.name === account.phone ||
+          account.name === generatedName)
         ? ""
-        : account.name ?? ""
+        : (account.name ?? "")
     );
     setUsername(account.username);
     setBio(account.bio ?? "");
     setAvatarUrl(account.avatarUrl ?? "");
+    setHidePhoneFromNonContacts(account.hidePhoneFromNonContacts);
   }, [account]);
 
   const uploadAvatar = async (file: File) => {
@@ -711,6 +720,21 @@ export function ProfileDialog({
               className="mt-1 h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12.5px]"
             />
           </div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] px-3 py-3">
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-medium">Ocultar meu telefone</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                Quem não tem conversa direta com você verá “Pessoa do Chatinova”
+                quando o telefone for seu nome. Estar no mesmo grupo não conta
+                como contato.
+              </p>
+            </div>
+            <Switch
+              checked={hidePhoneFromNonContacts}
+              onCheckedChange={setHidePhoneFromNonContacts}
+              aria-label="Ocultar telefone de quem não tem conversa direta"
+            />
+          </div>
         </div>
 
         <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
@@ -722,8 +746,16 @@ export function ProfileDialog({
             Sair da conta
           </Button>
           <Button
-            onClick={() => update.mutate({ name, username, bio, avatarUrl })}
-            disabled={update.isPending || name.trim().length < 2}
+            onClick={() =>
+              update.mutate({
+                ...(name.trim() ? { name: name.trim() } : {}),
+                username,
+                bio,
+                avatarUrl,
+                hidePhoneFromNonContacts,
+              })
+            }
+            disabled={update.isPending || name.trim().length === 1}
             className="h-9 bg-cyan-400 text-[#04121f] hover:bg-cyan-300"
           >
             {update.isPending ? (

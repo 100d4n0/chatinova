@@ -139,9 +139,20 @@ export default function ConversationsScreen() {
             Conversas
           </Text>
         </View>
-        <Pressable onPress={() => void logout()} accessibilityRole="button">
-          <Text style={{ color: colors.cyan, fontWeight: "700" }}>Sair</Text>
-        </Pressable>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+          <Pressable
+            onPress={() => router.push("/profile")}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir meu perfil"
+          >
+            <Text style={{ color: colors.cyan, fontWeight: "700" }}>
+              Meu perfil
+            </Text>
+          </Pressable>
+          <Pressable onPress={() => void logout()} accessibilityRole="button">
+            <Text style={{ color: colors.cyan, fontWeight: "700" }}>Sair</Text>
+          </Pressable>
+        </View>
       </View>
       <Field
         placeholder="Buscar por @usuário ou telefone"

@@ -1,42 +1,176 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { Stack, router, useSegments } from 'expo-router';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import * as SecureStore from 'expo-secure-store';
-import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View } from 'react-native';
-import { TOKEN_KEY } from '../lib/api';
-import { colors } from '../components/ui';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Stack, router, useRootNavigationState, useSegments } from "expo-router";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
+import { readToken, setUnauthorizedHandler, writeToken } from "../lib/api";
+import { getApiConfig, parseApiUrl, setApiConfig } from "../lib/config";
+import { readServerUrl } from "../lib/settings";
+import { ServerForm } from "../components/ServerForm";
+import { colors } from "../components/ui";
 
-const queryClient = new QueryClient({ defaultOptions: { queries: { retry: 1 } } });
-type Session = { token: string | null; ready: boolean; setToken: (token: string | null) => Promise<void> };
-const SessionContext = createContext<Session>({ token: null, ready: false, setToken: async () => {} });
-export const useSession = () => useContext(SessionContext);
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, staleTime: 5_000 } },
+});
+
+const PUBLIC_ROUTES = new Set(["login", "register", "settings"]);
+
+type SessionValue = {
+  token: string | null;
+  ready: boolean;
+  setToken: (token: string | null) => Promise<void>;
+};
+
+const SessionContext = createContext<SessionValue>({
+  token: null,
+  ready: false,
+  setToken: async () => {},
+});
+
+export function useSession(): SessionValue {
+  return useContext(SessionContext);
+}
+
+function Splash() {
+  return (
+    <View style={styles.center} accessibilityLabel="Carregando aplicativo">
+      <ActivityIndicator color={colors.cyan} size="large" />
+    </View>
+  );
+}
+
+function ServerSetup({
+  initialValue,
+  initialError,
+  onConfigured,
+}: {
+  initialValue: string;
+  initialError: string;
+  onConfigured: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors.bg }}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[
+        styles.setupContent,
+        { paddingTop: insets.top + 36, paddingBottom: insets.bottom + 24 },
+      ]}
+    >
+      <Text style={styles.brand}>NEXOCHAT</Text>
+      <ServerForm
+        initialValue={initialValue}
+        initialError={initialError}
+        title="Conectar ao servidor"
+        description="Informe o endereço público do seu ChatInova. Ele precisa terminar em /api/trpc. Esse valor fica salvo neste aparelho."
+        onConfigured={onConfigured}
+      />
+    </ScrollView>
+  );
+}
 
 function Navigator() {
   const [token, setTokenState] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [configured, setConfigured] = useState(Boolean(getApiConfig().url));
+  const [initialServer, setInitialServer] = useState(process.env.EXPO_PUBLIC_API_URL?.trim() ?? "");
+  const [serverProblem, setServerProblem] = useState(getApiConfig().error ?? "");
   const segments = useSegments();
+  const navigationState = useRootNavigationState();
+
   useEffect(() => {
-    let mounted = true;
-    SecureStore.getItemAsync(TOKEN_KEY)
-      .then(value => { if (mounted) setTokenState(value); })
-      .catch(() => { if (mounted) setTokenState(null); })
-      .finally(() => { if (mounted) setReady(true); });
-    return () => { mounted = false; };
+    let active = true;
+    (async () => {
+      const [stored, savedToken] = await Promise.all([readServerUrl(), readToken()]);
+      if (!active) return;
+
+      if (stored) {
+        const parsed = parseApiUrl(stored);
+        setInitialServer(stored);
+        if (parsed.url) {
+          setApiConfig(parsed);
+          setConfigured(true);
+          setServerProblem("");
+        } else if (!getApiConfig().url) {
+          setConfigured(false);
+          setServerProblem(parsed.error ?? "Endereço salvo inválido.");
+        }
+      }
+
+      setTokenState(savedToken);
+      setReady(true);
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
-  const setToken = async (next: string | null) => {
-    if (next) await SecureStore.setItemAsync(TOKEN_KEY, next);
-    else await SecureStore.deleteItemAsync(TOKEN_KEY);
+
+  const setToken = useCallback(async (next: string | null) => {
+    await writeToken(next);
     setTokenState(next);
     queryClient.clear();
-  };
+  }, []);
+
+  // Sessão expirada em qualquer chamada: limpa o token e a guarda abaixo leva ao login.
   useEffect(() => {
-    if (!ready) return;
-    const inAuth = segments[0] === 'login' || segments[0] === 'register';
-    if (!token && !inAuth) router.replace('/login');
-    if (token && inAuth) router.replace('/conversations');
-  }, [ready, token, segments]);
-  if (!ready) return <View style={{ flex: 1, backgroundColor: colors.bg, justifyContent: 'center' }}><ActivityIndicator color={colors.cyan} /></View>;
-  return <SessionContext.Provider value={{ token, ready, setToken }}><StatusBar style="light" /><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }} /></SessionContext.Provider>;
+    setUnauthorizedHandler(() => {
+      void setToken(null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [setToken]);
+
+  useEffect(() => {
+    if (!ready || !configured || !navigationState?.key) return;
+    const current = segments[0];
+    const publicRoute = current !== undefined && PUBLIC_ROUTES.has(current);
+    if (!token && !publicRoute) router.replace("/login");
+    else if (token && (current === "login" || current === "register" || current === undefined)) {
+      router.replace("/conversations");
+    }
+  }, [ready, configured, token, segments, navigationState?.key]);
+
+  const session = useMemo<SessionValue>(() => ({ token, ready, setToken }), [token, ready, setToken]);
+
+  if (!ready) return <Splash />;
+
+  if (!configured) {
+    return (
+      <ServerSetup
+        initialValue={initialServer}
+        initialError={serverProblem}
+        onConfigured={() => setConfigured(true)}
+      />
+    );
+  }
+
+  return (
+    <SessionContext.Provider value={session}>
+      <StatusBar style="light" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.bg },
+          animation: "fade",
+        }}
+      />
+    </SessionContext.Provider>
+  );
 }
-export default function RootLayout() { return <QueryClientProvider client={queryClient}><Navigator /></QueryClientProvider>; }
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <Navigator />
+      </QueryClientProvider>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, backgroundColor: colors.bg, alignItems: "center", justifyContent: "center" },
+  setupContent: { paddingHorizontal: 24, flexGrow: 1, justifyContent: "center" },
+  brand: { color: colors.cyan, fontSize: 14, fontWeight: "700", letterSpacing: 2, marginBottom: 18 },
+});

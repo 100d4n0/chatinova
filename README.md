@@ -79,19 +79,21 @@ Acesse `https://chat.seudominio.com`. O domínio `rtc.seudominio.com` atende sin
 
 A primeira conta cadastrada recebe papel de administrador. O cadastro permanece aberto no código atual: publique o domínio somente se aceitar novos cadastros ou proteja o acesso por uma política externa adequada.
 
-## Aplicativo Android nativo (MVP inicial)
+## Aplicativo Android nativo
 
-O diretório `mobile/` contém um cliente Expo/React Native com componentes nativos — sem WebView. A primeira etapa inclui cadastro/login, lista de conversas, leitura e envio de mensagens de texto. Chamadas nativas, anexos no app, notificações e recursos avançados ainda não estão implementados; chamadas e anexos continuam disponíveis apenas nos fluxos web existentes.
+O diretório `mobile/` contém um cliente Expo/React Native com componentes nativos — sem WebView. Ele cobre login, cadastro, recuperação de senha por código, lista de conversas com busca por `@username` ou telefone, e mensagens de texto com histórico paginado. Chamadas, anexos, notificações e criptografia continuam disponíveis apenas nos fluxos web existentes.
 
-Configure um backend Nexo Chat acessível pelo dispositivo, copiando `mobile/.env.example` para `mobile/.env` e ajustando `EXPO_PUBLIC_API_URL` para a URL HTTPS do endpoint tRPC (por exemplo, `https://chat.seudominio.com/api/trpc`). Em emulador Android com backend no computador, use `10.0.2.2` em vez de `localhost`; em aparelho físico, o host deve ser alcançável pela rede. Não coloque senhas, tokens ou chaves em variáveis `EXPO_PUBLIC_*`.
+O APK pode já sair apontando para o servidor ou pedir o endereço na primeira abertura. A URL termina em `/api/trpc` e fica salva no aparelho; a tela de login tem o atalho **Servidor** para trocá-la.
 
 ```bash
 pnpm --dir mobile install
-pnpm --dir mobile check
-pnpm --dir mobile start
+pnpm --dir mobile build:apk --configure-on-device              # configura o servidor no aparelho
+pnpm --dir mobile build:apk https://chat.seudominio.com/api/trpc  # já embute o servidor
 ```
 
-`pnpm --dir mobile android` tenta abrir um emulador Android já instalado. `pnpm --dir mobile export:android` exporta o bundle JavaScript; isso **não** compila nem entrega um APK/AAB. A geração/assinatura do instalador e publicação na Play Store ficam para uma etapa própria.
+O resultado é um **APK de release** autônomo em `mobile/build-apk/NexoChat.apk`, que abre sem o Metro. A assinatura é a chave de debug do template: serve para testes e distribuição interna, não para a Play Store. Em emulador Android com backend no computador, use `10.0.2.2` em vez de `localhost`; em aparelho físico, o host precisa ser alcançável pela rede. Não coloque senhas, tokens ou chaves em variáveis `EXPO_PUBLIC_*`.
+
+`pnpm --dir mobile start` abre o Expo para desenvolvimento e `pnpm --dir mobile check` valida os tipos. Detalhes de pré-requisitos, assinatura e estrutura estão em [`mobile/README.md`](mobile/README.md).
 
 ## O que está e não está incluído
 

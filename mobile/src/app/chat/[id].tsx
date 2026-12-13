@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button, Field, colors } from "../../components/ui";
+import { Avatar } from "../../components/Avatar";
 import { trpc } from "../../lib/api";
 
 type MessageView = {
@@ -25,6 +26,7 @@ export default function ChatScreen() {
   const conversationId = Number(params.id);
   const [messages, setMessages] = useState<MessageView[]>([]);
   const [title, setTitle] = useState("Conversa");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [body, setBody] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -50,6 +52,7 @@ export default function ChatScreen() {
       if (!focused.current) return;
       setMessages(result.messages as MessageView[]);
       setTitle(header.conversation?.title || "Conversa");
+      setAvatarUrl(header.conversation?.avatarUrl ?? null);
       setError("");
       const latestId = result.messages.reduce(
         (max: number, message: { id: number }) => Math.max(max, message.id),
@@ -117,12 +120,16 @@ export default function ChatScreen() {
             ‹ Voltar
           </Text>
         </Pressable>
+        <Avatar name={title} avatarUrl={avatarUrl} size={40} />
         <Text
+          numberOfLines={1}
           style={{
             color: colors.text,
             fontSize: 19,
             fontWeight: "700",
             flex: 1,
+            minWidth: 0,
+            marginLeft: 12,
           }}
         >
           {title}

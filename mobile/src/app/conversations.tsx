@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, Text, View, RefreshControl } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { Field, Page, colors } from "../components/ui";
+import { Avatar } from "../components/Avatar";
 import { trpc } from "../lib/api";
 import { useSession } from "./_layout";
 
@@ -9,6 +10,7 @@ type Person = {
   id: number;
   name: string | null;
   username: string;
+  avatarUrl: string | null;
   bio: string | null;
 };
 
@@ -189,13 +191,18 @@ export default function ConversationsScreen() {
                   opacity: openingId === person.id ? 0.6 : 1,
                 }}
               >
-                <Text style={{ color: colors.text, fontWeight: "700" }}>
-                  {person.name || person.username}
-                </Text>
-                <Text style={{ color: colors.muted, marginTop: 3 }}>
-                  @{person.username}
-                  {person.bio ? ` · ${person.bio}` : ""}
-                </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                  <Avatar name={person.name} username={person.username} avatarUrl={person.avatarUrl} size={44} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "700" }}>
+                      {person.name || person.username}
+                    </Text>
+                    <Text numberOfLines={2} style={{ color: colors.muted, marginTop: 3 }}>
+                      @{person.username}
+                      {person.bio ? ` · ${person.bio}` : ""}
+                    </Text>
+                  </View>
+                </View>
               </Pressable>
             ))
           ) : (
@@ -254,17 +261,22 @@ export default function ConversationsScreen() {
                 marginBottom: 11,
               }}
             >
-              <Text
-                style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}
-              >
-                {title}
-              </Text>
-              <Text
-                numberOfLines={1}
-                style={{ color: colors.muted, marginTop: 5 }}
-              >
-                {preview}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <Avatar
+                  name={item.peer?.name ?? title}
+                  username={item.peer?.username}
+                  avatarUrl={item.avatarUrl ?? item.peer?.avatarUrl}
+                  size={48}
+                />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>
+                    {title}
+                  </Text>
+                  <Text numberOfLines={1} style={{ color: colors.muted, marginTop: 5 }}>
+                    {preview}
+                  </Text>
+                </View>
+              </View>
             </Pressable>
           );
         }}

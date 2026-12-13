@@ -1,12 +1,13 @@
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
+import { Readable } from "node:stream";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
-import { presignDownload } from "../chat/storage";
+import { getPublicAvatarObject, presignDownload } from "../chat/storage";
 import { getDb } from "../db";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
@@ -22,6 +23,63 @@ async function startServer() {
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
+  });
+
+  // Avatar URLs already stored in profiles use /<bucket>/public/avatars/<key>.
+  // Serve those objects before the Vite/SPA fallback can return index.html.
+  app.use(async (req, res, next) => {
+    if (req.method !== "GET") return next();
+    const bucket = process.env.S3_BUCKET?.trim();
+    let segments: string[];
+    try {
+      segments = req.path.split("/").filter(Boolean).map(decodeURIComponent);
+    } catch {
+      return next();
+    }
+    if (
+      !bucket ||
+      segments.length !== 4 ||
+      segments[0] !== bucket ||
+      segments[1] !== "public" ||
+      segments[2] !== "avatars"
+    ) return next();
+    const key = segments.slice(1).join("/");
+    if (!key.startsWith("public/avatars/")) {
+      res.status(404).send("Not Found");
+      return;
+    }
+
+    try {
+      const object = await getPublicAvatarObject(key);
+      const body = object.Body as Readable | undefined;
+      if (
+        !body ||
+        typeof body.pipe !== "function" ||
+        !object.ContentType?.startsWith("image/") ||
+        object.ContentType.toLowerCase() === "image/svg+xml"
+      ) {
+        res.status(404).send("Not Found");
+        return;
+      }
+      res.set("Content-Type", object.ContentType);
+      res.set("Cache-Control", "public, max-age=300");
+      res.set("X-Content-Type-Options", "nosniff");
+      if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
+      body.once("error", (error) => {
+        console.error("[Avatar] stream failed:", error);
+        if (!res.headersSent) res.status(502);
+        res.end();
+      });
+      body.pipe(res);
+    } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+      if (status === 404 || (error as { name?: string })?.name === "NoSuchKey") {
+        res.status(404).send("Not Found");
+        return;
+      }
+      console.error("[Avatar] public read failed:", error);
+      res.status(502).send("Não foi possível abrir a foto");
+    }
   });
 
   // Private attachments: only conversation members receive a short-lived URL.

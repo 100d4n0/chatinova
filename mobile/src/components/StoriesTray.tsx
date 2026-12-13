@@ -1,0 +1,114 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { colors } from "./ui";
+import { trpc } from "../lib/api";
+
+type Story = { id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: string; expiresAt: string };
+type StoryGroup = { user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Story[] };
+const MAX_BYTES = 25 * 1024 * 1024;
+
+export function StoriesTray() {
+  const [groups, setGroups] = useState<StoryGroup[]>([]);
+  const [composer, setComposer] = useState(false);
+  const [body, setBody] = useState("");
+  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [active, setActive] = useState<{ group: number; index: number } | null>(null);
+  const [mediaUrl, setMediaUrl] = useState("");
+
+  const load = useCallback(async () => {
+    try { setGroups(await trpc.chat.stories.query()); } catch { /* keep prior data during transient network errors */ }
+  }, []);
+  useEffect(() => { void load(); const id = setInterval(() => void load(), 60_000); return () => clearInterval(id); }, [load]);
+
+  const currentGroup = active ? groups[active.group] : null;
+  const currentStory = currentGroup?.stories[active?.index ?? 0];
+  useEffect(() => {
+    let alive = true;
+    setMediaUrl("");
+    if (currentStory && currentStory.kind !== "text") {
+      trpc.chat.storyMedia.query({ storyId: currentStory.id }).then((result: any) => { if (alive) setMediaUrl(result.url); }).catch(() => {});
+    }
+    return () => { alive = false; };
+  }, [currentStory?.id]);
+
+  const choosePhoto = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) return Alert.alert("Permissão necessária", "Permita acesso às fotos para escolher uma imagem.");
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85 });
+    if (!result.canceled) setPhoto(result.assets[0] ?? null);
+  };
+
+  const publish = async () => {
+    if (!body.trim() && !photo) return Alert.alert("Story vazio", "Escreva algo ou escolha uma foto.");
+    setBusy(true);
+    try {
+      let attachmentKey: string | undefined;
+      let attachmentMime: string | undefined;
+      if (photo) {
+        const mime = photo.mimeType?.startsWith("image/") ? photo.mimeType : "image/jpeg";
+        const response = await fetch(photo.uri);
+        const blob = await response.blob();
+        const size = blob.size || photo.fileSize || 0;
+        if (!size || size > MAX_BYTES) throw new Error("A foto pode ter até 25 MB.");
+        const signed = await trpc.files.presignStory.mutate({ fileName: photo.fileName || "story.jpg", mimeType: mime, size });
+        const form = new FormData();
+        Object.entries(signed.uploadFields as Record<string, string>).forEach(([key, value]) => form.append(key, value));
+        form.append("file", { uri: photo.uri, name: photo.fileName || "story.jpg", type: mime } as any);
+        const uploaded = await fetch(signed.uploadUrl, { method: "POST", body: form });
+        if (!uploaded.ok) throw new Error("Não foi possível enviar a foto.");
+        attachmentKey = signed.key;
+        attachmentMime = signed.mimeType;
+      }
+      await trpc.chat.createStory.mutate({ body: body.trim() || undefined, attachmentKey, attachmentMime });
+      setBody(""); setPhoto(null); setComposer(false); await load();
+    } catch (error: any) { Alert.alert("Não foi possível publicar", error?.message || "Tente novamente."); }
+    finally { setBusy(false); }
+  };
+
+  const advance = () => {
+    if (!active || !currentGroup) return setActive(null);
+    if (active.index + 1 < currentGroup.stories.length) setActive({ ...active, index: active.index + 1 });
+    else setActive(active.group + 1 < groups.length ? { group: active.group + 1, index: 0 } : null);
+  };
+
+  return <View style={{ marginBottom: 12 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingVertical: 4 }}>
+      <Pressable onPress={() => setComposer(true)} style={{ alignItems: "center", width: 64 }}>
+        <View style={{ width: 52, height: 52, borderRadius: 26, borderWidth: 2, borderStyle: "dashed", borderColor: colors.cyan, alignItems: "center", justifyContent: "center" }}><Text style={{ color: colors.cyan, fontSize: 24 }}>＋</Text></View>
+        <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11, marginTop: 4 }}>Seu Story</Text>
+      </Pressable>
+      {groups.map((group, index) => <Pressable key={group.user.id} onPress={() => setActive({ group: index, index: 0 })} style={{ alignItems: "center", width: 64 }}>
+        <View style={{ width: 52, height: 52, borderRadius: 26, padding: 2, backgroundColor: colors.cyan }}>
+          {group.user.avatarUrl ? <Image source={{ uri: group.user.avatarUrl }} style={{ width: 48, height: 48, borderRadius: 24 }} /> : <View style={{ flex: 1, borderRadius: 24, backgroundColor: colors.panel, alignItems: "center", justifyContent: "center" }}><Text style={{ color: colors.text, fontWeight: "700" }}>{group.user.name.slice(0, 1).toUpperCase()}</Text></View>}
+        </View>
+        <Text numberOfLines={1} style={{ color: colors.muted, fontSize: 11, marginTop: 4 }}>{group.user.name}</Text>
+      </Pressable>)}
+    </ScrollView>
+
+    <Modal visible={composer} transparent animationType="fade" onRequestClose={() => setComposer(false)}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,.78)", justifyContent: "center", padding: 20 }}>
+        <View style={{ backgroundColor: colors.panel, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.line }}>
+          <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800", marginBottom: 6 }}>Novo Story</Text>
+          <Text style={{ color: colors.muted, marginBottom: 14 }}>Visível por 24 horas para pessoas com quem você já tem conversa direta.</Text>
+          <TextInput value={body} onChangeText={setBody} maxLength={500} multiline placeholder="Escreva algo…" placeholderTextColor={colors.muted} style={{ minHeight: 100, color: colors.text, backgroundColor: "#071629", borderRadius: 12, padding: 12, textAlignVertical: "top" }} />
+          <Pressable onPress={() => void choosePhoto()} style={{ padding: 12 }}><Text style={{ color: colors.cyan }}>{photo ? `Foto: ${photo.fileName || "selecionada"}` : "＋ Adicionar foto (até 25 MB)"}</Text></Pressable>
+          <Pressable disabled={busy} onPress={() => void publish()} style={{ backgroundColor: colors.cyan, borderRadius: 12, padding: 13, alignItems: "center", opacity: busy ? 0.6 : 1 }}><Text style={{ color: "#04121f", fontWeight: "800" }}>{busy ? "Publicando…" : "Publicar"}</Text></Pressable>
+          <Pressable onPress={() => setComposer(false)} style={{ padding: 12, alignItems: "center" }}><Text style={{ color: colors.muted }}>Cancelar</Text></Pressable>
+        </View>
+      </View>
+    </Modal>
+
+    <Modal visible={Boolean(active && currentStory)} transparent animationType="fade" onRequestClose={() => setActive(null)}>
+      <Pressable onPress={advance} style={{ flex: 1, backgroundColor: "rgba(0,0,0,.94)", alignItems: "center", justifyContent: "center", padding: 20 }}>
+        {currentGroup && <Text style={{ color: "white", fontWeight: "700", marginBottom: 18 }}>{currentGroup.user.name}</Text>}
+        {currentStory?.kind === "text" ? <Text style={{ color: "white", fontSize: 25, textAlign: "center" }}>{currentStory.body}</Text> : mediaUrl ? <Image source={{ uri: mediaUrl }} resizeMode="contain" style={{ width: "100%", height: "75%" }} /> : <Text style={{ color: "white" }}>Carregando mídia…</Text>}
+        {currentStory?.body && currentStory.kind !== "text" ? <Text style={{ color: "white", marginTop: 10 }}>{currentStory.body}</Text> : null}
+        <Text style={{ color: "#aaa", marginTop: 18, fontSize: 12 }}>Expira em 24 horas · toque para avançar</Text>
+        {currentGroup?.user.isOwn && currentStory ? <Pressable onPress={() => trpc.chat.deleteStory.mutate({ storyId: currentStory.id }).then(() => load()).finally(() => setActive(null))} style={{ marginTop: 12 }}><Text style={{ color: "#ffaaaa" }}>Excluir Story</Text></Pressable> : null}
+        <Pressable onPress={() => setActive(null)} style={{ position: "absolute", top: 50, right: 24 }}><Text style={{ color: "white", fontSize: 22 }}>✕</Text></Pressable>
+      </Pressable>
+    </Modal>
+  </View>;
+}

@@ -3,6 +3,7 @@ import { FlatList, Pressable, Text, View, RefreshControl } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { Page, colors } from "../components/ui";
 import { Avatar } from "../components/Avatar";
+import { StoriesTray } from "../components/StoriesTray";
 import { trpc } from "../lib/api";
 import { useSession } from "./_layout";
 
@@ -116,6 +117,7 @@ export default function ConversationsScreen() {
       >
         <Text style={{ color: colors.cyan, fontWeight: "700" }}>Criar grupo/canal ou entrar com convite</Text>
       </Pressable>
+      <StoriesTray />
       <FlatList
         data={items}
         keyExtractor={(item, index) =>

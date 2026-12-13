@@ -1,4 +1,5 @@
 import { ChatAvatar } from "@/components/chat/ChatAvatar";
+import { StoriesTray } from "@/components/chat/StoriesTray";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -103,6 +104,8 @@ export function ConversationList({
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
+
+      <StoriesTray />
 
       <div className="px-4">
         <div className="relative">

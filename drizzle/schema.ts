@@ -244,6 +244,25 @@ export const pollVotes = mysqlTable(
   ]
 );
 
+export const stories = mysqlTable(
+  "stories",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    kind: mysqlEnum("kind", ["text", "image", "video"]).notNull(),
+    body: varchar("body", { length: 500 }),
+    attachmentKey: varchar("attachmentKey", { length: 512 }),
+    attachmentMime: varchar("attachmentMime", { length: 128 }),
+    expiresAt: timestamp("expiresAt").notNull(),
+    deletedAt: timestamp("deletedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    index("stories_user_expiry_idx").on(table.userId, table.expiresAt),
+    index("stories_expiry_idx").on(table.expiresAt),
+  ]
+);
+
 export const reactions = mysqlTable(
   "reactions",
   {

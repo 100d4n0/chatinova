@@ -56,6 +56,11 @@ export function chatAttachmentKey(conversationId: number, fileName: string, mime
   return `private/chat/${conversationId}/${Date.now()}-${randomBytes(8).toString("hex")}.${safeExtension(fileName, mime)}`;
 }
 
+export function storyAttachmentKey(userId: number, fileName: string, mime: string): string {
+  if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error("Usuário inválido para upload de Story");
+  return `private/stories/${userId}/${Date.now()}-${randomBytes(8).toString("hex")}.${safeExtension(fileName, mime)}`;
+}
+
 export function avatarKey(userId: number, fileName: string, mime: string): string {
   return `public/avatars/${userId}-${Date.now()}-${randomBytes(6).toString("hex")}.${safeExtension(fileName, mime)}`;
 }
@@ -164,7 +169,7 @@ export function assertStorageKey(key: string): void {
   if (!key || key.startsWith("/") || key.includes("\\") || parts.some(part => !part || part === "." || part === "..")) {
     throw new Error("Chave de armazenamento inválida");
   }
-  if (!key.startsWith("private/chat/") && !key.startsWith("public/avatars/")) {
+  if (!key.startsWith("private/chat/") && !key.startsWith("private/stories/") && !key.startsWith("public/avatars/")) {
     throw new Error("Prefixo de armazenamento não autorizado");
   }
 }

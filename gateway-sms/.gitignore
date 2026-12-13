@@ -1,0 +1,7 @@
+.env
+/data/
+*.apk
+*.aab
+android/.gradle/
+android/build/
+android/app/build/

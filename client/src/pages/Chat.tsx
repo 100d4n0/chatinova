@@ -68,9 +68,17 @@ export default function Chat() {
     { conversationId: activeId ?? 0 },
     { enabled: Boolean(user && activeId), refetchInterval: 6000 }
   );
+  const blockStatusQuery = trpc.chat.blockStatus.useQuery(
+    { targetUserId: headerQuery.data?.peer?.id ?? 0 },
+    { enabled: Boolean(user && activeId && headerQuery.data?.peer?.id) }
+  );
   const messagesQuery = trpc.chat.messages.useQuery(
     { conversationId: activeId ?? 0, limit: 60 },
     { enabled: Boolean(user && activeId), refetchInterval: 2200, refetchIntervalInBackground: false }
+  );
+  const messageSearchQuery = trpc.chat.searchMessages.useQuery(
+    { conversationId: activeId ?? 0, query: searchTerm.trim() },
+    { enabled: Boolean(user && activeId && searchOpen && searchTerm.trim().length >= 2), staleTime: 10_000 }
   );
   const membersQuery = trpc.chat.members.useQuery(
     { conversationId: activeId ?? 0 },
@@ -152,6 +160,9 @@ export default function Chat() {
   const removeMember = trpc.chat.removeMember.useMutation();
   const setRole = trpc.chat.setMemberRole.useMutation();
   const startDirect = trpc.chat.startDirect.useMutation();
+  const blockUser = trpc.chat.blockUser.useMutation();
+  const unblockUser = trpc.chat.unblockUser.useMutation();
+  const reportUser = trpc.chat.reportUser.useMutation();
   const presign = trpc.files.presign.useMutation();
   const markNotifications = trpc.chat.markNotificationsRead.useMutation();
 
@@ -252,6 +263,34 @@ export default function Chat() {
     }
   };
 
+  const handleBlockToggle = async () => {
+    const targetUserId = headerQuery.data?.peer?.id;
+    if (!targetUserId) return;
+    const isBlocked = blockStatusQuery.data?.blockedByMe ?? false;
+    if (!window.confirm(isBlocked ? "Desbloquear esta pessoa?" : "Bloquear esta pessoa? Ela não poderá continuar falando com você nesta conversa.")) return;
+    try {
+      if (isBlocked) await unblockUser.mutateAsync({ targetUserId });
+      else await blockUser.mutateAsync({ targetUserId });
+      await blockStatusQuery.refetch();
+      toast.success(isBlocked ? "Pessoa desbloqueada" : "Pessoa bloqueada");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar o bloqueio");
+    }
+  };
+
+  const handleReport = async () => {
+    const targetUserId = headerQuery.data?.peer?.id;
+    if (!targetUserId || !activeId) return;
+    const details = window.prompt("Conte brevemente por que você está denunciando esta pessoa (opcional):");
+    if (details === null) return;
+    try {
+      await reportUser.mutateAsync({ targetUserId, conversationId: activeId, reason: "other", details });
+      toast.success("Denúncia enviada para análise");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a denúncia");
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -335,6 +374,8 @@ export default function Chat() {
             }}
             searchTerm={searchTerm}
             onSearchTerm={setSearchTerm}
+            searchResults={messageSearchQuery.data ?? []}
+            searchingMessages={messageSearchQuery.isFetching}
             draft={draft}
             onDraftChange={setDraft}
             replyTo={replyTo}
@@ -443,6 +484,9 @@ export default function Chat() {
                 }
               );
             }}
+            blockedByMe={blockStatusQuery.data?.blockedByMe ?? false}
+            onBlockToggle={() => void handleBlockToggle()}
+            onReport={() => void handleReport()}
           />
         </div>
       ) : null}

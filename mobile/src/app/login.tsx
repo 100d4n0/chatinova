@@ -199,17 +199,6 @@ export default function LoginScreen() {
             </View>
           </>
         )}
-        <Text
-          style={{
-            color: colors.muted,
-            fontSize: 12,
-            lineHeight: 18,
-            marginTop: 30,
-          }}
-        >
-          Este primeiro app oferece conversas por texto. Chamadas nativas e
-          recursos avançados virão em uma próxima etapa.
-        </Text>
       </KeyboardAvoidingView>
     </Page>
   );

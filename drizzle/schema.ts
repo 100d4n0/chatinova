@@ -98,6 +98,58 @@ export const conversationMembers = mysqlTable(
   ]
 );
 
+export const userBlocks = mysqlTable(
+  "user_blocks",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    blockedUserId: int("blockedUserId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("user_blocks_pair_idx").on(table.userId, table.blockedUserId),
+    index("user_blocks_blocked_idx").on(table.blockedUserId, table.userId),
+  ]
+);
+
+export const abuseReports = mysqlTable(
+  "abuse_reports",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    reporterId: int("reporterId").notNull(),
+    targetUserId: int("targetUserId").notNull(),
+    conversationId: int("conversationId"),
+    messageId: int("messageId"),
+    reason: mysqlEnum("reason", ["spam", "harassment", "inappropriate", "impersonation", "other"]).notNull(),
+    details: text("details"),
+    status: mysqlEnum("status", ["open", "reviewing", "resolved", "dismissed"]).default("open").notNull(),
+    reviewedBy: int("reviewedBy"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [
+    index("abuse_reports_status_idx").on(table.status, table.createdAt),
+    index("abuse_reports_target_idx").on(table.targetUserId, table.createdAt),
+  ]
+);
+
+export const pushDevices = mysqlTable(
+  "push_devices",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    token: varchar("token", { length: 255 }).notNull(),
+    platform: mysqlEnum("platform", ["android", "ios"]).notNull(),
+    deviceId: varchar("deviceId", { length: 255 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [
+    uniqueIndex("push_devices_token_idx").on(table.token),
+    index("push_devices_user_idx").on(table.userId),
+  ]
+);
+
 export const messages = mysqlTable(
   "messages",
   {

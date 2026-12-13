@@ -156,6 +156,10 @@ async function startServer() {
       }
       const url = await presignDownload(message.attachmentKey, 300);
       res.set("Cache-Control", "no-store");
+      if (req.query.url === "1") {
+        res.json({ url });
+        return;
+      }
       res.redirect(302, url);
     } catch (error) {
       console.error("[Files] download failed:", error);

@@ -2,6 +2,7 @@ import { and, desc, eq, gte, sql } from "drizzle-orm";
 import {
   conversationMembers,
   conversations,
+  abuseReports,
   messages,
   users,
 } from "../../drizzle/schema";
@@ -177,4 +178,33 @@ export async function adminListChannels() {
     members: Number(row.members),
     messageCount: Number(row.messageCount),
   }));
+}
+
+export async function adminListReports() {
+  const d = await db();
+  const rows = await d.select({
+    id: abuseReports.id,
+    reporterId: abuseReports.reporterId,
+    targetUserId: abuseReports.targetUserId,
+    conversationId: abuseReports.conversationId,
+    messageId: abuseReports.messageId,
+    reason: abuseReports.reason,
+    details: abuseReports.details,
+    status: abuseReports.status,
+    reviewedBy: abuseReports.reviewedBy,
+    createdAt: abuseReports.createdAt,
+  }).from(abuseReports).orderBy(desc(abuseReports.createdAt)).limit(100);
+  return rows.map(row => ({ ...row, createdAt: new Date(row.createdAt).toISOString() }));
+}
+
+export async function adminSetReportStatus(
+  actorId: number,
+  reportId: number,
+  status: "open" | "reviewing" | "resolved" | "dismissed"
+) {
+  const d = await db();
+  const [report] = await d.select({ id: abuseReports.id }).from(abuseReports).where(eq(abuseReports.id, reportId)).limit(1);
+  if (!report) throw new Error("Denúncia não encontrada");
+  await d.update(abuseReports).set({ status, reviewedBy: status === "open" ? null : actorId }).where(eq(abuseReports.id, reportId));
+  return { ok: true as const };
 }

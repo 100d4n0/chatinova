@@ -15,9 +15,21 @@
         {
           "photosPermission": "O Chatinova usa suas fotos somente quando você escolhe uma imagem de perfil."
         }
-      ]
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "O Chatinova usa o microfone quando você grava uma mensagem de voz."
+        }
+      ],
+      "expo-notifications"
     ],
-    "android": { "package": "com.nexochat.mobile" },
-    "experiments": { "typedRoutes": true }
+    "android": {
+      "package": "com.nexochat.mobile",
+      "permissions": ["android.permission.POST_NOTIFICATIONS"]
+    },
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }

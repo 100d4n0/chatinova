@@ -1,9 +1,11 @@
 import { z } from "zod";
 import {
   adminListChannels,
+  adminListReports,
   adminListUsers,
   adminMetrics,
   adminSetRole,
+  adminSetReportStatus,
 } from "./chat/admin";
 import {
   acceptCall,
@@ -22,6 +24,8 @@ import {
 } from "./chat/group-calls";
 import { suggestReplies, summarizeConversation } from "./chat/assistant";
 import { clearTyping, markTyping } from "./chat/presence";
+import { getBlockStatus, setUserBlocked, submitAbuseReport } from "./chat/safety";
+import { notifyMessageRecipients, registerPushDevice, unregisterPushDevice } from "./chat/push";
 import { seedDemoData } from "./chat/seed";
 import {
   addMembers,
@@ -43,6 +47,7 @@ import {
   markRead,
   removeMember,
   searchUsers,
+  searchMessages,
   sendMessage,
   setConversationFlags,
   setMemberRole,
@@ -179,6 +184,13 @@ const chatRouter = router({
       })
     ),
 
+  searchMessages: protectedProcedure
+    .input(z.object({
+      conversationId: z.number().int().positive(),
+      query: z.string().trim().min(2).max(120),
+    }))
+    .query(({ input, ctx }) => searchMessages(input.conversationId, ctx.user.id, input.query)),
+
   members: protectedProcedure
     .input(z.object({ conversationId: z.number().int().positive() }))
     .query(({ input, ctx }) => getMembers(input.conversationId, ctx.user.id)),
@@ -217,6 +229,14 @@ const chatRouter = router({
     .mutation(async ({ input, ctx }) => {
       const result = await sendMessage(ctx.user.id, input);
       clearTyping(input.conversationId, ctx.user.id);
+      void notifyMessageRecipients({
+        conversationId: input.conversationId,
+        senderId: ctx.user.id,
+        senderName: ctx.user.name,
+        messageId: result.id,
+        body: input.body,
+        kind: input.kind ?? "text",
+      }).catch(error => console.error("[Push] Message notification failed:", error));
       return result;
     }),
 
@@ -372,6 +392,28 @@ const chatRouter = router({
     .input(z.object({ query: z.string().max(80).optional() }))
     .query(({ input, ctx }) => searchUsers(ctx.user.id, input.query ?? "")),
 
+  blockStatus: protectedProcedure
+    .input(z.object({ targetUserId: z.number().int().positive() }))
+    .query(({ input, ctx }) => getBlockStatus(ctx.user.id, input.targetUserId)),
+
+  blockUser: protectedProcedure
+    .input(z.object({ targetUserId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => setUserBlocked(ctx.user.id, input.targetUserId, true)),
+
+  unblockUser: protectedProcedure
+    .input(z.object({ targetUserId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => setUserBlocked(ctx.user.id, input.targetUserId, false)),
+
+  reportUser: protectedProcedure
+    .input(z.object({
+      targetUserId: z.number().int().positive(),
+      conversationId: z.number().int().positive().optional().nullable(),
+      messageId: z.number().int().positive().optional().nullable(),
+      reason: z.enum(["spam", "harassment", "inappropriate", "impersonation", "other"]),
+      details: z.string().max(2000).optional().nullable(),
+    }))
+    .mutation(({ input, ctx }) => submitAbuseReport({ reporterId: ctx.user.id, ...input })),
+
   notifications: protectedProcedure.query(({ ctx }) =>
     listNotifications(ctx.user.id)
   ),
@@ -425,6 +467,19 @@ const assistantRouter = router({
     ),
 });
 
+const notificationsRouter = router({
+  registerPushDevice: protectedProcedure
+    .input(z.object({
+      token: z.string().min(20).max(255).regex(/^(Expo|Exponent)PushToken\[[^\]]+\]$/),
+      platform: z.enum(["android", "ios"]),
+      deviceId: z.string().max(255).optional().nullable(),
+    }))
+    .mutation(({ input, ctx }) => registerPushDevice(ctx.user.id, input.token, input.platform, input.deviceId)),
+  unregisterPushDevice: protectedProcedure
+    .input(z.object({ token: z.string().min(20).max(255) }))
+    .mutation(({ input, ctx }) => unregisterPushDevice(ctx.user.id, input.token)),
+});
+
 const adminRouter = router({
   metrics: adminProcedure.query(() => adminMetrics()),
   users: adminProcedure.query(() => adminListUsers()),
@@ -439,6 +494,10 @@ const adminRouter = router({
       adminSetRole(ctx.user!.id, input.userId, input.role)
     ),
   channels: adminProcedure.query(() => adminListChannels()),
+  reports: adminProcedure.query(() => adminListReports()),
+  setReportStatus: adminProcedure
+    .input(z.object({ reportId: z.number().int().positive(), status: z.enum(["open", "reviewing", "resolved", "dismissed"]) }))
+    .mutation(({ input, ctx }) => adminSetReportStatus(ctx.user!.id, input.reportId, input.status)),
   seedDemo: adminProcedure.mutation(({ ctx }) => seedDemoData(ctx.user!.id)),
 });
 
@@ -448,6 +507,7 @@ export const appRouter = router({
   chat: chatRouter,
   files: filesRouter,
   assistant: assistantRouter,
+  notifications: notificationsRouter,
   admin: adminRouter,
 });
 

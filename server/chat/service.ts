@@ -16,6 +16,7 @@ import { isPhoneColumnMissing, normalizePhoneSearch, normalizeUsernameSearch } f
 import { canModerateMessages, canPost, directKeyFor, getMembership, isAdminRole, type MemberRole } from "./permissions";
 import { formatLastSeen, isOnline, typingUserIds } from "./presence";
 import { displayNameForViewer, findDirectContactIds, hasPhoneFallbackName, HIDDEN_PHONE_DISPLAY_NAME } from "./privacy";
+import { isBlockedBetween } from "./safety";
 
 export const MAX_PINNED = 3;
 export const PAGE_SIZE = 60;
@@ -256,6 +257,7 @@ export type MessageView = {
   createdAt: string;
   reactions: ReactionView[];
   mine: boolean;
+  readByPeer: boolean | null;
 };
 
 export async function getMessages(
@@ -267,6 +269,15 @@ export async function getMessages(
   if (!membership) throw new Error("Você não participa desta conversa");
 
   const d = await db();
+  let peerReadMessageId = 0;
+  if (membership.conversation.kind === "direct") {
+    const peerReadRows = await d
+      .select({ lastReadMessageId: conversationMembers.lastReadMessageId })
+      .from(conversationMembers)
+      .where(and(eq(conversationMembers.conversationId, conversationId), ne(conversationMembers.userId, userId)))
+      .limit(1);
+    peerReadMessageId = peerReadRows[0]?.lastReadMessageId ?? 0;
+  }
   const limit = Math.min(Math.max(options.limit ?? PAGE_SIZE, 1), 100);
   const where = options.beforeId
     ? and(eq(messages.conversationId, conversationId), lt(messages.id, options.beforeId))
@@ -349,10 +360,42 @@ export async function getMessages(
         ? Array.from(emojiMap.entries()).map(([emoji, value]) => ({ emoji, ...value }))
         : [],
       mine: message.senderId === userId,
+      readByPeer: membership.conversation.kind === "direct"
+        ? message.senderId === userId && message.id <= peerReadMessageId
+        : null,
     };
   });
 
   return { messages: views, hasMore };
+}
+
+export async function searchMessages(
+  conversationId: number,
+  userId: number,
+  query: string
+): Promise<Array<{ id: number; body: string; createdAt: string; mine: boolean }>> {
+  const membership = await getMembership(conversationId, userId);
+  if (!membership) throw new Error("Você não participa desta conversa");
+  const term = query.trim().slice(0, 120);
+  if (term.length < 2) return [];
+  const d = await db();
+  const rows = await d
+    .select({ id: messages.id, body: messages.body, createdAt: messages.createdAt, senderId: messages.senderId })
+    .from(messages)
+    .where(and(
+      eq(messages.conversationId, conversationId),
+      eq(messages.kind, "text"),
+      isNull(messages.deletedAt),
+      sql`${messages.body} like ${`%${term}%`}`
+    ))
+    .orderBy(desc(messages.id))
+    .limit(50);
+  return rows.flatMap(row => row.body ? [{
+    id: row.id,
+    body: row.body,
+    createdAt: new Date(row.createdAt).toISOString(),
+    mine: row.senderId === userId,
+  }] : []);
 }
 
 export async function getConversationHeader(conversationId: number, userId: number) {
@@ -467,6 +510,13 @@ type SendInput = {
 export async function sendMessage(userId: number, input: SendInput): Promise<{ id: number }> {
   const membership = await getMembership(input.conversationId, userId);
   if (!membership) throw new Error("Você não participa desta conversa");
+  if (membership.conversation.kind === "direct") {
+    const peerRows = await db().then(d => d.select({ userId: conversationMembers.userId }).from(conversationMembers)
+      .where(and(eq(conversationMembers.conversationId, input.conversationId), ne(conversationMembers.userId, userId))).limit(1));
+    if (peerRows[0] && await isBlockedBetween(userId, peerRows[0].userId)) {
+      throw new Error("Esta conversa está bloqueada");
+    }
+  }
   if (!canPost(membership.conversation.kind, membership.member.role)) {
     throw new Error("Só administradores publicam neste canal");
   }
@@ -711,6 +761,7 @@ export async function forwardMessage(
 
 export async function startDirect(userId: number, peerId: number): Promise<{ conversationId: number }> {
   if (userId === peerId) throw new Error("Escolha outra pessoa");
+  if (await isBlockedBetween(userId, peerId)) throw new Error("Não é possível iniciar esta conversa");
   const d = await db();
   const peer = await d.select({ id: users.id }).from(users).where(eq(users.id, peerId)).limit(1);
   if (!peer[0]) throw new Error("Usuário não encontrado");

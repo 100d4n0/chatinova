@@ -4,6 +4,7 @@ import { withSessionToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
   CornerUpLeft,
+  CheckCheck,
   Download,
   FileText,
   MoreHorizontal,
@@ -201,6 +202,11 @@ export function MessageBubble({
           <div className={cn("mt-1 flex items-center gap-1.5 text-[10px]", own ? "justify-end text-cyan-100/60" : "text-muted-foreground")}>
             <span className="font-mono">{formatTime(message.createdAt)}</span>
             {message.edited ? <span>editada</span> : null}
+            {own && message.readByPeer !== null ? (
+              <span aria-label={message.readByPeer ? "Lida" : "Enviada"} title={message.readByPeer ? "Lida" : "Enviada"}>
+                <CheckCheck className={cn("h-3 w-3", message.readByPeer ? "text-cyan-200" : "text-cyan-100/40")} />
+              </span>
+            ) : null}
           </div>
         </div>
 

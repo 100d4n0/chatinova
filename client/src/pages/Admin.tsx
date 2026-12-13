@@ -43,12 +43,20 @@ export default function Admin() {
   const channelsQuery = trpc.admin.channels.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
   });
+  const reportsQuery = trpc.admin.reports.useQuery(undefined, {
+    enabled: Boolean(user?.role === "admin"),
+    refetchInterval: 15000,
+  });
   const setRole = trpc.admin.setRole.useMutation({
     onSuccess: () => {
       usersQuery.refetch();
       metrics.refetch();
       toast.success("Permissão atualizada");
     },
+    onError: error => toast.error(error.message),
+  });
+  const setReportStatus = trpc.admin.setReportStatus.useMutation({
+    onSuccess: () => reportsQuery.refetch(),
     onError: error => toast.error(error.message),
   });
   const seedDemo = trpc.admin.seedDemo.useMutation({
@@ -269,6 +277,35 @@ export default function Admin() {
                 </li>
               ) : null}
             </ul>
+          </div>
+        </section>
+
+        <section className="glass rounded-2xl p-4">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-[13.5px] font-semibold">Denúncias</h2>
+              <p className="text-[11px] text-muted-foreground">Acesso restrito a administradores · revise os relatos recebidos</p>
+            </div>
+            <span className="font-mono text-[10px] text-muted-foreground">{reportsQuery.data?.length ?? 0} recentes</span>
+          </div>
+          <div className="space-y-2">
+            {(reportsQuery.data ?? []).map(report => (
+              <article key={report.id} className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[12px] font-semibold">Denúncia #{report.id}</span>
+                  <span className="rounded-full border border-amber-200/15 px-2 py-0.5 text-[10px] text-amber-100">{report.reason}</span>
+                  <span className="ml-auto text-[10px] text-muted-foreground">{report.status} · {new Date(report.createdAt).toLocaleString("pt-BR")}</span>
+                </div>
+                <p className="mt-1 text-[11px] text-muted-foreground">Pessoa denunciante #{report.reporterId} · conta denunciada #{report.targetUserId}{report.conversationId ? ` · conversa #${report.conversationId}` : ""}{report.messageId ? ` · mensagem #${report.messageId}` : ""}</p>
+                {report.details ? <p className="mt-2 whitespace-pre-wrap text-[12px] text-slate-200">{report.details}</p> : null}
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" onClick={() => setReportStatus.mutate({ reportId: report.id, status: "reviewing" })} className="h-7 text-[10px]">Em análise</Button>
+                  <Button size="sm" variant="outline" onClick={() => setReportStatus.mutate({ reportId: report.id, status: "resolved" })} className="h-7 text-[10px]">Resolver</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setReportStatus.mutate({ reportId: report.id, status: "dismissed" })} className="h-7 text-[10px]">Descartar</Button>
+                </div>
+              </article>
+            ))}
+            {(reportsQuery.data ?? []).length === 0 ? <p className="py-5 text-center text-[12px] text-muted-foreground">Nenhuma denúncia recebida.</p> : null}
           </div>
         </section>
 

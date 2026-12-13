@@ -192,7 +192,11 @@ export default function Chat() {
     for (const [key, value] of Object.entries(presigned.uploadFields)) form.append(key, value);
     form.append("file", file, name);
     const response = await fetch(presigned.uploadUrl, { method: "POST", body: form });
-    if (!response.ok) throw new Error("Falha no upload do arquivo");
+    if (!response.ok) {
+      const responseBody = await response.text().catch(() => "");
+      const detail = /<Message>([^<]+)<\/Message>/i.exec(responseBody)?.[1];
+      throw new Error(detail || `Falha no upload do arquivo (HTTP ${response.status})`);
+    }
     await send.mutateAsync({
       conversationId: activeId,
       kind,
@@ -210,8 +214,11 @@ export default function Chat() {
   const sendAttachment = (file: File, kind: "image" | "video" | "file") =>
     uploadAndSend(file, kind, file.name, file.type || "application/octet-stream");
 
-  const sendAudio = (blob: Blob, durationSec: number) =>
-    uploadAndSend(blob, "audio", `audio-${Date.now()}.webm`, "audio/webm", durationSec);
+  const sendAudio = (blob: Blob, durationSec: number) => {
+    const mime = (blob.type || "audio/webm").split(";")[0].trim().toLowerCase();
+    const extension = mime === "audio/mp4" ? "m4a" : mime === "audio/ogg" ? "ogg" : mime === "audio/mpeg" ? "mp3" : mime === "audio/wav" ? "wav" : "webm";
+    return uploadAndSend(blob, "audio", `audio-${Date.now()}.${extension}`, mime, durationSec);
+  };
 
   const openConversation = (id: number) => {
     setActiveId(id);

@@ -181,7 +181,11 @@ export default function ChatScreen() {
       for (const [key, value] of Object.entries(upload.uploadFields)) form.append(key, String(value));
       form.append("file", { uri, name: fileName, type: mimeType } as any);
       const response = await fetch(upload.uploadUrl, { method: "POST", body: form });
-      if (!response.ok) throw new Error("Falha ao enviar o áudio para o armazenamento.");
+      if (!response.ok) {
+        const responseBody = await response.text().catch(() => "");
+        const detail = /<Message>([^<]+)<\/Message>/i.exec(responseBody)?.[1];
+        throw new Error(detail || `Falha ao enviar áudio ao armazenamento (HTTP ${response.status}).`);
+      }
       await trpc.chat.send.mutate({
         conversationId,
         kind: "audio",

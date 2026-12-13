@@ -99,21 +99,32 @@ export function Composer({
   };
 
   const startRecording = async () => {
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+        throw new Error("Este navegador não oferece suporte à gravação de áudio.");
+      }
+      const recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = recordingStream;
+      const supportedTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/ogg", "audio/mp4"];
+      const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = mimeType ? new MediaRecorder(recordingStream, { mimeType }) : new MediaRecorder(recordingStream);
       chunksRef.current = [];
       recorder.ondataavailable = event => {
         if (event.data.size > 0) chunksRef.current.push(event.data);
       };
       recorder.onstop = async () => {
-        stream.getTracks().forEach(track => track.stop());
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        recordingStream.getTracks().forEach(track => track.stop());
+        const actualMime = recorder.mimeType || chunksRef.current.find(chunk => chunk.type)?.type || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: actualMime });
         const duration = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
         setRecording(false);
         if (timerRef.current) window.clearInterval(timerRef.current);
         setElapsed(0);
-        if (blob.size < 800) return;
+        if (blob.size === 0) {
+          toast.error("A gravação ficou vazia. Tente gravar novamente.");
+          return;
+        }
         setUploading("áudio");
         try {
           await onSendAudio(blob, duration);
@@ -131,8 +142,9 @@ export function Composer({
       timerRef.current = window.setInterval(() => {
         setElapsed(Math.round((Date.now() - startedAtRef.current) / 1000));
       }, 500);
-    } catch {
-      toast.error("Não foi possível acessar o microfone");
+    } catch (error) {
+      stream?.getTracks().forEach(track => track.stop());
+      toast.error(error instanceof Error ? error.message : "Não foi possível acessar o microfone");
     }
   };
 

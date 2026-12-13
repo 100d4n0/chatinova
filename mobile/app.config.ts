@@ -19,9 +19,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: "NexoChat",
     slug: "nexochat-mobile",
     scheme: "nexochat",
-    version: process.env.EXPO_APP_VERSION ?? "0.4.0",
+    version: process.env.EXPO_APP_VERSION ?? "0.5.0",
     orientation: "portrait",
-    userInterfaceStyle: "dark",
+    userInterfaceStyle: "light",
     icon: "./assets/icon.png",
     plugins: [
       "expo-router",
@@ -32,7 +32,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           image: "./assets/splash-icon.png",
           imageWidth: 180,
           resizeMode: "contain",
-          backgroundColor: "#0B1B33",
+          backgroundColor: "#008069",
         },
       ],
       [
@@ -46,10 +46,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ],
     android: {
       package: "com.nexochat.mobile",
-      versionCode: Number(process.env.EXPO_ANDROID_VERSION_CODE ?? "4"),
+      versionCode: Number(process.env.EXPO_ANDROID_VERSION_CODE ?? "5"),
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
-        backgroundColor: "#0B1B33",
+        backgroundColor: "#008069",
       },
       softwareKeyboardLayoutMode: "resize",
       predictiveBackGestureEnabled: false,

@@ -70,10 +70,10 @@ export default function LoginScreen() {
   return (
     <Page>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Text style={{ color: colors.cyan, fontSize: 15, fontWeight: "700", letterSpacing: 2, marginBottom: 20 }}>
-          NEXOCHAT
+        <Text style={{ color: colors.cyan, fontSize: 25, fontWeight: "800", marginBottom: 20 }}>
+          NexoChat
         </Text>
-        <Text style={{ color: colors.text, fontSize: 32, fontWeight: "800", marginBottom: 8 }}>
+        <Text style={{ color: colors.text, fontSize: 30, fontWeight: "800", marginBottom: 8 }}>
           {stage === "phone" ? "Boas-vindas" : "Confira seu SMS"}
         </Text>
         <Text style={{ color: colors.muted, fontSize: 16, lineHeight: 23, marginBottom: 26 }}>

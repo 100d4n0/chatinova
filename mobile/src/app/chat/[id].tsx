@@ -133,7 +133,7 @@ export default function ChatScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.bg }}
+      style={{ flex: 1, backgroundColor: "#EFEAE2" }}
       behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <View
@@ -143,8 +143,7 @@ export default function ChatScreen() {
           paddingBottom: 12,
           flexDirection: "row",
           alignItems: "center",
-          borderBottomColor: colors.line,
-          borderBottomWidth: 1,
+          backgroundColor: "#008069",
         }}
       >
         <Pressable
@@ -154,14 +153,14 @@ export default function ChatScreen() {
           hitSlop={12}
           style={{ paddingVertical: 4, paddingRight: 14 }}
         >
-          <Text style={{ color: colors.cyan, fontSize: 16 }}>‹ Voltar</Text>
+          <Text style={{ color: "#FFFFFF", fontSize: 28, lineHeight: 30 }}>‹</Text>
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700" }} numberOfLines={1}>
+          <Text style={{ color: "#FFFFFF", fontSize: 18, fontWeight: "700" }} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
-            <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>
+            <Text style={{ color: "#D9FDD3", fontSize: 12, marginTop: 2 }} numberOfLines={1}>
               {subtitle}
             </Text>
           ) : null}
@@ -229,12 +228,10 @@ export default function ChatScreen() {
                 accessibilityLabel={`${sender}: ${text}. ${meta}`}
                 style={{
                   alignSelf: item.mine ? "flex-end" : "flex-start",
-                  backgroundColor: item.mine ? "#164D68" : colors.panel,
-                  borderColor: item.mine ? "#2A7A99" : colors.line,
-                  borderWidth: 1,
-                  borderRadius: 15,
+                  backgroundColor: item.mine ? "#D9FDD3" : "#FFFFFF",
+                  borderRadius: 9,
                   paddingHorizontal: 13,
-                  paddingVertical: 10,
+                  paddingVertical: 8,
                   maxWidth: "84%",
                   marginBottom: 8,
                   opacity: item.deleted ? 0.7 : 1,
@@ -283,8 +280,7 @@ export default function ChatScreen() {
             paddingHorizontal: 14,
             paddingTop: 10,
             paddingBottom: Math.max(insets.bottom, 12),
-            borderTopColor: colors.line,
-            borderTopWidth: 1,
+            backgroundColor: "#F0F2F5",
           }}
         >
           <ErrorText>{error}</ErrorText>
@@ -305,7 +301,7 @@ export default function ChatScreen() {
               disabled={!body.trim()}
               loading={sending}
               accessibilityHint="Envia a mensagem para a conversa"
-              style={{ marginTop: 0, marginLeft: 10, minHeight: 50, paddingHorizontal: 18 }}
+              style={{ marginTop: 0, marginLeft: 8, minHeight: 48, paddingHorizontal: 16, borderRadius: 24 }}
             />
           </View>
         </View>

@@ -139,20 +139,20 @@ export default function ConversationsScreen() {
 
   return (
     <Page>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginHorizontal: -20, paddingHorizontal: 20, paddingTop: 8, paddingBottom: 18, marginBottom: 10, backgroundColor: "#008069" }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.cyan, fontSize: 13, fontWeight: "700", letterSpacing: 2 }}>NEXOCHAT</Text>
-          <Text style={{ color: colors.text, fontSize: 27, fontWeight: "800", marginTop: 4 }}>
-            {greeting ? `Olá, ${greeting}` : "Conversas"}
+          <Text style={{ color: "#FFFFFF", fontSize: 22, fontWeight: "800" }}>NexoChat</Text>
+          <Text style={{ color: "#D9FDD3", fontSize: 13, marginTop: 3 }}>
+            {greeting ? `Olá, ${greeting}` : "Suas conversas"}
           </Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel="Sair da conta" onPress={logout} hitSlop={10}>
-          <Text style={{ color: colors.cyan, fontWeight: "700" }}>Sair</Text>
+          <Text style={{ color: "#FFFFFF", fontWeight: "700" }}>Sair</Text>
         </Pressable>
       </View>
 
       <Field
-        label="Buscar pessoas"
+        label=""
         placeholder="@usuario ou telefone"
         value={search}
         onChangeText={setSearch}
@@ -189,11 +189,9 @@ export default function ConversationsScreen() {
                   flexDirection: "row",
                   alignItems: "center",
                   backgroundColor: colors.panel,
-                  borderColor: colors.line,
-                  borderWidth: 1,
-                  borderRadius: 14,
-                  padding: 12,
-                  marginBottom: 7,
+                  borderBottomColor: colors.line,
+                  borderBottomWidth: 1,
+                  paddingVertical: 12,
                   opacity: openingId !== null && openingId !== person.id ? 0.6 : 1,
                 }}
               >
@@ -250,12 +248,10 @@ export default function ConversationsScreen() {
                 style={({ pressed }) => ({
                   flexDirection: "row",
                   alignItems: "center",
-                  backgroundColor: pressed ? colors.raised : colors.panel,
-                  borderColor: colors.line,
-                  borderWidth: 1,
-                  borderRadius: 16,
-                  padding: 14,
-                  marginBottom: 10,
+                  backgroundColor: pressed ? colors.raised : colors.bg,
+                  borderBottomColor: colors.line,
+                  borderBottomWidth: 1,
+                  paddingVertical: 13,
                 })}
               >
                 <Avatar name={item.title} size={46} />

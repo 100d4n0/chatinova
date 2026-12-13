@@ -11,7 +11,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
-import type { Account, ConversationSummary, MemberView, MessageView, PublicUser } from "@/lib/format";
+import type {
+  Account,
+  ConversationSummary,
+  MemberView,
+  MessageView,
+  PublicUser,
+} from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Check, Copy, Loader2, Search, Upload, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -27,8 +33,13 @@ function PeoplePicker({
   excludeIds?: number[];
 }) {
   const [query, setQuery] = useState("");
-  const usersQuery = trpc.chat.searchUsers.useQuery({ query }, { staleTime: 10_000 });
-  const options = (usersQuery.data ?? []).filter(user => !excludeIds.includes(user.id));
+  const usersQuery = trpc.chat.searchUsers.useQuery(
+    { query },
+    { staleTime: 10_000 }
+  );
+  const options = (usersQuery.data ?? []).filter(
+    user => !excludeIds.includes(user.id)
+  );
 
   const toggle = (user: PublicUser) => {
     if (selected.some(item => item.id === user.id)) {
@@ -48,7 +59,11 @@ function PeoplePicker({
               className="flex items-center gap-1 rounded-full border border-cyan-300/30 bg-cyan-400/10 py-0.5 pl-2 pr-1 text-[11px] text-cyan-100"
             >
               {user.name ?? user.username}
-              <button type="button" onClick={() => toggle(user)} aria-label={`Remover ${user.name ?? user.username}`}>
+              <button
+                type="button"
+                onClick={() => toggle(user)}
+                aria-label={`Remover ${user.name ?? user.username}`}
+              >
                 <X className="h-3 w-3" />
               </button>
             </span>
@@ -86,10 +101,19 @@ function PeoplePicker({
                   active && "bg-cyan-400/5"
                 )}
               >
-                <ChatAvatar name={user.name ?? user.username} src={user.avatarUrl} size="sm" online={user.online} />
+                <ChatAvatar
+                  name={user.name ?? user.username}
+                  src={user.avatarUrl}
+                  size="sm"
+                  online={user.online}
+                />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px]">{user.name ?? user.username}</span>
-                  <span className="block truncate font-mono text-[10px] text-muted-foreground">@{user.username}</span>
+                  <span className="block truncate text-[12.5px]">
+                    {user.name ?? user.username}
+                  </span>
+                  <span className="block truncate font-mono text-[10px] text-muted-foreground">
+                    @{user.username}
+                  </span>
                 </span>
                 {active ? <Check className="h-4 w-4 text-cyan-300" /> : null}
               </button>
@@ -111,7 +135,10 @@ export function NewChatDialog({
   onStarted: (conversationId: number) => void;
 }) {
   const [query, setQuery] = useState("");
-  const usersQuery = trpc.chat.searchUsers.useQuery({ query }, { enabled: open, staleTime: 5_000 });
+  const usersQuery = trpc.chat.searchUsers.useQuery(
+    { query },
+    { enabled: open, staleTime: 5_000 }
+  );
   const start = trpc.chat.startDirect.useMutation({
     onSuccess: data => {
       onStarted(data.conversationId);
@@ -126,7 +153,9 @@ export function NewChatDialog({
       <DialogContent className="border-cyan-200/15 bg-[#0b1d33] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Nova conversa</DialogTitle>
-          <DialogDescription>Escolha uma pessoa do time para abrir um canal direto.</DialogDescription>
+          <DialogDescription>
+            Escolha uma pessoa do time para abrir um canal direto.
+          </DialogDescription>
         </DialogHeader>
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -141,7 +170,9 @@ export function NewChatDialog({
         <div className="chat-scroll max-h-72 overflow-y-auto rounded-xl border border-white/8">
           {(usersQuery.data ?? []).length === 0 ? (
             <p className="px-3 py-8 text-center text-[12px] text-muted-foreground">
-              {usersQuery.isLoading ? "Buscando…" : "Nenhuma pessoa encontrada."}
+              {usersQuery.isLoading
+                ? "Buscando…"
+                : "Nenhuma pessoa encontrada."}
             </p>
           ) : (
             (usersQuery.data ?? []).map(user => (
@@ -152,11 +183,19 @@ export function NewChatDialog({
                 onClick={() => start.mutate({ peerId: user.id })}
                 className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-white/[0.04] disabled:opacity-50"
               >
-                <ChatAvatar name={user.name ?? user.username} src={user.avatarUrl} size="sm" online={user.online} />
+                <ChatAvatar
+                  name={user.name ?? user.username}
+                  src={user.avatarUrl}
+                  size="sm"
+                  online={user.online}
+                />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px]">{user.name ?? user.username}</span>
+                  <span className="block truncate text-[12.5px]">
+                    {user.name ?? user.username}
+                  </span>
                   <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                    @{user.username} · {user.online ? "online" : user.lastSeenLabel}
+                    @{user.username} ·{" "}
+                    {user.online ? "online" : user.lastSeenLabel}
                   </span>
                 </span>
               </button>
@@ -194,14 +233,23 @@ export function CreateConversationDialog({
   }, [open]);
 
   const submit = async () => {
-    const payload = { title, description, memberIds: members.map(user => user.id) };
+    const payload = {
+      title,
+      description,
+      memberIds: members.map(user => user.id),
+    };
     try {
-      const result = mode === "group" ? await createGroup.mutateAsync(payload) : await createChannel.mutateAsync(payload);
+      const result =
+        mode === "group"
+          ? await createGroup.mutateAsync(payload)
+          : await createChannel.mutateAsync(payload);
       toast.success(mode === "group" ? "Grupo criado" : "Canal criado");
       onCreated(result.conversationId);
       onOpenChange(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível criar");
+      toast.error(
+        error instanceof Error ? error.message : "Não foi possível criar"
+      );
     }
   };
 
@@ -211,7 +259,9 @@ export function CreateConversationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="border-cyan-200/15 bg-[#0b1d33] sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{mode === "group" ? "Novo grupo" : "Novo canal"}</DialogTitle>
+          <DialogTitle>
+            {mode === "group" ? "Novo grupo" : "Novo canal"}
+          </DialogTitle>
           <DialogDescription>
             {mode === "group"
               ? "Converse com o time e defina administradores depois."
@@ -233,12 +283,18 @@ export function CreateConversationDialog({
             className="resize-none border-cyan-200/10 bg-[#0e2239]/70 text-[12.5px]"
           />
           <div>
-            <p className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground">Participantes</p>
+            <p className="mb-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+              Participantes
+            </p>
             <PeoplePicker selected={members} onChange={setMembers} />
           </div>
         </div>
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} className="h-9">
+          <Button
+            variant="ghost"
+            onClick={() => onOpenChange(false)}
+            className="h-9"
+          >
             Cancelar
           </Button>
           <Button
@@ -280,7 +336,9 @@ export function JoinDialog({
       <DialogContent className="border-cyan-200/15 bg-[#0b1d33] sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Entrar por convite</DialogTitle>
-          <DialogDescription>Cole o código que a administração compartilhou.</DialogDescription>
+          <DialogDescription>
+            Cole o código que a administração compartilhou.
+          </DialogDescription>
         </DialogHeader>
         <Input
           value={code}
@@ -294,7 +352,9 @@ export function JoinDialog({
             disabled={code.trim().length < 4 || join.isPending}
             className="h-9 bg-cyan-400 text-[#04121f] hover:bg-cyan-300"
           >
-            {join.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {join.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : null}
             Entrar
           </Button>
         </DialogFooter>
@@ -334,7 +394,9 @@ export function ForwardDialog({
       <DialogContent className="border-cyan-200/15 bg-[#0b1d33] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Encaminhar mensagem</DialogTitle>
-          <DialogDescription>{message?.body?.slice(0, 120) ?? "Anexo"}</DialogDescription>
+          <DialogDescription>
+            {message?.body?.slice(0, 120) ?? "Anexo"}
+          </DialogDescription>
         </DialogHeader>
         <div className="chat-scroll max-h-72 overflow-y-auto rounded-xl border border-white/8">
           {targets.map(conversation => {
@@ -350,10 +412,20 @@ export function ForwardDialog({
                       : [...current, conversation.id]
                   )
                 }
-                className={cn("flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-white/[0.04]", active && "bg-cyan-400/5")}
+                className={cn(
+                  "flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-white/[0.04]",
+                  active && "bg-cyan-400/5"
+                )}
               >
-                <ChatAvatar name={conversation.title} src={conversation.avatarUrl} kind={conversation.kind} size="sm" />
-                <span className="min-w-0 flex-1 truncate text-[12.5px]">{conversation.title}</span>
+                <ChatAvatar
+                  name={conversation.title}
+                  src={conversation.avatarUrl}
+                  kind={conversation.kind}
+                  size="sm"
+                />
+                <span className="min-w-0 flex-1 truncate text-[12.5px]">
+                  {conversation.title}
+                </span>
                 {active ? <Check className="h-4 w-4 text-cyan-300" /> : null}
               </button>
             );
@@ -361,11 +433,19 @@ export function ForwardDialog({
         </div>
         <DialogFooter>
           <Button
-            onClick={() => message && forward.mutate({ messageId: message.id, targetConversationIds: selected })}
+            onClick={() =>
+              message &&
+              forward.mutate({
+                messageId: message.id,
+                targetConversationIds: selected,
+              })
+            }
             disabled={selected.length === 0 || forward.isPending}
             className="h-9 bg-cyan-400 text-[#04121f] hover:bg-cyan-300"
           >
-            {forward.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {forward.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : null}
             Encaminhar
           </Button>
         </DialogFooter>
@@ -400,7 +480,11 @@ export function EditMessageDialog({
           className="resize-none border-cyan-200/10 bg-[#0e2239]/70 text-[13px]"
         />
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)} className="h-9">
+          <Button
+            variant="ghost"
+            onClick={() => onOpenChange(false)}
+            className="h-9"
+          >
             Cancelar
           </Button>
           <Button
@@ -440,7 +524,11 @@ export function AddMembersDialog({
         <DialogHeader>
           <DialogTitle>Adicionar participantes</DialogTitle>
         </DialogHeader>
-        <PeoplePicker selected={selected} onChange={setSelected} excludeIds={members.map(member => member.id)} />
+        <PeoplePicker
+          selected={selected}
+          onChange={setSelected}
+          excludeIds={members.map(member => member.id)}
+        />
         <DialogFooter>
           <Button
             onClick={async () => {
@@ -476,8 +564,6 @@ export function ProfileDialog({
   const [bio, setBio] = useState(account.bio ?? "");
   const [avatarUrl, setAvatarUrl] = useState(account.avatarUrl ?? "");
   const [uploading, setUploading] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
   const presign = trpc.auth.presignAvatar.useMutation();
   const update = trpc.auth.updateProfile.useMutation({
@@ -487,15 +573,6 @@ export function ProfileDialog({
     },
     onError: error => toast.error(error.message),
   });
-  const changePassword = trpc.auth.changePassword.useMutation({
-    onSuccess: () => {
-      toast.success("Senha alterada. Outras sessões foram encerradas.");
-      setCurrentPassword("");
-      setNewPassword("");
-    },
-    onError: error => toast.error(error.message),
-  });
-
   useEffect(() => {
     setName(account.name ?? "");
     setUsername(account.username);
@@ -510,11 +587,19 @@ export function ProfileDialog({
     }
     setUploading(true);
     try {
-      const result = await presign.mutateAsync({ fileName: file.name, mimeType: file.type, size: file.size });
+      const result = await presign.mutateAsync({
+        fileName: file.name,
+        mimeType: file.type,
+        size: file.size,
+      });
       const form = new FormData();
-      for (const [key, value] of Object.entries(result.uploadFields)) form.append(key, value);
+      for (const [key, value] of Object.entries(result.uploadFields))
+        form.append(key, value);
       form.append("file", file, file.name);
-      const response = await fetch(result.uploadUrl, { method: "POST", body: form });
+      const response = await fetch(result.uploadUrl, {
+        method: "POST",
+        body: form,
+      });
       if (!response.ok) throw new Error("Falha no upload da foto");
       setAvatarUrl(result.publicUrl);
       toast.success("Foto pronta. Salve para confirmar.");
@@ -530,7 +615,9 @@ export function ProfileDialog({
       <DialogContent className="border-cyan-200/15 bg-[#0b1d33] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Seu perfil</DialogTitle>
-          <DialogDescription>Como o seu time vê você no Nexo Chat.</DialogDescription>
+          <DialogDescription>
+            Como o seu time vê você no Nexo Chat.
+          </DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-3">
           <ChatAvatar name={name || username} src={avatarUrl} size="xl" />
@@ -542,10 +629,16 @@ export function ProfileDialog({
               disabled={uploading}
               className="h-8 border-cyan-200/15 bg-white/[0.02] text-[11.5px]"
             >
-              {uploading ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-2 h-3.5 w-3.5" />}
+              {uploading ? (
+                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Upload className="mr-2 h-3.5 w-3.5" />
+              )}
               Trocar foto
             </Button>
-            <p className="text-[10.5px] text-muted-foreground">JPG, PNG ou WebP até 4 MB</p>
+            <p className="text-[10.5px] text-muted-foreground">
+              JPG, PNG ou WebP até 4 MB
+            </p>
           </div>
           <input
             ref={fileRef}
@@ -561,13 +654,24 @@ export function ProfileDialog({
 
         <div className="space-y-2.5">
           <div>
-            <label className="text-[11px] uppercase tracking-wider text-muted-foreground" htmlFor="profile-name">
+            <label
+              className="text-[11px] uppercase tracking-wider text-muted-foreground"
+              htmlFor="profile-name"
+            >
               Nome de exibição
             </label>
-            <Input id="profile-name" value={name} onChange={event => setName(event.target.value)} className="mt-1 h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[13px]" />
+            <Input
+              id="profile-name"
+              value={name}
+              onChange={event => setName(event.target.value)}
+              className="mt-1 h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[13px]"
+            />
           </div>
           <div>
-            <label className="text-[11px] uppercase tracking-wider text-muted-foreground" htmlFor="profile-username">
+            <label
+              className="text-[11px] uppercase tracking-wider text-muted-foreground"
+              htmlFor="profile-username"
+            >
               Nome de usuário
             </label>
             <Input
@@ -578,7 +682,10 @@ export function ProfileDialog({
             />
           </div>
           <div>
-            <label className="text-[11px] uppercase tracking-wider text-muted-foreground" htmlFor="profile-bio">
+            <label
+              className="text-[11px] uppercase tracking-wider text-muted-foreground"
+              htmlFor="profile-bio"
+            >
               Recado
             </label>
             <Input
@@ -593,7 +700,11 @@ export function ProfileDialog({
         </div>
 
         <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
-          <Button variant="ghost" onClick={onLogout} className="h-9 text-rose-200 hover:text-rose-100">
+          <Button
+            variant="ghost"
+            onClick={onLogout}
+            className="h-9 text-rose-200 hover:text-rose-100"
+          >
             Sair da conta
           </Button>
           <Button
@@ -601,39 +712,12 @@ export function ProfileDialog({
             disabled={update.isPending}
             className="h-9 bg-cyan-400 text-[#04121f] hover:bg-cyan-300"
           >
-            {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            {update.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : null}
             Salvar perfil
           </Button>
         </DialogFooter>
-
-        <div className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-          <p className="mb-2 text-[11px] uppercase tracking-wider text-muted-foreground">Trocar senha</p>
-          <div className="space-y-2">
-            <Input
-              type="password"
-              value={currentPassword}
-              onChange={event => setCurrentPassword(event.target.value)}
-              placeholder="Senha atual"
-              className="h-8 border-cyan-200/10 bg-[#0e2239]/70 text-[12.5px]"
-            />
-            <Input
-              type="password"
-              value={newPassword}
-              onChange={event => setNewPassword(event.target.value)}
-              placeholder="Nova senha (8+ caracteres)"
-              className="h-8 border-cyan-200/10 bg-[#0e2239]/70 text-[12.5px]"
-            />
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => changePassword.mutate({ currentPassword, newPassword })}
-              disabled={!currentPassword || newPassword.length < 8 || changePassword.isPending}
-              className="h-8 w-full border-cyan-200/15 bg-white/[0.02] text-[11.5px]"
-            >
-              Atualizar senha
-            </Button>
-          </div>
-        </div>
       </DialogContent>
     </Dialog>
   );
@@ -654,7 +738,11 @@ export function InviteCodeBox({ code }: { code: string }) {
         aria-label="Copiar código"
         className="text-cyan-200/70 hover:text-cyan-100"
       >
-        {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+        {copied ? (
+          <Check className="h-3.5 w-3.5" />
+        ) : (
+          <Copy className="h-3.5 w-3.5" />
+        )}
       </button>
     </div>
   );

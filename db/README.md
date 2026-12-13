@@ -12,7 +12,7 @@ Configure `DATABASE_URL` para o banco de destino e execute, a partir da raiz do 
 pnpm db:migrate
 ```
 
-O comando aplica somente as migrations ainda pendentes. A migration `0004_safe_runaways.sql` adiciona o telefone opcional e a restrição de unicidade à tabela `users`.
+O comando aplica somente as migrations ainda pendentes. A migration `0004_safe_runaways.sql` adiciona telefone opcional e unicidade. A `0005_phone_only_auth.sql` torna opcionais as colunas de e-mail e senha legadas, sem remover ou reescrever os dados existentes, e adiciona `phoneVerifiedAt`. A `0006_otp_challenges.sql` cria armazenamento de desafios OTP com hash, expiração, tentativas e consumo único.
 
 ## Dados e privacidade
 

@@ -6,6 +6,11 @@ import { sessions, users, type User } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { generateSessionToken, sha256 } from "./password";
 
+export type SessionUser = Omit<
+  User,
+  "email" | "passwordHash" | "recoveryCodeHash"
+>;
+
 export const SESSION_COOKIE = "nexo_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -42,7 +47,9 @@ export function clearSessionCookie(res: Response): void {
   res.clearCookie(SESSION_COOKIE, { ...sessionCookieOptions(), maxAge: -1 });
 }
 
-export async function findUserBySessionToken(token: string): Promise<User | null> {
+export async function findUserBySessionToken(
+  token: string
+): Promise<SessionUser | null> {
   const db = await getDb();
   if (!db || !token) return null;
   const rows = await db
@@ -52,9 +59,8 @@ export async function findUserBySessionToken(token: string): Promise<User | null
         openId: users.openId,
         username: users.username,
         name: users.name,
-        email: users.email,
-        passwordHash: users.passwordHash,
-        recoveryCodeHash: users.recoveryCodeHash,
+        phone: users.phone,
+        phoneVerifiedAt: users.phoneVerifiedAt,
         avatarUrl: users.avatarUrl,
         bio: users.bio,
         loginMethod: users.loginMethod,
@@ -68,9 +74,14 @@ export async function findUserBySessionToken(token: string): Promise<User | null
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.tokenHash, sha256(token)), gt(sessions.expiresAt, new Date())))
+    .where(
+      and(
+        eq(sessions.tokenHash, sha256(token)),
+        gt(sessions.expiresAt, new Date())
+      )
+    )
     .limit(1);
-  return rows[0] ? { ...rows[0].user, phone: null } : null;
+  return rows[0] ? rows[0].user : null;
 }
 
 export const SESSION_HEADER = "x-nexo-token";
@@ -84,7 +95,8 @@ export const SESSION_HEADER = "x-nexo-token";
  */
 export function getRequestToken(req: Request): string | undefined {
   const headerToken = req.headers[SESSION_HEADER];
-  if (typeof headerToken === "string" && headerToken.trim()) return headerToken.trim();
+  if (typeof headerToken === "string" && headerToken.trim())
+    return headerToken.trim();
 
   const authorization = req.headers.authorization;
   if (authorization?.startsWith("Bearer ")) {
@@ -104,7 +116,9 @@ export function getRequestToken(req: Request): string | undefined {
   }
 }
 
-export async function getUserFromRequest(req: Request): Promise<User | null> {
+export async function getUserFromRequest(
+  req: Request
+): Promise<SessionUser | null> {
   const token = getRequestToken(req);
   if (!token) return null;
   return findUserBySessionToken(token);
@@ -116,12 +130,19 @@ export async function revokeSession(token: string): Promise<void> {
   await db.delete(sessions).where(eq(sessions.tokenHash, sha256(token)));
 }
 
-export async function revokeAllSessions(userId: number, keepToken?: string): Promise<void> {
+export async function revokeAllSessions(
+  userId: number,
+  keepToken?: string
+): Promise<void> {
   const db = await getDb();
   if (!db) return;
   const keepHash = keepToken ? sha256(keepToken) : null;
   if (keepHash) {
-    await db.delete(sessions).where(and(eq(sessions.userId, userId), ne(sessions.tokenHash, keepHash)));
+    await db
+      .delete(sessions)
+      .where(
+        and(eq(sessions.userId, userId), ne(sessions.tokenHash, keepHash))
+      );
   } else {
     await db.delete(sessions).where(eq(sessions.userId, userId));
   }

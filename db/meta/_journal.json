@@ -36,6 +36,20 @@
       "when": 1797073755212,
       "tag": "0004_safe_runaways",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797110000000,
+      "tag": "0005_phone_only_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797111000000,
+      "tag": "0006_otp_challenges",
+      "breakpoints": true
     }
   ]
 }

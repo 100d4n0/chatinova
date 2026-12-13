@@ -11,7 +11,8 @@ import {
 } from "drizzle-orm/mysql-core";
 
 /**
- * Users authenticate with e-mail + password (customers of the SaaS, not Manus accounts).
+ * Users authenticate with a verified phone number and one-time SMS code.
+ * Legacy e-mail/password columns remain nullable to preserve existing account data.
  * `openId` is kept as the stable internal handle required by the starter schema.
  */
 export const users = mysqlTable(
@@ -21,9 +22,10 @@ export const users = mysqlTable(
     openId: varchar("openId", { length: 64 }).notNull().unique(),
     username: varchar("username", { length: 32 }).notNull().unique(),
     phone: varchar("phone", { length: 16 }).unique(),
+    phoneVerifiedAt: timestamp("phoneVerifiedAt"),
     name: text("name"),
-    email: varchar("email", { length: 320 }).notNull().unique(),
-    passwordHash: varchar("passwordHash", { length: 255 }).notNull(),
+    email: varchar("email", { length: 320 }).unique(),
+    passwordHash: varchar("passwordHash", { length: 255 }),
     recoveryCodeHash: varchar("recoveryCodeHash", { length: 255 }),
     avatarUrl: text("avatarUrl"),
     bio: varchar("bio", { length: 160 }),
@@ -76,14 +78,19 @@ export const conversationMembers = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     conversationId: int("conversationId").notNull(),
     userId: int("userId").notNull(),
-    role: mysqlEnum("role", ["owner", "admin", "member"]).default("member").notNull(),
+    role: mysqlEnum("role", ["owner", "admin", "member"])
+      .default("member")
+      .notNull(),
     lastReadMessageId: int("lastReadMessageId").default(0).notNull(),
     archived: boolean("archived").default(false).notNull(),
     muted: boolean("muted").default(false).notNull(),
     joinedAt: timestamp("joinedAt").defaultNow().notNull(),
   },
   table => [
-    uniqueIndex("members_conversation_user_idx").on(table.conversationId, table.userId),
+    uniqueIndex("members_conversation_user_idx").on(
+      table.conversationId,
+      table.userId
+    ),
     index("members_user_idx").on(table.userId),
   ]
 );
@@ -94,7 +101,14 @@ export const messages = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     conversationId: int("conversationId").notNull(),
     senderId: int("senderId"),
-    kind: mysqlEnum("kind", ["text", "image", "video", "file", "audio", "system"])
+    kind: mysqlEnum("kind", [
+      "text",
+      "image",
+      "video",
+      "file",
+      "audio",
+      "system",
+    ])
       .default("text")
       .notNull(),
     body: text("body"),
@@ -128,7 +142,11 @@ export const reactions = mysqlTable(
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   table => [
-    uniqueIndex("reactions_message_user_emoji_idx").on(table.messageId, table.userId, table.emoji),
+    uniqueIndex("reactions_message_user_emoji_idx").on(
+      table.messageId,
+      table.userId,
+      table.emoji
+    ),
     index("reactions_message_idx").on(table.messageId),
   ]
 );
@@ -140,7 +158,9 @@ export const notifications = mysqlTable(
     userId: int("userId").notNull(),
     conversationId: int("conversationId"),
     messageId: int("messageId"),
-    type: mysqlEnum("type", ["message", "mention", "channel", "system"]).default("message").notNull(),
+    type: mysqlEnum("type", ["message", "mention", "channel", "system"])
+      .default("message")
+      .notNull(),
     title: varchar("title", { length: 160 }).notNull(),
     body: varchar("body", { length: 320 }),
     readAt: timestamp("readAt"),
@@ -148,8 +168,6 @@ export const notifications = mysqlTable(
   },
   table => [index("notifications_user_idx").on(table.userId, table.createdAt)]
 );
-
-
 
 export const calls = mysqlTable(
   "calls",
@@ -159,11 +177,22 @@ export const calls = mysqlTable(
     callerId: int("callerId").notNull(),
     calleeId: int("calleeId").notNull(),
     mode: mysqlEnum("mode", ["audio", "video"]).notNull(),
-    status: mysqlEnum("status", ["ringing", "accepted", "declined", "ended", "missed"]).default("ringing").notNull(),
+    status: mysqlEnum("status", [
+      "ringing",
+      "accepted",
+      "declined",
+      "ended",
+      "missed",
+    ])
+      .default("ringing")
+      .notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },
-  table => [index("calls_caller_idx").on(table.callerId, table.status), index("calls_callee_idx").on(table.calleeId, table.status)]
+  table => [
+    index("calls_caller_idx").on(table.callerId, table.status),
+    index("calls_callee_idx").on(table.calleeId, table.status),
+  ]
 );
 
 export const callSignals = mysqlTable(
@@ -199,3 +228,16 @@ export type ConversationMember = typeof conversationMembers.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type Reaction = typeof reactions.$inferSelect;
 export type Notification = typeof notifications.$inferSelect;
+
+export const otpChallenges = mysqlTable(
+  "otp_challenges",
+  {
+    phone: varchar("phone", { length: 16 }).primaryKey(),
+    codeHash: varchar("codeHash", { length: 64 }).notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    attempts: int("attempts").default(0).notNull(),
+    consumedAt: timestamp("consumedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("otp_challenges_expiry_idx").on(table.expiresAt)]
+);

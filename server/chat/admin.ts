@@ -1,5 +1,10 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
-import { conversationMembers, conversations, messages, users } from "../../drizzle/schema";
+import {
+  conversationMembers,
+  conversations,
+  messages,
+  users,
+} from "../../drizzle/schema";
 import { getDb } from "../db";
 import { isOnline } from "./presence";
 
@@ -15,12 +20,16 @@ export async function adminMetrics() {
   const d = await db();
   const since7d = new Date(Date.now() - 7 * DAY_MS);
 
-  const [userCount] = await d.select({ count: sql<number>`count(*)` }).from(users);
+  const [userCount] = await d
+    .select({ count: sql<number>`count(*)` })
+    .from(users);
   const [activeCount] = await d
     .select({ count: sql<number>`count(*)` })
     .from(users)
     .where(gte(users.lastSeenAt, since7d));
-  const [messageCount] = await d.select({ count: sql<number>`count(*)` }).from(messages);
+  const [messageCount] = await d
+    .select({ count: sql<number>`count(*)` })
+    .from(messages);
   const [recentMessages] = await d
     .select({ count: sql<number>`count(*)` })
     .from(messages)
@@ -69,7 +78,9 @@ export async function adminMetrics() {
     .orderBy(desc(sql`count(${messages.id})`))
     .limit(6);
 
-  const [memberCount] = await d.select({ count: sql<number>`count(*)` }).from(conversationMembers);
+  const [memberCount] = await d
+    .select({ count: sql<number>`count(*)` })
+    .from(conversationMembers);
 
   return {
     users: Number(userCount?.count ?? 0),
@@ -84,7 +95,8 @@ export async function adminMetrics() {
     topConversations: topRows.map(row => ({
       id: row.id,
       kind: row.kind,
-      title: row.title ?? (row.kind === "direct" ? "Conversa direta" : "Sem título"),
+      title:
+        row.title ?? (row.kind === "direct" ? "Conversa direta" : "Sem título"),
       messages: Number(row.count),
     })),
   };
@@ -97,7 +109,8 @@ export async function adminListUsers() {
       id: users.id,
       name: users.name,
       username: users.username,
-      email: users.email,
+      phone: users.phone,
+      phoneVerifiedAt: users.phoneVerifiedAt,
       role: users.role,
       lastSeenAt: users.lastSeenAt,
       createdAt: users.createdAt,
@@ -113,9 +126,15 @@ export async function adminListUsers() {
   }));
 }
 
-export async function adminSetRole(actorId: number, targetId: number, role: "admin" | "user") {
+export async function adminSetRole(
+  actorId: number,
+  targetId: number,
+  role: "admin" | "user"
+) {
   if (actorId === targetId && role === "user") {
-    throw new Error("Você não pode remover o seu próprio acesso administrativo");
+    throw new Error(
+      "Você não pode remover o seu próprio acesso administrativo"
+    );
   }
   const d = await db();
   if (role === "user") {
@@ -123,7 +142,8 @@ export async function adminSetRole(actorId: number, targetId: number, role: "adm
       .select({ count: sql<number>`count(*)` })
       .from(users)
       .where(eq(users.role, "admin"));
-    if (Number(row?.count ?? 0) <= 1) throw new Error("É necessário pelo menos um administrador");
+    if (Number(row?.count ?? 0) <= 1)
+      throw new Error("É necessário pelo menos um administrador");
   }
   await d.update(users).set({ role }).where(eq(users.id, targetId));
   return { ok: true as const };

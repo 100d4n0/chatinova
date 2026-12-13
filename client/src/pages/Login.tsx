@@ -3,70 +3,59 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { setSessionToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
-import { cn } from "@/lib/utils";
-import { ArrowRight, Check, Copy, KeyRound, Loader2, Lock, Mail, ShieldCheck, User } from "lucide-react";
-import { useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Loader2,
+  MessageSquareText,
+  ShieldCheck,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-type Mode = "login" | "register" | "recover";
-
-const MODES: Array<{ id: Mode; label: string }> = [
-  { id: "login", label: "Entrar" },
-  { id: "register", label: "Criar conta" },
-  { id: "recover", label: "Recuperar" },
-];
-
 export default function Login() {
-  const [mode, setMode] = useState<Mode>("login");
-  const [name, setName] = useState("");
-  const [username, setUsername] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [recoveryInput, setRecoveryInput] = useState("");
-  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"phone" | "code">("phone");
+  const [cooldown, setCooldown] = useState(0);
   const utils = trpc.useUtils();
-
-  const login = trpc.auth.login.useMutation({
-    onSuccess: async data => {
-      setSessionToken(data.token);
+  const requestOtp = trpc.auth.requestOtp.useMutation({
+    onSuccess: result => {
+      setStep("code");
+      setCode("");
+      setCooldown(Math.max(0, result.retryAfterSeconds));
+      toast.success("Se o número puder receber um código, enviaremos um SMS.");
+    },
+    onError: () =>
+      toast.error(
+        "Não foi possível enviar o SMS. Verifique se o serviço de envio de SMS está configurado e tente novamente."
+      ),
+  });
+  const verifyOtp = trpc.auth.verifyOtp.useMutation({
+    onSuccess: async result => {
+      setSessionToken(result.token);
       await utils.auth.me.invalidate();
     },
-    onError: error => toast.error(error.message),
+    onError: error =>
+      toast.error(
+        error.message ||
+          "Não foi possível verificar o código. Confira os números e tente novamente."
+      ),
   });
 
-  const register = trpc.auth.register.useMutation({
-    onSuccess: data => {
-      setSessionToken(data.token);
-      setRecoveryCode(data.recoveryCode);
-    },
-    onError: error => toast.error(error.message),
-  });
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(
+      () => setCooldown(seconds => Math.max(0, seconds - 1)),
+      1000
+    );
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
 
-  const recover = trpc.auth.recover.useMutation({
-    onSuccess: data => {
-      setRecoveryCode(data.recoveryCode);
-      setMode("login");
-      setPassword("");
-      toast.success("Senha redefinida. Entre com a nova senha.");
-    },
-    onError: error => toast.error(error.message),
-  });
-
-  const pending = login.isPending || register.isPending || recover.isPending;
-
-  const submit = () => {
-    if (mode === "login") login.mutate({ email, password });
-    else if (mode === "register") register.mutate({ name, username, email, password });
-    else recover.mutate({ email, recoveryCode: recoveryInput, newPassword: password });
-  };
-
-  const copyCode = async () => {
-    if (!recoveryCode) return;
-    await navigator.clipboard.writeText(recoveryCode);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
-  };
+  const normalizedPhone = phone.trim();
+  const validPhone = normalizedPhone.replace(/\D/g, "").length >= 10;
+  const validCode = /^\d{6}$/.test(code);
 
   return (
     <div className="relative flex min-h-screen flex-col lg:flex-row">
@@ -75,22 +64,25 @@ export default function Login() {
         <div className="absolute -left-32 top-1/4 h-[420px] w-[420px] rounded-full border border-cyan-300/10" />
         <div className="absolute -left-20 top-1/3 h-[300px] w-[300px] rounded-full border border-cyan-300/10" />
         <div className="absolute right-[-120px] bottom-[-80px] h-[380px] w-[380px] rounded-full bg-cyan-400/5 blur-2xl" />
-
         <div className="relative flex items-center gap-3">
           <BrandMark className="h-11 w-11" />
           <div>
-            <p className="text-[15px] font-semibold tracking-tight">Nexo Chat</p>
-            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-cyan-200/60">Mensageria para SaaS</p>
+            <p className="text-[15px] font-semibold tracking-tight">
+              Nexo Chat
+            </p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-cyan-200/60">
+              Mensageria para SaaS
+            </p>
           </div>
         </div>
-
         <div className="relative max-w-md">
           <h1 className="text-balance text-[34px] font-semibold leading-[1.15] tracking-tight">
             O canal direto entre a sua empresa e quem usa o seu SaaS.
           </h1>
           <p className="mt-4 text-[14px] leading-relaxed text-slate-300/80">
-            Conversas diretas com a simplicidade do WhatsApp, grupos e canais com a organização do Telegram — em um só
-            lugar, com painel administrativo para o time.
+            Conversas diretas com a simplicidade do WhatsApp, grupos e canais
+            com a organização do Telegram — em um só lugar, com painel
+            administrativo para o time.
           </p>
           <ul className="mt-6 space-y-2.5 text-[12.5px] text-slate-300/80">
             {[
@@ -107,184 +99,189 @@ export default function Login() {
             ))}
           </ul>
         </div>
-
         <p className="relative font-mono text-[10px] text-muted-foreground">
           © {new Date().getFullYear()} Nexo Chat · feito para times de produto
         </p>
       </div>
 
-      <div className="relative flex flex-1 items-center justify-center px-5 py-10 sm:px-8">
+      <div className="relative flex flex-1 items-center justify-center px-4 py-8 sm:px-8 sm:py-10">
         <div className="w-full max-w-[400px]">
           <div className="mb-6 flex items-center gap-2.5 lg:hidden">
             <BrandMark />
             <span className="text-[15px] font-semibold">Nexo Chat</span>
           </div>
-
-          {recoveryCode ? (
-            <div className="glass animate-rise rounded-3xl p-6">
-              <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cyan-400/15 text-cyan-200">
-                <ShieldCheck className="h-5 w-5" />
-              </span>
-              <h2 className="mt-4 text-[19px] font-semibold tracking-tight">Guarde o seu código de recuperação</h2>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
-                Ele aparece uma única vez e é a forma de redefinir a senha se você perder o acesso.
-              </p>
-              <div className="mt-4 flex items-center justify-between rounded-2xl border border-cyan-300/25 bg-cyan-400/5 px-4 py-3">
-                <code className="font-mono text-[17px] tracking-[0.12em] text-cyan-100">{recoveryCode}</code>
-                <button type="button" onClick={copyCode} className="text-cyan-200 hover:text-cyan-100" aria-label="Copiar código">
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                </button>
-              </div>
-              <Button
-                onClick={async () => {
-                  setRecoveryCode(null);
-                  await utils.auth.me.invalidate();
-                }}
-                className="mt-5 h-10 w-full rounded-xl bg-cyan-400 text-[13px] font-medium text-[#04121f] hover:bg-cyan-300"
-              >
-                Já guardei, continuar <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
+          <section
+            className="glass rounded-3xl p-5 sm:p-6"
+            aria-labelledby="auth-title"
+          >
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cyan-400/15 text-cyan-200">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <h2
+              id="auth-title"
+              className="mt-4 text-[21px] font-semibold tracking-tight"
+            >
+              Acesse com seu telefone
+            </h2>
+            <p className="mt-1 text-[12.5px] text-muted-foreground">
+              {step === "phone"
+                ? "Informe seu número para receber um código de acesso por SMS."
+                : "Digite o código de 6 dígitos enviado por SMS."}
+            </p>
+            <div
+              className="mt-5 mb-5 flex items-center gap-2"
+              aria-label={`Etapa ${step === "phone" ? "1 de 2" : "2 de 2"}`}
+            >
+              <span className="h-1.5 flex-1 rounded-full bg-cyan-300" />
+              <span
+                className={`h-1.5 flex-1 rounded-full ${step === "code" ? "bg-cyan-300" : "bg-white/10"}`}
+              />
             </div>
-          ) : (
-            <div className="glass rounded-3xl p-6">
-              <h2 className="text-[21px] font-semibold tracking-tight">
-                {mode === "login" ? "Bem-vindo de volta" : mode === "register" ? "Crie a sua conta" : "Recuperar acesso"}
-              </h2>
-              <p className="mt-1 text-[12.5px] text-muted-foreground">
-                {mode === "login"
-                  ? "Entre para continuar as conversas do seu time."
-                  : mode === "register"
-                    ? "O primeiro cadastro vira administrador da empresa."
-                    : "Use o e-mail e o código de recuperação gerado no cadastro."}
-              </p>
-
-              <div className="mt-5 flex rounded-xl border border-white/8 bg-white/[0.02] p-1">
-                {MODES.map(item => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setMode(item.id)}
-                    className={cn(
-                      "flex-1 rounded-lg py-1.5 text-[11.5px] transition",
-                      mode === item.id ? "bg-cyan-400/15 text-cyan-100" : "text-muted-foreground hover:text-slate-200"
-                    )}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-
+            {step === "phone" ? (
               <form
-                className="mt-5 space-y-3"
+                className="space-y-3"
                 onSubmit={event => {
                   event.preventDefault();
-                  submit();
+                  if (validPhone) requestOtp.mutate({ phone: normalizedPhone });
                 }}
               >
-                {mode === "register" ? (
-                  <>
-                    <Field icon={<User className="h-4 w-4" />} label="Nome completo">
-                      <Input
-                        value={name}
-                        onChange={event => setName(event.target.value)}
-                        placeholder="Como o time deve te chamar"
-                        autoComplete="name"
-                        className="h-10 border-cyan-200/10 bg-[#0e2239]/70 pl-9 text-[13px]"
-                      />
-                    </Field>
-                    <Field icon={<User className="h-4 w-4" />} label="Nome de usuário">
-                      <Input
-                        value={username}
-                        onChange={event => setUsername(event.target.value.toLowerCase())}
-                        placeholder="ex.: marina.prado"
-                        autoComplete="username"
-                        className="h-10 border-cyan-200/10 bg-[#0e2239]/70 pl-9 font-mono text-[12.5px]"
-                      />
-                    </Field>
-                  </>
-                ) : null}
-
-                <Field icon={<Mail className="h-4 w-4" />} label="E-mail">
-                  <Input
-                    type="email"
-                    value={email}
-                    onChange={event => setEmail(event.target.value)}
-                    placeholder="voce@empresa.com"
-                    autoComplete="email"
-                    className="h-10 border-cyan-200/10 bg-[#0e2239]/70 pl-9 text-[13px]"
+                <label
+                  htmlFor="phone"
+                  className="block text-[11px] uppercase tracking-wider text-muted-foreground"
+                >
+                  Número de telefone
+                </label>
+                <div className="relative">
+                  <MessageSquareText
+                    aria-hidden="true"
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
                   />
-                </Field>
-
-                {mode === "recover" ? (
-                  <Field icon={<KeyRound className="h-4 w-4" />} label="Código de recuperação">
-                    <Input
-                      value={recoveryInput}
-                      onChange={event => setRecoveryInput(event.target.value.toUpperCase())}
-                      placeholder="XXXX-XXXX-XXXX"
-                      className="h-10 border-cyan-200/10 bg-[#0e2239]/70 pl-9 font-mono text-[13px] tracking-[0.1em]"
-                    />
-                  </Field>
-                ) : null}
-
-                <Field icon={<Lock className="h-4 w-4" />} label={mode === "recover" ? "Nova senha" : "Senha"}>
                   <Input
-                    type="password"
-                    value={password}
-                    onChange={event => setPassword(event.target.value)}
-                    placeholder={mode === "login" ? "Sua senha" : "Mínimo 8 caracteres com número"}
-                    autoComplete={mode === "login" ? "current-password" : "new-password"}
-                    className="h-10 border-cyan-200/10 bg-[#0e2239]/70 pl-9 text-[13px]"
+                    id="phone"
+                    type="tel"
+                    inputMode="tel"
+                    autoComplete="tel"
+                    autoFocus
+                    value={phone}
+                    onChange={event => setPhone(event.target.value)}
+                    placeholder="(11) 99999-9999"
+                    aria-describedby="phone-help"
+                    className="h-11 border-cyan-200/10 bg-[#0e2239]/70 pl-10 text-[14px]"
                   />
-                </Field>
-
+                </div>
+                <p
+                  id="phone-help"
+                  className="text-[11px] text-muted-foreground"
+                >
+                  Brasil: informe o DDD; o +55 será aplicado automaticamente.
+                  Para outros países, comece com + e o código do país. Não
+                  informaremos se o número já tem conta.
+                </p>
                 <Button
                   type="submit"
-                  disabled={pending || !email || !password || (mode === "register" && (!name || !username))}
-                  className="mt-2 h-10 w-full rounded-xl bg-cyan-400 text-[13px] font-medium text-[#04121f] hover:bg-cyan-300 disabled:opacity-40"
+                  disabled={!validPhone || requestOtp.isPending}
+                  className="mt-2 h-11 w-full rounded-xl bg-cyan-400 text-[13px] font-medium text-[#04121f] hover:bg-cyan-300 disabled:opacity-40"
                 >
-                  {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                  {mode === "login" ? "Entrar" : mode === "register" ? "Criar conta" : "Redefinir senha"}
+                  {requestOtp.isPending ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : null}
+                  Enviar código por SMS <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </form>
-
-              <p className="mt-4 text-center text-[11px] text-muted-foreground">
-                {mode === "login" ? (
-                  <>
-                    Ainda não tem conta?{" "}
-                    <button type="button" onClick={() => setMode("register")} className="text-cyan-200 hover:text-cyan-100">
-                      Criar agora
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    Já tem conta?{" "}
-                    <button type="button" onClick={() => setMode("login")} className="text-cyan-200 hover:text-cyan-100">
-                      Entrar
-                    </button>
-                  </>
-                )}
-              </p>
-            </div>
-          )}
-
+            ) : (
+              <form
+                className="space-y-3"
+                onSubmit={event => {
+                  event.preventDefault();
+                  if (validCode)
+                    verifyOtp.mutate({ phone: normalizedPhone, code });
+                }}
+              >
+                <p className="text-[12px] text-slate-300">
+                  Número informado:{" "}
+                  <span className="font-medium text-cyan-100">
+                    {normalizedPhone}
+                  </span>
+                </p>
+                <label
+                  htmlFor="otp-code"
+                  className="block text-[11px] uppercase tracking-wider text-muted-foreground"
+                >
+                  Código de verificação
+                </label>
+                <Input
+                  id="otp-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  value={code}
+                  onChange={event =>
+                    setCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  placeholder="000000"
+                  maxLength={6}
+                  pattern="[0-9]{6}"
+                  aria-describedby="code-help"
+                  className="h-12 border-cyan-200/10 bg-[#0e2239]/70 text-center font-mono text-xl tracking-[0.45em]"
+                />
+                <p
+                  id="code-help"
+                  className="text-[11px] text-muted-foreground"
+                  aria-live="polite"
+                >
+                  {cooldown > 0
+                    ? `Você poderá pedir outro código em ${cooldown} s.`
+                    : "Se o SMS não chegou, você pode solicitar outro código."}
+                </p>
+                <Button
+                  type="submit"
+                  disabled={!validCode || verifyOtp.isPending}
+                  className="h-11 w-full rounded-xl bg-cyan-400 text-[13px] font-medium text-[#04121f] hover:bg-cyan-300 disabled:opacity-40"
+                >
+                  {verifyOtp.isPending ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : null}
+                  Verificar código
+                </Button>
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => {
+                      setStep("phone");
+                      setCode("");
+                    }}
+                    className="h-9 px-2 text-[11.5px] text-cyan-100"
+                  >
+                    <ArrowLeft className="mr-1.5 h-3.5 w-3.5" />
+                    Alterar telefone
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={cooldown > 0 || requestOtp.isPending}
+                    onClick={() =>
+                      requestOtp.mutate({ phone: normalizedPhone })
+                    }
+                    className="h-9 px-2 text-[11.5px] text-cyan-100 disabled:opacity-40"
+                  >
+                    {requestOtp.isPending ? (
+                      <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    ) : null}
+                    Reenviar código
+                  </Button>
+                </div>
+              </form>
+            )}
+          </section>
           <p className="mt-5 text-center text-[10.5px] leading-relaxed text-muted-foreground">
-            Ao continuar você concorda com o uso interno da sua empresa. As mensagens ficam no banco do projeto e os
-            anexos em armazenamento privado.
+            Ao continuar você concorda com o uso interno da sua empresa. As
+            mensagens ficam no banco do projeto e os anexos em armazenamento
+            privado.
           </p>
         </div>
       </div>
     </div>
-  );
-}
-
-function Field({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-1 block text-[11px] uppercase tracking-wider text-muted-foreground">{label}</span>
-      <span className="relative block">
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">{icon}</span>
-        {children}
-      </span>
-    </label>
   );
 }

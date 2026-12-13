@@ -17,6 +17,14 @@ O script gera um **APK de release** com o JavaScript embutido — abre e funcion
 
 Também é possível informar a URL em `mobile/.env` (`EXPO_PUBLIC_API_URL`) e rodar apenas `pnpm build:apk`.
 
+## Atualizações automáticas pelo GitHub
+
+O app usa `expo-updates` quando é compilado com um projeto EAS configurado. Ao abrir, ele verifica a versão JavaScript publicada pelo workflow `.github/workflows/mobile-ota.yml`, baixa a atualização e reinicia o app automaticamente. O workflow roda após commits em `main` ou `fix/android-app` e publica a atualização na branch EAS `production`.
+
+Para ativar o fluxo uma única vez, crie um projeto no Expo/EAS e adicione os secrets `EXPO_TOKEN` e `EXPO_PROJECT_ID` no repositório GitHub. O APK que será distribuído precisa ser compilado depois com `EXPO_PUBLIC_EAS_PROJECT_ID` igual ao ID do projeto, por exemplo: `EXPO_PUBLIC_EAS_PROJECT_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx pnpm build:apk --configure-on-device`. Depois disso, alterações JavaScript, telas e regras do app serão distribuídas pelos commits sem gerar outro APK.
+
+Alterações nativas — permissões Android, módulos Expo, versão do React Native, ícone, splash ou configurações do manifesto — continuam exigindo um novo APK. O workflow valida o TypeScript antes de publicar e não publica se o projeto estiver sem os secrets EAS.
+
 ### Pré-requisitos
 
 - Node.js 20 ou superior e pnpm 10.18 (via Corepack).

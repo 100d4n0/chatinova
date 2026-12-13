@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack, router, useRootNavigationState, useSegments } from "expo-router";
+import * as Updates from "expo-updates";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -130,6 +131,28 @@ function Navigator() {
       router.replace("/conversations");
     }
   }, [ready, configured, token, segments, navigationState?.key]);
+
+  // Em builds configurados com EAS, busca a versão JavaScript publicada pelo
+  // GitHub Actions e reinicia apenas depois que o download terminou. Alterações
+  // nativas continuam exigindo um novo APK.
+  useEffect(() => {
+    if (!ready || !Updates.isEnabled) return;
+    let active = true;
+    void (async () => {
+      try {
+        const available = await Updates.checkForUpdateAsync();
+        if (!active || !available.isAvailable) return;
+        await Updates.fetchUpdateAsync();
+        if (active) await Updates.reloadAsync();
+      } catch (error) {
+        // Uma falha OTA não pode impedir o app já instalado de abrir.
+        console.warn("[Updates] atualização remota indisponível", error);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [ready]);
 
   const session = useMemo<SessionValue>(() => ({ token, ready, setToken }), [token, ready, setToken]);
 

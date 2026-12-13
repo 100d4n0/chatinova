@@ -1,0 +1,50 @@
+name: Publicar atualização OTA do Android
+
+on:
+  push:
+    branches:
+      - main
+      - fix/android-app
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publicar JavaScript no Expo Updates
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EXPO_PUBLIC_EAS_PROJECT_ID: ${{ secrets.EXPO_PROJECT_ID }}
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+
+      - name: Ativar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.18.0
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Verificar tipos
+        run: pnpm check
+
+      - name: Publicar atualização OTA
+        run: >-
+          pnpm dlx eas-cli@latest update
+          --branch production
+          --message "${{ github.event.head_commit.message || 'Atualização manual' }}"
+          --non-interactive

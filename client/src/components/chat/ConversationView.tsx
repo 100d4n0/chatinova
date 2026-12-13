@@ -42,6 +42,8 @@ type ConversationViewProps = {
   onSendText: (text: string) => Promise<unknown>;
   onSendAttachment: (file: File, kind: "image" | "video" | "file") => Promise<unknown>;
   onSendAudio: (blob: Blob, durationSec: number) => Promise<unknown>;
+  allowPolls: boolean;
+  onCreatePoll: (question: string, options: string[]) => Promise<unknown>;
   onTyping: () => void;
   onReact: (message: MessageView, emoji: string) => void;
   onTogglePin: (message: MessageView) => void;
@@ -49,6 +51,8 @@ type ConversationViewProps = {
   onEdit: (message: MessageView) => void;
   onDelete: (message: MessageView) => void;
   onDeleteForMe: (message: MessageView) => void;
+  onVotePoll: (message: MessageView, optionId: number) => void;
+  onClosePoll: (message: MessageView) => void;
   onJumpToPinned: () => void;
 };
 
@@ -78,6 +82,8 @@ export function ConversationView({
   onSendText,
   onSendAttachment,
   onSendAudio,
+  allowPolls,
+  onCreatePoll,
   onTyping,
   onReact,
   onTogglePin,
@@ -85,6 +91,8 @@ export function ConversationView({
   onEdit,
   onDelete,
   onDeleteForMe,
+  onVotePoll,
+  onClosePoll,
   onJumpToPinned,
 }: ConversationViewProps) {
   const startCall = useCallStart();
@@ -321,6 +329,8 @@ export function ConversationView({
                     onEdit={() => onEdit(message)}
                     onDelete={() => onDelete(message)}
                     onDeleteForMe={() => onDeleteForMe(message)}
+                    onVotePoll={optionId => onVotePoll(message, optionId)}
+                    onClosePoll={() => onClosePoll(message)}
                   />
                 </div>
               );
@@ -350,6 +360,8 @@ export function ConversationView({
         onSendText={onSendText}
         onSendAttachment={onSendAttachment}
         onSendAudio={onSendAudio}
+        allowPolls={allowPolls && !readOnly}
+        onCreatePoll={onCreatePoll}
         readOnly={readOnly}
         onTyping={onTyping}
       />

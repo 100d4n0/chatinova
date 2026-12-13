@@ -95,6 +95,9 @@ export default function Chat() {
   const unreadQuery = trpc.chat.unreadTotal.useQuery(undefined, { enabled: Boolean(user), refetchInterval: 6000 });
 
   const send = trpc.chat.send.useMutation();
+  const createPollMutation = trpc.chat.pollCreate.useMutation();
+  const votePollMutation = trpc.chat.pollVote.useMutation();
+  const closePollMutation = trpc.chat.pollClose.useMutation();
   const markRead = trpc.chat.markRead.useMutation();
   const ping = trpc.chat.ping.useMutation();
   const conversations = conversationsQuery.data ?? [];
@@ -233,6 +236,30 @@ export default function Chat() {
       utils.chat.messages.invalidate();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível reagir");
+    }
+  };
+
+  const createPollInChat = async (question: string, options: string[]) => {
+    if (!activeId) return;
+    await createPollMutation.mutateAsync({ conversationId: activeId, question, options });
+    refreshChat();
+  };
+
+  const handlePollVote = async (message: MessageView, optionId: number) => {
+    try {
+      await votePollMutation.mutateAsync({ messageId: message.id, optionId });
+      await utils.chat.messages.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível registrar o voto");
+    }
+  };
+
+  const handlePollClose = async (message: MessageView) => {
+    try {
+      await closePollMutation.mutateAsync({ messageId: message.id });
+      await utils.chat.messages.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível encerrar a enquete");
     }
   };
 
@@ -403,6 +430,8 @@ export default function Chat() {
             onSendText={sendText}
             onSendAttachment={sendAttachment}
             onSendAudio={sendAudio}
+            allowPolls={activeConversation?.kind === "group" || activeConversation?.kind === "channel"}
+            onCreatePoll={createPollInChat}
             onTyping={() => {
               if (!activeId) return;
               ping.mutateAsync({ conversationId: activeId }).catch(() => undefined);
@@ -413,6 +442,8 @@ export default function Chat() {
             onEdit={setEditTarget}
             onDelete={handleDelete}
             onDeleteForMe={handleDeleteForMe}
+            onVotePoll={handlePollVote}
+            onClosePoll={handlePollClose}
             onJumpToPinned={() => {
               const pinned = headerQuery.data?.pinned[0];
               if (!pinned) return;

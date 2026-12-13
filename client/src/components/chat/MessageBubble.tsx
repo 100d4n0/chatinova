@@ -35,6 +35,8 @@ type MessageBubbleProps = {
   onEdit: () => void;
   onDelete: () => void;
   onDeleteForMe: () => void;
+  onVotePoll: (optionId: number) => void;
+  onClosePoll: () => void;
 };
 
 const URL_REGEX = /(https?:\/\/[^\s]+)/g;
@@ -95,6 +97,8 @@ export function MessageBubble({
   onEdit,
   onDelete,
   onDeleteForMe,
+  onVotePoll,
+  onClosePoll,
 }: MessageBubbleProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playbackRateIndex, setPlaybackRateIndex] = useState(0);
@@ -212,7 +216,33 @@ export function MessageBubble({
                 </a>
               ) : null}
 
-              {message.body ? (
+              {message.kind === "poll" && message.poll ? (
+                <section className="min-w-[220px] space-y-2" aria-label="Enquete">
+                  <p className="font-semibold text-cyan-50">{message.body}</p>
+                  {message.poll.options.map(option => (
+                    <div key={option.id} className="space-y-0.5">
+                      <button
+                        type="button"
+                        disabled={Boolean(message.poll?.closedAt)}
+                        onClick={() => onVotePoll(option.id)}
+                        className={cn("w-full rounded-lg border px-2.5 py-2 text-left transition", message.poll?.myOptionId === option.id ? "border-cyan-300/60 bg-cyan-300/15" : "border-white/10 bg-black/10 hover:border-cyan-300/30", message.poll?.closedAt && "cursor-default")}
+                      >
+                        <span className="flex justify-between gap-3 text-[12px]">
+                          <span>{option.label}{message.poll?.myOptionId === option.id ? " · seu voto" : ""}</span>
+                          <span className="font-mono text-cyan-100/70">{option.voteCount}</span>
+                        </span>
+                      </button>
+                      {option.voters.length ? <p className="px-1 text-[10px] text-cyan-100/60">Votaram: {option.voters.map(voter => voter.name).join(", ")}</p> : null}
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-cyan-100/60">
+                    <span>{message.poll.totalVotes} voto(s) · {message.poll.closedAt ? "encerrada" : "aberta"}</span>
+                    {(own || canModerate) && !message.poll.closedAt ? <button type="button" onClick={onClosePoll} className="underline hover:text-cyan-100">Encerrar</button> : null}
+                  </div>
+                </section>
+              ) : null}
+
+              {message.body && message.kind !== "poll" ? (
                 <p className="whitespace-pre-wrap break-words">{renderText(message.body, searchTerm)}</p>
               ) : null}
             </>
@@ -283,9 +313,11 @@ export function MessageBubble({
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align={own ? "end" : "start"} className="border-cyan-200/15 bg-[#0c2038]">
-                <DropdownMenuItem onClick={onForward}>
-                  <Share2 className="mr-2 h-4 w-4" /> Encaminhar
-                </DropdownMenuItem>
+                {message.kind !== "poll" ? (
+                  <DropdownMenuItem onClick={onForward}>
+                    <Share2 className="mr-2 h-4 w-4" /> Encaminhar
+                  </DropdownMenuItem>
+                ) : null}
                 <DropdownMenuItem onClick={onDeleteForMe}>
                   <Trash2 className="mr-2 h-4 w-4" /> Apagar para mim
                 </DropdownMenuItem>

@@ -29,8 +29,10 @@ import { notifyMessageRecipients, registerPushDevice, unregisterPushDevice } fro
 import { seedDemoData } from "./chat/seed";
 import {
   addMembers,
+  closePoll,
   createChannel,
   createGroup,
+  createPoll,
   deleteMessage,
   hideMessageForUser,
   editMessage,
@@ -55,6 +57,7 @@ import {
   setPinned,
   startDirect,
   toggleReaction,
+  votePoll,
   totalUnread,
   updateConversation,
 } from "./chat/service";
@@ -184,6 +187,33 @@ const chatRouter = router({
         limit: input.limit,
       })
     ),
+
+  pollCreate: protectedProcedure
+    .input(z.object({
+      conversationId: z.number().int().positive(),
+      question: z.string().trim().min(1).max(280),
+      options: z.array(z.string().trim().min(1).max(100)).min(2).max(10),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const result = await createPoll(ctx.user.id, input);
+      void notifyMessageRecipients({
+        conversationId: input.conversationId,
+        senderId: ctx.user.id,
+        senderName: ctx.user.name,
+        messageId: result.id,
+        body: `Enquete: ${input.question}`,
+        kind: "poll",
+      }).catch(error => console.error("[Push] Poll notification failed:", error));
+      return result;
+    }),
+
+  pollVote: protectedProcedure
+    .input(z.object({ messageId: z.number().int().positive(), optionId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => votePoll(ctx.user.id, input.messageId, input.optionId)),
+
+  pollClose: protectedProcedure
+    .input(z.object({ messageId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => closePoll(ctx.user.id, input.messageId)),
 
   searchMessages: protectedProcedure
     .input(z.object({

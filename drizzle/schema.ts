@@ -163,6 +163,7 @@ export const messages = mysqlTable(
       "file",
       "audio",
       "system",
+      "poll",
     ])
       .default("text")
       .notNull(),
@@ -198,6 +199,48 @@ export const hiddenMessages = mysqlTable(
   table => [
     uniqueIndex("hidden_messages_message_user_idx").on(table.messageId, table.userId),
     index("hidden_messages_user_idx").on(table.userId, table.messageId),
+  ]
+);
+
+export const polls = mysqlTable(
+  "polls",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    messageId: int("messageId").notNull(),
+    closedAt: timestamp("closedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("polls_message_idx").on(table.messageId),
+  ]
+);
+
+export const pollOptions = mysqlTable(
+  "poll_options",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    messageId: int("messageId").notNull(),
+    label: varchar("label", { length: 100 }).notNull(),
+    position: int("position").notNull(),
+  },
+  table => [
+    uniqueIndex("poll_options_message_position_idx").on(table.messageId, table.position),
+    index("poll_options_message_idx").on(table.messageId),
+  ]
+);
+
+export const pollVotes = mysqlTable(
+  "poll_votes",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    messageId: int("messageId").notNull(),
+    optionId: int("optionId").notNull(),
+    userId: int("userId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("poll_votes_message_user_idx").on(table.messageId, table.userId),
+    index("poll_votes_option_idx").on(table.optionId),
   ]
 );
 

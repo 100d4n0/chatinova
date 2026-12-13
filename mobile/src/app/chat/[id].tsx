@@ -33,6 +33,7 @@ type MessageView = {
   replyTo?: { id: number; preview: string; senderName: string | null } | null;
   forwardedFromTitle?: string | null;
   reactions?: Array<{ emoji: string; count: number; mine: boolean }>;
+  poll?: { options: Array<{ id: number; label: string; voteCount: number; voters: Array<{ userId: number; name: string }> }>; totalVotes: number; myOptionId: number | null; closedAt: string | null } | null;
 };
 
 export default function ChatScreen() {
@@ -40,6 +41,8 @@ export default function ChatScreen() {
   const conversationId = Number(params.id);
   const [messages, setMessages] = useState<MessageView[]>([]);
   const [title, setTitle] = useState("Conversa");
+  const [conversationKind, setConversationKind] = useState("direct");
+  const [memberRole, setMemberRole] = useState("member");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [subtitle, setSubtitle] = useState("");
   const [typingNames, setTypingNames] = useState<string[]>([]);
@@ -63,6 +66,10 @@ export default function ChatScreen() {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [showPollModal, setShowPollModal] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState(["", ""]);
+  const [pollBusy, setPollBusy] = useState(false);
   const focused = useRef(false);
   const inFlight = useRef(false);
   const lastReadMessageId = useRef(0);
@@ -88,6 +95,8 @@ export default function ChatScreen() {
       if (!focused.current) return;
       setMessages(result.messages as MessageView[]);
       setTitle(header.conversation?.title || "Conversa");
+      setConversationKind(header.conversation?.kind || "direct");
+      setMemberRole(header.conversation?.role || "member");
       setAvatarUrl(header.conversation?.avatarUrl ?? null);
       setSubtitle(header.peer?.online ? "online" : header.peer?.lastSeenLabel ?? "");
       setTypingNames(typing as string[]);
@@ -168,6 +177,46 @@ export default function ChatScreen() {
     } finally {
       setSending(false);
     }
+  };
+
+  const createPoll = async () => {
+    const question = pollQuestion.trim();
+    const options = pollOptions.map(option => option.trim()).filter(Boolean);
+    if (!question || options.length < 2 || new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) {
+      setError("Informe uma pergunta e pelo menos duas opções diferentes.");
+      return;
+    }
+    setPollBusy(true);
+    try {
+      await trpc.chat.pollCreate.mutate({ conversationId, question, options });
+      setShowPollModal(false);
+      setPollQuestion("");
+      setPollOptions(["", ""]);
+      await load();
+      setError("");
+    } catch (e: any) {
+      setError(e.message || "Não foi possível criar a enquete.");
+    } finally {
+      setPollBusy(false);
+    }
+  };
+
+  const votePoll = async (messageId: number, optionId: number) => {
+    try {
+      await trpc.chat.pollVote.mutate({ messageId, optionId });
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Não foi possível registrar o voto.");
+    }
+  };
+
+  const closePoll = (messageId: number) => {
+    Alert.alert("Encerrar enquete?", "Depois de encerrada, ninguém poderá alterar ou adicionar votos.", [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Encerrar", style: "destructive", onPress: () => {
+        void trpc.chat.pollClose.mutate({ messageId }).then(() => load()).catch((e: any) => setError(e.message || "Não foi possível encerrar a enquete."));
+      } },
+    ]);
   };
 
   const startRecording = async () => {
@@ -422,6 +471,7 @@ export default function ChatScreen() {
             </Text>
           }
           renderItem={({ item }) => {
+            const poll = item.poll;
             const text = item.deleted
               ? "Mensagem apagada"
               : item.body ||
@@ -448,7 +498,30 @@ export default function ChatScreen() {
                     <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 11 }}>{item.replyTo.preview}</Text>
                   </View>
                 ) : null}
-                {item.kind === "audio" && !item.deleted ? (
+                {item.kind === "poll" && poll && !item.deleted ? (
+                  <View style={{ minWidth: 220 }}>
+                    <Text style={{ color: colors.text, fontSize: 15, fontWeight: "800", marginBottom: 8 }}>{item.body}</Text>
+                    {poll.options.map(option => (
+                      <View key={option.id} style={{ marginBottom: 7 }}>
+                        <Pressable
+                          onPress={() => !poll.closedAt && void votePoll(item.id, option.id)}
+                          disabled={Boolean(poll.closedAt)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Votar em ${option.label}`}
+                          style={{ flexDirection: "row", justifyContent: "space-between", backgroundColor: poll.myOptionId === option.id ? "#1C6380" : "#203A55", borderColor: poll.myOptionId === option.id ? colors.cyan : "#36506B", borderWidth: 1, borderRadius: 9, padding: 9 }}
+                        >
+                          <Text style={{ color: colors.text, flex: 1 }}>{option.label}{poll.myOptionId === option.id ? " · seu voto" : ""}</Text>
+                          <Text style={{ color: colors.cyan, fontWeight: "800", marginLeft: 8 }}>{option.voteCount}</Text>
+                        </Pressable>
+                        {option.voters.length ? <Text style={{ color: colors.muted, fontSize: 10, marginTop: 3 }}>Votaram: {option.voters.map(voter => voter.name).join(", ")}</Text> : null}
+                      </View>
+                    ))}
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 2 }}>
+                      <Text style={{ color: colors.muted, fontSize: 10 }}>{poll.totalVotes} voto(s) · {poll.closedAt ? "encerrada" : "aberta"}</Text>
+                      {!poll.closedAt && (item.mine || memberRole === "owner" || memberRole === "admin") ? <Pressable onPress={() => closePoll(item.id)} accessibilityRole="button"><Text style={{ color: colors.cyan, fontSize: 11, fontWeight: "700" }}>Encerrar</Text></Pressable> : null}
+                    </View>
+                  </View>
+                ) : item.kind === "audio" && !item.deleted ? (
                   <AudioMessage messageId={item.id} durationSec={item.durationSec} />
                 ) : (
                   <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{text}{item.edited && !item.deleted ? <Text style={{ color: colors.muted, fontSize: 10 }}>  (editada)</Text> : null}</Text>
@@ -487,6 +560,11 @@ export default function ChatScreen() {
         ) : null}
         {error ? (
           <Text style={{ color: "#FF8A8A", marginBottom: 6 }}>{error}</Text>
+        ) : null}
+        {(conversationKind === "group" || conversationKind === "channel") && (conversationKind !== "channel" || memberRole !== "member") ? (
+          <Pressable onPress={() => setShowPollModal(true)} accessibilityRole="button" style={{ alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8, borderRadius: 12, backgroundColor: "#164D68" }}>
+            <Text style={{ color: colors.text, fontSize: 11, fontWeight: "800" }}>Criar enquete</Text>
+          </Pressable>
         ) : null}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
           <Field
@@ -530,6 +608,24 @@ export default function ChatScreen() {
           />
         </View>
       </View>
+      <Modal visible={showPollModal} transparent animationType="slide" onRequestClose={() => setShowPollModal(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, justifyContent: "center", padding: 18, backgroundColor: "rgba(0,0,0,0.68)" }}>
+          <View style={{ backgroundColor: colors.panel, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.line }}>
+            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 12 }}>Criar enquete</Text>
+            <Field placeholder="Faça uma pergunta" value={pollQuestion} onChangeText={setPollQuestion} maxLength={280} style={{ color: colors.text, backgroundColor: colors.bg, borderColor: colors.line, borderWidth: 1, borderRadius: 10, padding: 11, marginBottom: 9 }} />
+            {pollOptions.map((option, index) => (
+              <View key={index} style={{ flexDirection: "row", alignItems: "center", gap: 7, marginBottom: 8 }}>
+                <Field placeholder={`Opção ${index + 1}`} value={option} onChangeText={value => setPollOptions(items => items.map((item, i) => i === index ? value : item))} maxLength={100} style={{ flex: 1, color: colors.text, backgroundColor: colors.bg, borderColor: colors.line, borderWidth: 1, borderRadius: 10, padding: 10 }} />
+                {pollOptions.length > 2 ? <Pressable onPress={() => setPollOptions(items => items.filter((_, i) => i !== index))} accessibilityRole="button" accessibilityLabel={`Remover opção ${index + 1}`}><Text style={{ color: "#FF9E9E", fontWeight: "800", padding: 6 }}>×</Text></Pressable> : null}
+              </View>
+            ))}
+            {pollOptions.length < 10 ? <Pressable onPress={() => setPollOptions(items => [...items, ""])} accessibilityRole="button" style={{ paddingVertical: 8 }}><Text style={{ color: colors.cyan, fontWeight: "700" }}>+ Adicionar opção</Text></Pressable> : null}
+            <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 4, marginBottom: 12 }}>Voto único identificado; você pode alterar seu voto enquanto a enquete estiver aberta.</Text>
+            <Button title={pollBusy ? "Publicando…" : "Publicar enquete"} onPress={() => void createPoll()} disabled={pollBusy || !pollQuestion.trim() || pollOptions.filter(item => item.trim()).length < 2} />
+            <Pressable onPress={() => setShowPollModal(false)} style={{ paddingVertical: 12, marginTop: 2 }}><Text style={{ color: colors.cyan, fontWeight: "700", textAlign: "center" }}>Cancelar</Text></Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
       <Modal visible={Boolean(selectedMessage)} transparent animationType="fade" onRequestClose={() => setSelectedMessage(null)}>
         <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.62)" }}>
           <View style={{ backgroundColor: colors.panel, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, borderTopWidth: 1, borderColor: colors.line }}>
@@ -542,9 +638,11 @@ export default function ChatScreen() {
             <Pressable onPress={() => { if (selectedMessage) setReplyTo(selectedMessage); setEditingMessageId(null); setSelectedMessage(null); }} style={{ paddingVertical: 12 }}>
               <Text style={{ color: colors.text, fontWeight: "700" }}>Responder</Text>
             </Pressable>
-            <Pressable onPress={() => void beginForward()} style={{ paddingVertical: 12 }}>
-              <Text style={{ color: colors.text, fontWeight: "700" }}>Encaminhar</Text>
-            </Pressable>
+            {selectedMessage?.kind !== "poll" ? (
+              <Pressable onPress={() => void beginForward()} style={{ paddingVertical: 12 }}>
+                <Text style={{ color: colors.text, fontWeight: "700" }}>Encaminhar</Text>
+              </Pressable>
+            ) : null}
             <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 10 }}>
               {["👍", "❤️", "😂", "😮", "😢", "🙏"].map(emoji => (
                 <Pressable key={emoji} onPress={() => selectedMessage && void toggleReaction(selectedMessage, emoji)} accessibilityRole="button" accessibilityLabel={`Reagir com ${emoji}`}>

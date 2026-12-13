@@ -6,6 +6,9 @@ import {
   hiddenMessages,
   messages,
   notifications,
+  pollOptions,
+  polls,
+  pollVotes,
   reactions,
   users,
   type Conversation,
@@ -244,8 +247,14 @@ export type MessageView = {
   senderId: number | null;
   senderName: string | null;
   senderAvatar: string | null;
-  kind: "text" | "image" | "video" | "file" | "audio" | "system";
+  kind: "text" | "image" | "video" | "file" | "audio" | "system" | "poll";
   body: string | null;
+  poll: {
+    options: Array<{ id: number; label: string; voteCount: number; voters: Array<{ userId: number; name: string }> }>;
+    totalVotes: number;
+    myOptionId: number | null;
+    closedAt: string | null;
+  } | null;
   attachmentName: string | null;
   attachmentMime: string | null;
   attachmentSize: number | null;
@@ -317,6 +326,41 @@ export async function getMessages(
     reactionMap.set(reaction.messageId, byEmoji);
   }
 
+  const pollIds = page.filter(row => row.message.kind === "poll").map(row => row.message.id);
+  const pollMetaRows = pollIds.length ? await d.select().from(polls).where(inArray(polls.messageId, pollIds)) : [];
+  const pollOptionRows = pollIds.length
+    ? await d.select().from(pollOptions).where(inArray(pollOptions.messageId, pollIds)).orderBy(pollOptions.position)
+    : [];
+  const pollVoteRows = pollIds.length ? await d.select().from(pollVotes).where(inArray(pollVotes.messageId, pollIds)) : [];
+  const voterRows = pollVoteRows.length
+    ? await d.select({ id: users.id, name: users.name, username: users.username, phone: users.phone, hidePhoneFromNonContacts: users.hidePhoneFromNonContacts })
+        .from(users).where(inArray(users.id, [...new Set(pollVoteRows.map(vote => vote.userId))]))
+    : [];
+  const voterContactIds = await findDirectContactIds(d, userId, voterRows.map(voter => voter.id));
+  const voterNames = new Map(voterRows.map(voter => [voter.id, senderNameForViewer(
+    { id: voter.id, name: voter.name, username: voter.username, phone: voter.phone, hidePhoneFromNonContacts: voter.hidePhoneFromNonContacts },
+    userId,
+    voterContactIds
+  ) ?? "Participante"]));
+  const pollByMessage = new Map<number, MessageView["poll"]>();
+  for (const poll of pollMetaRows) {
+    const options = pollOptionRows.filter(option => option.messageId === poll.messageId).map(option => {
+      const votes = pollVoteRows.filter(vote => vote.optionId === option.id);
+      return {
+        id: option.id,
+        label: option.label,
+        voteCount: votes.length,
+        voters: votes.map(vote => ({ userId: vote.userId, name: voterNames.get(vote.userId) ?? "Participante" })),
+      };
+    });
+    pollByMessage.set(poll.messageId, {
+      options,
+      totalVotes: options.reduce((total, option) => total + option.voteCount, 0),
+      myOptionId: pollVoteRows.find(vote => vote.messageId === poll.messageId && vote.userId === userId)?.optionId ?? null,
+      closedAt: poll.closedAt ? new Date(poll.closedAt).toISOString() : null,
+    });
+  }
+
   const replyIds = page.map(row => row.message.replyToId).filter((id): id is number => Boolean(id));
   const replyRows = replyIds.length
     ? await d
@@ -342,6 +386,7 @@ export async function getMessages(
       senderAvatar,
       kind: message.kind,
       body: message.kind === "system" ? redactSystemPhone(message.body, hiddenSystemPhones) : message.body,
+      poll: pollByMessage.get(message.id) ?? null,
       attachmentName: message.attachmentName,
       attachmentMime: message.attachmentMime,
       attachmentSize: message.attachmentSize,
@@ -369,6 +414,83 @@ export async function getMessages(
   });
 
   return { messages: views, hasMore };
+}
+
+export async function createPoll(
+  userId: number,
+  input: { conversationId: number; question: string; options: string[] }
+): Promise<{ id: number }> {
+  const membership = await getMembership(input.conversationId, userId);
+  if (!membership) throw new Error("Você não participa desta conversa");
+  if (membership.conversation.kind === "direct") throw new Error("Enquetes estão disponíveis apenas em grupos e canais");
+  if (!canPost(membership.conversation.kind, membership.member.role)) throw new Error("Você não tem permissão para publicar neste canal");
+  const question = input.question.trim();
+  const options = input.options.map(option => option.trim());
+  if (!question || question.length > 280) throw new Error("A pergunta deve ter de 1 a 280 caracteres");
+  if (options.length < 2 || options.length > 10 || options.some(option => !option || option.length > 100)) {
+    throw new Error("Informe de 2 a 10 opções, com até 100 caracteres cada");
+  }
+  if (new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) {
+    throw new Error("As opções da enquete não podem se repetir");
+  }
+
+  const d = await db();
+  const [inserted] = await d.transaction(async tx => {
+    const [message] = await tx.insert(messages).values({
+      conversationId: input.conversationId,
+      senderId: userId,
+      kind: "poll",
+      body: question,
+    });
+    const id = Number(message.insertId);
+    await tx.insert(polls).values({ messageId: id });
+    await tx.insert(pollOptions).values(options.map((label, position) => ({ messageId: id, label, position })));
+    await tx.update(conversations).set({ lastMessageAt: new Date() }).where(eq(conversations.id, input.conversationId));
+    await tx.update(conversationMembers).set({ lastReadMessageId: id }).where(and(
+      eq(conversationMembers.conversationId, input.conversationId),
+      eq(conversationMembers.userId, userId)
+    ));
+    return [{ id }];
+  });
+  return inserted;
+}
+
+export async function votePoll(userId: number, messageId: number, optionId: number) {
+  const d = await db();
+  const [row] = await d.select({ message: messages, poll: polls })
+    .from(messages)
+    .innerJoin(polls, eq(polls.messageId, messages.id))
+    .where(eq(messages.id, messageId))
+    .limit(1);
+  if (!row || row.message.kind !== "poll" || row.message.deletedAt) throw new Error("Enquete não encontrada");
+  if (!await getMembership(row.message.conversationId, userId)) throw new Error("Você não participa desta conversa");
+  if (row.poll.closedAt) throw new Error("Esta enquete está encerrada");
+  const [option] = await d.select({ id: pollOptions.id }).from(pollOptions).where(and(
+    eq(pollOptions.id, optionId),
+    eq(pollOptions.messageId, messageId)
+  )).limit(1);
+  if (!option) throw new Error("Opção inválida para esta enquete");
+  await d.insert(pollVotes).values({ messageId, optionId, userId }).onDuplicateKeyUpdate({
+    set: { optionId, createdAt: new Date() },
+  });
+  return { ok: true as const };
+}
+
+export async function closePoll(userId: number, messageId: number) {
+  const d = await db();
+  const [row] = await d.select({ message: messages, poll: polls })
+    .from(messages)
+    .innerJoin(polls, eq(polls.messageId, messages.id))
+    .where(eq(messages.id, messageId))
+    .limit(1);
+  if (!row || row.message.kind !== "poll" || row.message.deletedAt) throw new Error("Enquete não encontrada");
+  const membership = await getMembership(row.message.conversationId, userId);
+  if (!membership) throw new Error("Você não participa desta conversa");
+  if (row.message.senderId !== userId && !canModerateMessages(membership.conversation.kind, membership.member.role)) {
+    throw new Error("Somente quem criou a enquete ou um administrador pode encerrá-la");
+  }
+  if (!row.poll.closedAt) await d.update(polls).set({ closedAt: new Date() }).where(eq(polls.messageId, messageId));
+  return { ok: true as const };
 }
 
 export async function searchMessages(

@@ -1,5 +1,7 @@
 import { EmojiPicker } from "@/components/chat/EmojiPicker";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { MessageView } from "@/lib/format";
@@ -9,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Image as ImageIcon, Loader2, Mic, Paperclip, Send, Square, Video, X } from "lucide-react";
+import { Image as ImageIcon, Loader2, Mic, Paperclip, Plus, Send, Square, Video, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -21,6 +23,8 @@ type ComposerProps = {
   onSendText: (text: string) => Promise<unknown>;
   onSendAttachment: (file: File, kind: "image" | "video" | "file") => Promise<unknown>;
   onSendAudio: (blob: Blob, durationSec: number) => Promise<unknown>;
+  allowPolls: boolean;
+  onCreatePoll: (question: string, options: string[]) => Promise<unknown>;
   readOnly: boolean;
   readOnlyLabel?: string;
   onTyping: () => void;
@@ -34,6 +38,8 @@ export function Composer({
   onSendText,
   onSendAttachment,
   onSendAudio,
+  allowPolls,
+  onCreatePoll,
   readOnly,
   readOnlyLabel,
   onTyping,
@@ -44,6 +50,10 @@ export function Composer({
   const [uploading, setUploading] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [pollOpen, setPollOpen] = useState(false);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptions, setPollOptions] = useState(["", ""]);
+  const [pollSending, setPollSending] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
@@ -150,6 +160,26 @@ export function Composer({
 
   const stopRecording = () => recorderRef.current?.stop();
 
+  const submitPoll = async () => {
+    const question = pollQuestion.trim();
+    const options = pollOptions.map(option => option.trim()).filter(Boolean);
+    if (!question || options.length < 2 || new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) {
+      toast.error("Informe uma pergunta e pelo menos duas opções diferentes");
+      return;
+    }
+    setPollSending(true);
+    try {
+      await onCreatePoll(question, options);
+      setPollOpen(false);
+      setPollQuestion("");
+      setPollOptions(["", ""]);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível criar a enquete");
+    } finally {
+      setPollSending(false);
+    }
+  };
+
   if (readOnly) {
     return (
       <div className="border-t border-cyan-200/10 bg-[#0a1b2f]/80 px-4 py-3 text-center text-[12.5px] text-muted-foreground">
@@ -201,6 +231,12 @@ export function Composer({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+
+        {allowPolls ? (
+          <button type="button" onClick={() => setPollOpen(true)} className="rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200" aria-label="Criar enquete">
+            <span className="text-[11px] font-bold">ENQ</span>
+          </button>
+        ) : null}
 
         <input
           ref={fileInputRef}
@@ -285,6 +321,26 @@ export function Composer({
           <Video className="h-3 w-3" /> até 25 MB por arquivo
         </span>
       </div>
+
+      <Dialog open={pollOpen} onOpenChange={setPollOpen}>
+        <DialogContent className="border-cyan-200/15 bg-[#0c2038] text-slate-100 sm:max-w-md">
+          <DialogHeader><DialogTitle>Criar enquete</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <Input value={pollQuestion} onChange={event => setPollQuestion(event.target.value)} maxLength={280} placeholder="Faça uma pergunta" aria-label="Pergunta da enquete" />
+            {pollOptions.map((option, index) => (
+              <div key={index} className="flex gap-2">
+                <Input value={option} onChange={event => setPollOptions(items => items.map((item, i) => i === index ? event.target.value : item))} maxLength={100} placeholder={`Opção ${index + 1}`} aria-label={`Opção ${index + 1}`} />
+                {pollOptions.length > 2 ? <button type="button" onClick={() => setPollOptions(items => items.filter((_, i) => i !== index))} aria-label={`Remover opção ${index + 1}`}><X className="h-4 w-4" /></button> : null}
+              </div>
+            ))}
+            {pollOptions.length < 10 ? <button type="button" onClick={() => setPollOptions(items => [...items, ""])} className="flex items-center gap-1 text-xs text-cyan-200"><Plus className="h-3.5 w-3.5" /> Adicionar opção</button> : null}
+            <p className="text-[11px] text-muted-foreground">Voto único identificado; é possível alterar o voto enquanto a enquete estiver aberta.</p>
+            <Button type="button" onClick={() => void submitPoll()} disabled={pollSending || !pollQuestion.trim() || pollOptions.filter(item => item.trim()).length < 2} className="w-full">
+              {pollSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} Publicar enquete
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

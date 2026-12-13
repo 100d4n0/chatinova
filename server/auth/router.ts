@@ -14,6 +14,7 @@ import {
   clearSessionCookie,
   createSession,
   getRequestToken,
+  revokeAllSessions,
   revokeSession,
   setSessionCookie,
 } from "./session";
@@ -287,6 +288,12 @@ export const authRouter = router({
     const token = getRequestToken(ctx.req);
     if (token) await revokeSession(token);
     clearSessionCookie(ctx.res);
+    return { success: true } as const;
+  }),
+  logoutOtherSessions: protectedProcedure.mutation(async ({ ctx }) => {
+    const token = getRequestToken(ctx.req);
+    if (!token) fail("Sessão atual não encontrada", "UNAUTHORIZED");
+    await revokeAllSessions(ctx.user.id, token);
     return { success: true } as const;
   }),
 });

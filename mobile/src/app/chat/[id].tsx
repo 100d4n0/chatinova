@@ -4,8 +4,10 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
+  Share,
   Text,
   View,
 } from "react-native";
@@ -26,6 +28,11 @@ type MessageView = {
   readByPeer?: boolean | null;
   createdAt?: string;
   durationSec?: number | null;
+  edited?: boolean;
+  senderName?: string | null;
+  replyTo?: { id: number; preview: string; senderName: string | null } | null;
+  forwardedFromTitle?: string | null;
+  reactions?: Array<{ emoji: string; count: number; mine: boolean }>;
 };
 
 export default function ChatScreen() {
@@ -38,11 +45,20 @@ export default function ChatScreen() {
   const [typingNames, setTypingNames] = useState<string[]>([]);
   const [peerId, setPeerId] = useState<number | null>(null);
   const [blockedByMe, setBlockedByMe] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState<Array<{ id: number; body: string; createdAt: string; mine: boolean }>>([]);
   const [searching, setSearching] = useState(false);
   const [body, setBody] = useState("");
+  const [replyTo, setReplyTo] = useState<MessageView | null>(null);
+  const [editingMessageId, setEditingMessageId] = useState<number | null>(null);
+  const [selectedMessage, setSelectedMessage] = useState<MessageView | null>(null);
+  const [forwardingMessageId, setForwardingMessageId] = useState<number | null>(null);
+  const [forwardTargets, setForwardTargets] = useState<any[]>([]);
+  const [showForwardModal, setShowForwardModal] = useState(false);
+  const [forwarding, setForwarding] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
@@ -76,6 +92,8 @@ export default function ChatScreen() {
       setSubtitle(header.peer?.online ? "online" : header.peer?.lastSeenLabel ?? "");
       setTypingNames(typing as string[]);
       setPeerId(header.peer?.id ?? null);
+      setMuted(Boolean(header.conversation?.muted));
+      setInviteCode(header.conversation?.inviteCode ?? null);
       if (header.peer?.id) {
         const status = await trpc.chat.blockStatus.query({ targetUserId: header.peer.id });
         if (focused.current) setBlockedByMe(status.blockedByMe);
@@ -136,8 +154,14 @@ export default function ChatScreen() {
     setSending(true);
     setError("");
     try {
-      await trpc.chat.send.mutate({ conversationId, body: text, kind: "text" });
+      if (editingMessageId) {
+        await trpc.chat.edit.mutate({ messageId: editingMessageId, body: text });
+      } else {
+        await trpc.chat.send.mutate({ conversationId, body: text, kind: "text", replyToId: replyTo?.id ?? null });
+      }
       setBody("");
+      setReplyTo(null);
+      setEditingMessageId(null);
       await load();
     } catch (e: any) {
       setError(e.message || "Não foi possível enviar.");
@@ -215,11 +239,96 @@ export default function ChatScreen() {
     ]);
   };
 
+  const toggleMuted = async () => {
+    const nextMuted = !muted;
+    try {
+      await trpc.chat.setFlags.mutate({ conversationId, muted: nextMuted });
+      setMuted(nextMuted);
+      setError("");
+    } catch (e: any) {
+      setError(e.message || "Não foi possível atualizar as notificações desta conversa.");
+    }
+  };
+
+  const shareInvite = async () => {
+    if (!inviteCode) return;
+    try {
+      await Share.share({ message: `Entre em “${title}” no Chatinova com este código de convite: ${inviteCode}` });
+    } catch (e: any) {
+      setError(e?.message || "Não foi possível compartilhar o convite.");
+    }
+  };
+
   const report = (reason: "spam" | "harassment" | "other") => {
     if (!peerId) return;
     void trpc.chat.reportUser.mutate({ targetUserId: peerId, conversationId, reason })
       .then(() => Alert.alert("Denúncia enviada", "A equipe do Chatinova poderá analisar este relato."))
       .catch((e: any) => setError(e.message || "Não foi possível enviar a denúncia."));
+  };
+
+  const deleteMessage = (message: MessageView) => {
+    setSelectedMessage(null);
+    Alert.alert("Apagar para todos?", "A mensagem será removida para todas as pessoas da conversa.", [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Apagar", style: "destructive", onPress: () => {
+        void trpc.chat.remove.mutate({ messageId: message.id })
+          .then(() => load())
+          .catch((e: any) => setError(e?.message || "Não foi possível apagar a mensagem."));
+      } },
+    ]);
+  };
+
+  const deleteMessageForMe = (message: MessageView) => {
+    setSelectedMessage(null);
+    Alert.alert("Apagar para mim?", "A mensagem deixará de aparecer na sua conta, mas continuará visível para as outras pessoas.", [
+      { text: "Cancelar", style: "cancel" },
+      { text: "Apagar para mim", style: "destructive", onPress: () => {
+        void trpc.chat.removeForMe.mutate({ messageId: message.id })
+          .then(() => load())
+          .catch((e: any) => setError(e?.message || "Não foi possível ocultar a mensagem."));
+      } },
+    ]);
+  };
+
+  const toggleReaction = async (message: MessageView, emoji: string) => {
+    try {
+      await trpc.chat.react.mutate({ messageId: message.id, emoji });
+      setSelectedMessage(null);
+      await load();
+    } catch (e: any) {
+      setError(e?.message || "Não foi possível reagir à mensagem.");
+    }
+  };
+
+  const beginForward = async () => {
+    if (!selectedMessage) return;
+    const messageId = selectedMessage.id;
+    setSelectedMessage(null);
+    setForwardingMessageId(messageId);
+    try {
+      const targets = await trpc.chat.conversations.query();
+      setForwardTargets(targets as any[]);
+      setShowForwardModal(true);
+    } catch (e: any) {
+      setError(e?.message || "Não foi possível carregar as conversas.");
+      setForwardingMessageId(null);
+    }
+  };
+
+  const forwardTo = async (target: { id: number }) => {
+    if (!forwardingMessageId || forwarding) return;
+    setForwarding(true);
+    try {
+      await trpc.chat.forward.mutate({ messageId: forwardingMessageId, targetConversationIds: [target.id] });
+      setShowForwardModal(false);
+      setForwardingMessageId(null);
+      await load();
+      Alert.alert("Mensagem encaminhada", "A mensagem foi enviada para a conversa escolhida.");
+    } catch (e: any) {
+      setError(e?.message || "Não foi possível encaminhar a mensagem.");
+    } finally {
+      setForwarding(false);
+    }
   };
 
   return (
@@ -272,6 +381,16 @@ export default function ChatScreen() {
           {typingNames.length ? `${typingNames.slice(0, 2).join(", ")} digitando…` : subtitle}
         </Text>
       ) : null}
+      <View style={{ paddingHorizontal: 18, paddingBottom: 9 }}>
+        <Pressable onPress={() => void toggleMuted()} accessibilityRole="button" accessibilityLabel={muted ? "Ativar notificações da conversa" : "Silenciar notificações da conversa"}>
+          <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>{muted ? "Ativar notificações desta conversa" : "Silenciar notificações desta conversa"}</Text>
+        </Pressable>
+        {inviteCode ? (
+          <Pressable onPress={() => void shareInvite()} accessibilityRole="button" style={{ marginTop: 8 }}>
+            <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>Compartilhar convite: {inviteCode}</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {peerId ? (
         <View style={{ flexDirection: "row", gap: 16, paddingHorizontal: 18, paddingBottom: 10 }}>
           <Pressable onPress={toggleBlock} accessibilityRole="button"><Text style={{ color: "#FF9E9E", fontSize: 12, fontWeight: "700" }}>{blockedByMe ? "Desbloquear" : "Bloquear"}</Text></Pressable>
@@ -308,7 +427,11 @@ export default function ChatScreen() {
               : item.body ||
                 (item.kind === "system" ? "Atualização da conversa" : "");
             return (
-              <View
+              <Pressable
+                onLongPress={() => !item.deleted && setSelectedMessage(item)}
+                delayLongPress={350}
+                accessibilityRole="button"
+                accessibilityLabel="Opções da mensagem"
                 style={{
                   alignSelf: item.mine ? "flex-end" : "flex-start",
                   backgroundColor: item.mine ? "#164D68" : colors.panel,
@@ -318,17 +441,33 @@ export default function ChatScreen() {
                   marginBottom: 9,
                 }}
               >
+                {item.forwardedFromTitle ? <Text style={{ color: colors.cyan, fontSize: 11, marginBottom: 4 }}>Encaminhada de {item.forwardedFromTitle}</Text> : null}
+                {item.replyTo ? (
+                  <View style={{ borderLeftWidth: 2, borderLeftColor: colors.cyan, paddingLeft: 8, marginBottom: 7 }}>
+                    <Text numberOfLines={1} style={{ color: colors.cyan, fontSize: 11, fontWeight: "700" }}>{item.replyTo.senderName || "Mensagem"}</Text>
+                    <Text numberOfLines={2} style={{ color: colors.muted, fontSize: 11 }}>{item.replyTo.preview}</Text>
+                  </View>
+                ) : null}
                 {item.kind === "audio" && !item.deleted ? (
                   <AudioMessage messageId={item.id} durationSec={item.durationSec} />
                 ) : (
-                  <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{text}</Text>
+                  <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{text}{item.edited && !item.deleted ? <Text style={{ color: colors.muted, fontSize: 10 }}>  (editada)</Text> : null}</Text>
                 )}
+                {item.reactions?.length ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5, marginTop: 7 }}>
+                    {item.reactions.map(reaction => (
+                      <Pressable key={reaction.emoji} onPress={() => void toggleReaction(item, reaction.emoji)} style={{ backgroundColor: reaction.mine ? "#1C6380" : "#203A55", borderRadius: 12, paddingHorizontal: 7, paddingVertical: 3 }}>
+                        <Text style={{ color: colors.text, fontSize: 12 }}>{reaction.emoji} {reaction.count}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
                 {item.kind !== "system" && item.mine && item.readByPeer !== null ? (
                   <Text style={{ color: item.readByPeer ? colors.cyan : colors.muted, fontSize: 10, textAlign: "right", marginTop: 4 }}>
                     {item.readByPeer ? "✓✓ Lida" : "✓ Enviada"}
                   </Text>
                 ) : null}
-              </View>
+              </Pressable>
             );
           }}
         />
@@ -336,12 +475,22 @@ export default function ChatScreen() {
       <View
         style={{ padding: 14, borderTopColor: "#193553", borderTopWidth: 1 }}
       >
+        {replyTo || editingMessageId ? (
+          <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: "#102B46", borderLeftWidth: 3, borderLeftColor: colors.cyan, padding: 8, marginBottom: 8, borderRadius: 6 }}>
+            <Text numberOfLines={2} style={{ color: colors.cyan, fontSize: 11, flex: 1 }}>
+              {editingMessageId ? "Editando mensagem" : `Respondendo ${replyTo?.senderName || "mensagem"}: ${replyTo?.body || (replyTo?.kind === "audio" ? "Áudio" : "Anexo")}`}
+            </Text>
+            <Pressable onPress={() => { setReplyTo(null); setEditingMessageId(null); setBody(""); }} accessibilityRole="button">
+              <Text style={{ color: colors.text, fontWeight: "700", paddingHorizontal: 8 }}>Cancelar</Text>
+            </Pressable>
+          </View>
+        ) : null}
         {error ? (
           <Text style={{ color: "#FF8A8A", marginBottom: 6 }}>{error}</Text>
         ) : null}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
           <Field
-            placeholder="Escreva uma mensagem"
+            placeholder={editingMessageId ? "Edite a mensagem" : "Escreva uma mensagem"}
             value={body}
             onChangeText={value => {
               setBody(value);
@@ -375,12 +524,72 @@ export default function ChatScreen() {
             <Text style={{ color: colors.text, fontWeight: "700", fontSize: 12 }}>{uploadingAudio ? "Enviando…" : recorderState.isRecording ? `Parar ${Math.round(recorderState.durationMillis / 1000)}s` : "Áudio"}</Text>
           </Pressable>
           <Button
-            title={sending ? "…" : "Enviar"}
+            title={sending ? "…" : editingMessageId ? "Salvar" : "Enviar"}
             onPress={send}
             disabled={!body.trim() || sending}
           />
         </View>
       </View>
-    </KeyboardAvoidingView>
+      <Modal visible={Boolean(selectedMessage)} transparent animationType="fade" onRequestClose={() => setSelectedMessage(null)}>
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.62)" }}>
+          <View style={{ backgroundColor: colors.panel, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, borderTopWidth: 1, borderColor: colors.line }}>
+            <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800", marginBottom: 12 }}>Ações da mensagem</Text>
+            {selectedMessage?.mine && selectedMessage.kind === "text" && !selectedMessage.deleted ? (
+              <Pressable onPress={() => { setBody(selectedMessage.body ?? ""); setEditingMessageId(selectedMessage.id); setReplyTo(null); setSelectedMessage(null); }} style={{ paddingVertical: 12 }}>
+                <Text style={{ color: colors.text, fontWeight: "700" }}>Editar mensagem</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => { if (selectedMessage) setReplyTo(selectedMessage); setEditingMessageId(null); setSelectedMessage(null); }} style={{ paddingVertical: 12 }}>
+              <Text style={{ color: colors.text, fontWeight: "700" }}>Responder</Text>
+            </Pressable>
+            <Pressable onPress={() => void beginForward()} style={{ paddingVertical: 12 }}>
+              <Text style={{ color: colors.text, fontWeight: "700" }}>Encaminhar</Text>
+            </Pressable>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 10 }}>
+              {["👍", "❤️", "😂", "😮", "😢", "🙏"].map(emoji => (
+                <Pressable key={emoji} onPress={() => selectedMessage && void toggleReaction(selectedMessage, emoji)} accessibilityRole="button" accessibilityLabel={`Reagir com ${emoji}`}>
+                  <Text style={{ fontSize: 23 }}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+            {selectedMessage ? (
+              <Pressable onPress={() => selectedMessage && deleteMessageForMe(selectedMessage)} style={{ paddingVertical: 12 }}>
+                <Text style={{ color: colors.text, fontWeight: "700" }}>Apagar para mim</Text>
+              </Pressable>
+            ) : null}
+            {selectedMessage?.mine && !selectedMessage.deleted ? (
+              <Pressable onPress={() => selectedMessage && deleteMessage(selectedMessage)} style={{ paddingVertical: 12 }}>
+                <Text style={{ color: "#FF9E9E", fontWeight: "700" }}>Apagar para todos</Text>
+              </Pressable>
+            ) : null}
+            <Pressable onPress={() => setSelectedMessage(null)} style={{ paddingVertical: 12, marginTop: 4 }}>
+              <Text style={{ color: colors.cyan, fontWeight: "700", textAlign: "center" }}>Fechar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+      <Modal visible={showForwardModal} transparent animationType="slide" onRequestClose={() => setShowForwardModal(false)}>
+        <View style={{ flex: 1, justifyContent: "center", padding: 20, backgroundColor: "rgba(0,0,0,0.68)" }}>
+          <View style={{ maxHeight: "80%", backgroundColor: colors.panel, borderRadius: 18, padding: 16, borderWidth: 1, borderColor: colors.line }}>
+            <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800", marginBottom: 12 }}>Encaminhar para</Text>
+            <FlatList
+              keyboardShouldPersistTaps="handled"
+              data={forwardTargets.filter(target => Number(target.id) !== conversationId)}
+              keyExtractor={target => String(target.id)}
+              ListEmptyComponent={<Text style={{ color: colors.muted, paddingVertical: 16 }}>Nenhuma outra conversa disponível.</Text>}
+              renderItem={({ item }) => (
+                <Pressable onPress={() => void forwardTo(item)} disabled={forwarding} style={{ paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: colors.line }}>
+                  <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "700" }}>{item.title || "Conversa"}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 11, marginTop: 3 }}>{forwarding ? "Enviando…" : item.kind === "direct" ? "Conversa direta" : item.kind === "channel" ? "Canal" : "Grupo"}</Text>
+                </Pressable>
+              )}
+            />
+            <Pressable onPress={() => setShowForwardModal(false)} disabled={forwarding} style={{ paddingVertical: 12 }}>
+              <Text style={{ color: colors.cyan, fontWeight: "700", textAlign: "center" }}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+      </KeyboardAvoidingView>
   );
 }

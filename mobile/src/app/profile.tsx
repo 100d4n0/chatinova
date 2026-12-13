@@ -33,6 +33,7 @@ function isPhoneFallback(account: ProfileAccount) {
 
 export default function ProfileScreen() {
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
   const [phone, setPhone] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [revokingSessions, setRevokingSessions] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -52,6 +54,7 @@ export default function ProfileScreen() {
       .then((account: ProfileAccount | null) => {
         if (!active || !account) return;
         setName(isPhoneFallback(account) ? "" : (account.name ?? ""));
+        setUsername(account.username ?? "");
         setPhone(account.phone ?? "");
         setBio(account.bio ?? "");
         setAvatarUrl(account.avatarUrl ?? null);
@@ -126,12 +129,17 @@ export default function ProfileScreen() {
 
   const saveProfile = async () => {
     const cleanName = name.trim();
+    const cleanUsername = username.trim().replace(/^@+/, "").toLowerCase();
     if (cleanName.length === 1) {
       setError("O nome precisa ter pelo menos 2 caracteres.");
       return;
     }
     if (cleanName.length > 80) {
       setError("O nome pode ter até 80 caracteres.");
+      return;
+    }
+    if (cleanUsername.length < 3 || cleanUsername.length > 24) {
+      setError("O @ precisa ter entre 3 e 24 caracteres.");
       return;
     }
     setSaving(true);
@@ -142,6 +150,7 @@ export default function ProfileScreen() {
         : avatarUrl;
       await trpc.auth.updateProfile.mutate({
         ...(cleanName ? { name: cleanName } : {}),
+        username: cleanUsername,
         bio: bio.trim() || null,
         avatarUrl: nextAvatarUrl,
         hidePhoneFromNonContacts,
@@ -154,6 +163,28 @@ export default function ProfileScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const endOtherSessions = () => {
+    Alert.alert(
+      "Encerrar sessões de outros aparelhos?",
+      "Os outros celulares e navegadores precisarão entrar novamente com o código SMS deste número. Este aparelho continuará conectado.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Encerrar sessões",
+          style: "destructive",
+          onPress: () => {
+            setRevokingSessions(true);
+            setError("");
+            void trpc.auth.logoutOtherSessions.mutate()
+              .then(() => Alert.alert("Concluído", "As sessões dos outros aparelhos foram encerradas."))
+              .catch((e: any) => setError(e?.message || "Não foi possível encerrar as outras sessões."))
+              .finally(() => setRevokingSessions(false));
+          },
+        },
+      ],
+    );
   };
 
   const previewUri = selectedPhoto?.uri || avatarUrl || undefined;
@@ -286,6 +317,25 @@ export default function ProfileScreen() {
         </Text>
 
         <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 7 }}>
+          @ PÚBLICO
+        </Text>
+        <Field
+          placeholder="seu.nome ou telefone verificado"
+          value={username}
+          onChangeText={value => {
+            setUsername(value.replace(/^@+/, ""));
+            setError("");
+          }}
+          autoCapitalize="none"
+          maxLength={24}
+          editable={!saving && !loading}
+          accessibilityLabel="Nome de usuário público"
+        />
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: -6, marginBottom: 16 }}>
+          Este @ pode ser encontrado por outras pessoas. Se mantiver seu telefone verificado como @, ele continuará visível conforme sua configuração de privacidade.
+        </Text>
+
+        <Text style={{ color: colors.muted, fontSize: 12, marginBottom: 7 }}>
           RECADO
         </Text>
         <Field
@@ -360,6 +410,19 @@ export default function ProfileScreen() {
             <Text style={{ color: colors.text, fontSize: 15 }}>{phone}</Text>
           </View>
         ) : null}
+
+        <View style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 14, marginTop: 4, marginBottom: 12 }}>
+          <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, marginBottom: 5 }}>Segurança da conta</Text>
+          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17, marginBottom: 7 }}>
+            Ao entrar com este mesmo número em um aparelho novo, desconecte as sessões antigas. Sem acesso ao número verificado, é necessário definir outro método seguro de verificação.
+          </Text>
+          <Button
+            title={revokingSessions ? "Encerrando sessões…" : "Encerrar sessões de outros aparelhos"}
+            onPress={endOtherSessions}
+            disabled={loading || saving || revokingSessions}
+            quiet
+          />
+        </View>
 
         <ErrorText>{error}</ErrorText>
         <Button

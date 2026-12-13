@@ -34,6 +34,7 @@ type MessageBubbleProps = {
   onForward: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onDeleteForMe: () => void;
 };
 
 const URL_REGEX = /(https?:\/\/[^\s]+)/g;
@@ -93,6 +94,7 @@ export function MessageBubble({
   onForward,
   onEdit,
   onDelete,
+  onDeleteForMe,
 }: MessageBubbleProps) {
   if (message.kind === "system") {
     return (
@@ -266,6 +268,9 @@ export function MessageBubble({
               <DropdownMenuContent align={own ? "end" : "start"} className="border-cyan-200/15 bg-[#0c2038]">
                 <DropdownMenuItem onClick={onForward}>
                   <Share2 className="mr-2 h-4 w-4" /> Encaminhar
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onDeleteForMe}>
+                  <Trash2 className="mr-2 h-4 w-4" /> Apagar para mim
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onTogglePin}>
                   {message.pinned ? (

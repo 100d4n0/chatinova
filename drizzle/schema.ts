@@ -187,6 +187,20 @@ export const messages = mysqlTable(
   ]
 );
 
+export const hiddenMessages = mysqlTable(
+  "hidden_messages",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    messageId: int("messageId").notNull(),
+    userId: int("userId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("hidden_messages_message_user_idx").on(table.messageId, table.userId),
+    index("hidden_messages_user_idx").on(table.userId, table.messageId),
+  ]
+);
+
 export const reactions = mysqlTable(
   "reactions",
   {

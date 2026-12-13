@@ -32,6 +32,7 @@ import {
   createChannel,
   createGroup,
   deleteMessage,
+  hideMessageForUser,
   editMessage,
   forwardMessage,
   getConversationHeader,
@@ -277,6 +278,10 @@ const chatRouter = router({
   remove: protectedProcedure
     .input(z.object({ messageId: z.number().int().positive() }))
     .mutation(({ input, ctx }) => deleteMessage(input.messageId, ctx.user.id)),
+
+  removeForMe: protectedProcedure
+    .input(z.object({ messageId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => hideMessageForUser(input.messageId, ctx.user.id)),
 
   forward: protectedProcedure
     .input(

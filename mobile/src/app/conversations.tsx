@@ -102,6 +102,20 @@ export default function ConversationsScreen() {
       {error ? (
         <Text style={{ color: "#FF8A8A", marginBottom: 12 }}>{error}</Text>
       ) : null}
+      <Pressable
+        onPress={() => router.push("/new-chat")}
+        accessibilityRole="button"
+        style={{ backgroundColor: "#164D68", borderRadius: 13, padding: 14, marginBottom: 14, alignItems: "center" }}
+      >
+        <Text style={{ color: colors.text, fontWeight: "700" }}>＋ Nova conversa por telefone ou @</Text>
+      </Pressable>
+      <Pressable
+        onPress={() => router.push("/new-group")}
+        accessibilityRole="button"
+        style={{ backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 13, padding: 13, marginBottom: 14, alignItems: "center" }}
+      >
+        <Text style={{ color: colors.cyan, fontWeight: "700" }}>Criar grupo/canal ou entrar com convite</Text>
+      </Pressable>
       <FlatList
         data={items}
         keyExtractor={(item, index) =>

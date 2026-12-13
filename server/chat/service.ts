@@ -3,6 +3,7 @@ import { nanoid } from "nanoid";
 import {
   conversationMembers,
   conversations,
+  hiddenMessages,
   messages,
   notifications,
   reactions,
@@ -293,8 +294,9 @@ export async function getMessages(
       senderHidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
     })
     .from(messages)
+    .leftJoin(hiddenMessages, and(eq(hiddenMessages.messageId, messages.id), eq(hiddenMessages.userId, userId)))
     .leftJoin(users, eq(users.id, messages.senderId))
-    .where(where)
+    .where(and(where, isNull(hiddenMessages.id)))
     .orderBy(desc(messages.id))
     .limit(limit + 1);
 
@@ -721,6 +723,13 @@ export async function deleteMessage(messageId: number, userId: number): Promise<
       pinnedAt: null,
     })
     .where(eq(messages.id, messageId));
+  return { ok: true };
+}
+
+export async function hideMessageForUser(messageId: number, userId: number): Promise<{ ok: true }> {
+  await messageForMember(messageId, userId);
+  const d = await db();
+  await d.insert(hiddenMessages).values({ messageId, userId }).onDuplicateKeyUpdate({ set: { messageId } });
   return { ok: true };
 }
 

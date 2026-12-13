@@ -48,6 +48,7 @@ type ConversationViewProps = {
   onForward: (message: MessageView) => void;
   onEdit: (message: MessageView) => void;
   onDelete: (message: MessageView) => void;
+  onDeleteForMe: (message: MessageView) => void;
   onJumpToPinned: () => void;
 };
 
@@ -83,6 +84,7 @@ export function ConversationView({
   onForward,
   onEdit,
   onDelete,
+  onDeleteForMe,
   onJumpToPinned,
 }: ConversationViewProps) {
   const startCall = useCallStart();
@@ -318,6 +320,7 @@ export function ConversationView({
                     onForward={() => onForward(message)}
                     onEdit={() => onEdit(message)}
                     onDelete={() => onDelete(message)}
+                    onDeleteForMe={() => onDeleteForMe(message)}
                   />
                 </div>
               );

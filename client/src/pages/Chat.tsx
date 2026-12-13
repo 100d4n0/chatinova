@@ -153,6 +153,7 @@ export default function Chat() {
   const pin = trpc.chat.pin.useMutation();
   const edit = trpc.chat.edit.useMutation();
   const remove = trpc.chat.remove.useMutation();
+  const removeForMe = trpc.chat.removeForMe.useMutation();
   const leave = trpc.chat.leave.useMutation();
   const flags = trpc.chat.setFlags.useMutation();
   const updateConversation = trpc.chat.update.useMutation();
@@ -254,6 +255,17 @@ export default function Chat() {
       refreshChat();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível apagar");
+    }
+  };
+
+  const handleDeleteForMe = async (message: MessageView) => {
+    if (!window.confirm("Esta mensagem será ocultada apenas para você. Continuará visível para as outras pessoas. Continuar?")) return;
+    try {
+      await removeForMe.mutateAsync({ messageId: message.id });
+      toast.success("Mensagem apagada para você");
+      refreshChat();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível apagar para você");
     }
   };
 
@@ -400,6 +412,7 @@ export default function Chat() {
             onForward={setForwardTarget}
             onEdit={setEditTarget}
             onDelete={handleDelete}
+            onDeleteForMe={handleDeleteForMe}
             onJumpToPinned={() => {
               const pinned = headerQuery.data?.pinned[0];
               if (!pinned) return;

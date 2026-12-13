@@ -583,6 +583,10 @@ export function ProfileDialog({
     },
     onError: error => toast.error(error.message),
   });
+  const logoutOthers = trpc.auth.logoutOtherSessions.useMutation({
+    onSuccess: () => toast.success("As outras sessões foram encerradas"),
+    onError: error => toast.error(error.message),
+  });
   useEffect(() => {
     setName(
       account.phone &&
@@ -749,6 +753,27 @@ export function ProfileDialog({
               onCheckedChange={setHidePhoneFromNonContacts}
               aria-label="Ocultar telefone de quem não tem conversa direta"
             />
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-300/10 bg-rose-300/[0.03] px-3 py-3">
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-medium">Outras sessões</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                Encerra o acesso em outros dispositivos; esta sessão permanece aberta.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="shrink-0 border-rose-300/20 text-[11px] text-rose-200 hover:bg-rose-300/10"
+              disabled={logoutOthers.isPending}
+              onClick={() => {
+                if (window.confirm("Encerrar o acesso do Chatinova em todos os outros dispositivos? Esta sessão continuará aberta.")) {
+                  logoutOthers.mutate();
+                }
+              }}
+            >
+              {logoutOthers.isPending ? "Encerrando…" : "Encerrar outras sessões"}
+            </Button>
           </div>
         </div>
 

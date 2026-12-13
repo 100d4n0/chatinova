@@ -2,7 +2,7 @@ import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import superjson from "superjson";
 import * as SecureStore from "expo-secure-store";
 import { getApiConfig } from "./config";
-import type { MobileRouter, RegisterInput } from "./contract";
+import type { MobileRouter } from "./contract";
 import { AppError, isUnauthorized, toAppError } from "./errors";
 
 export const TOKEN_KEY = "nexo-session-token";
@@ -71,12 +71,10 @@ async function call<T>(operation: (trpc: Client) => Promise<T>): Promise<T> {
 export const api = {
   me: () => call(trpc => trpc.auth.me.query()),
 
-  login: (email: string, password: string) => call(trpc => trpc.auth.login.mutate({ email, password })),
+  requestOtp: (phone: string) => call(trpc => trpc.auth.requestOtp.mutate({ phone })),
 
-  register: (input: RegisterInput) => call(trpc => trpc.auth.register.mutate(input)),
-
-  recover: (email: string, recoveryCode: string, newPassword: string) =>
-    call(trpc => trpc.auth.recover.mutate({ email, recoveryCode, newPassword })),
+  verifyOtp: (phone: string, code: string, name?: string) =>
+    call(trpc => trpc.auth.verifyOtp.mutate({ phone, code, ...(name ? { name } : {}) })),
 
   logout: () => call(trpc => trpc.auth.logout.mutate()),
 

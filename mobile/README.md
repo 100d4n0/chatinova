@@ -2,7 +2,7 @@
 
 Cliente Android nativo em Expo + React Native + TypeScript + Expo Router, sem WebView.
 
-Cobre login, cadastro, recuperação de senha, lista de conversas com busca de pessoas, leitura e envio de mensagens de texto, com histórico paginado. Chamadas, anexos, notificações e criptografia continuam exclusivos da versão web.
+Cobre autenticação por telefone com código OTP, lista de conversas com busca de pessoas, leitura e envio de mensagens de texto, com histórico paginado. Chamadas, anexos, notificações e criptografia continuam exclusivos da versão web.
 
 ## Gerar um APK
 
@@ -46,7 +46,8 @@ A validação rejeita endereço sem `/api/trpc`, placeholder `example.com` e HTT
 
 ## Autenticação e sessão
 
-- `auth.login`, `auth.register` e `auth.recover` (e-mail + código de recuperação).
+- `auth.requestOtp` solicita um código de 6 dígitos por SMS; `auth.verifyOtp` confirma o número e cria a conta automaticamente no primeiro acesso.
+- O nome exibido é opcional no primeiro acesso e pode ser definido depois no perfil. Não há cadastro separado, e-mail ou senha nesta versão.
 - O token fica no `expo-secure-store` e segue no header `x-nexo-token`.
 - Respostas `UNAUTHORIZED` em qualquer chamada limpam o token e voltam ao login automaticamente.
 - Erros de rede são traduzidos para "Sem conexão com o servidor…" em vez de "Failed to fetch".
@@ -63,8 +64,8 @@ O backend não expõe WebSocket; o app usa polling com `useFocusEffect`:
 
 ```
 src/app/_layout.tsx       sessão, guarda de rotas e configuração de servidor
-src/app/login.tsx         login e recuperação de senha
-src/app/register.tsx      cadastro e código de recuperação
+src/app/login.tsx         telefone, solicitação e verificação do OTP
+src/app/register.tsx      redirecionamento para o login (cadastro automático)
 src/app/conversations.tsx lista, busca e abertura de conversas
 src/app/chat/[id].tsx     mensagens, envio otimista e histórico paginado
 src/app/settings.tsx      troca de servidor

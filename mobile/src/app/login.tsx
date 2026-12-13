@@ -1,54 +1,44 @@
-import React, { useState } from "react";
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, Text, View } from "react-native";
-import { Link, router } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
+import { router } from "expo-router";
 import { Button, ErrorText, Field, Page, colors } from "../components/ui";
 import { api } from "../lib/api";
-import { apiHost, getApiConfig } from "../lib/config";
+import { apiHost } from "../lib/config";
 import { toAppError } from "../lib/errors";
 import { useSession } from "./_layout";
 
-type Mode = "login" | "recover";
+type Stage = "phone" | "code";
 
 export default function LoginScreen() {
   const { setToken } = useSession();
-  const [mode, setMode] = useState<Mode>("login");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [recoveryCode, setRecoveryCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
+  const [stage, setStage] = useState<Stage>("phone");
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const switchMode = (next: Mode) => {
-    setMode(next);
-    setError("");
-    setPassword("");
-    setNewPassword("");
-  };
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
-  const submit = async () => {
-    if (busy) return;
+  const requestCode = async () => {
+    const value = phone.trim();
+    if (!value) {
+      setError("Informe seu número com DDD. Para outros países, use + e o código do país.");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      if (mode === "login") {
-        const result = await api.login(email.trim(), password);
-        await setToken(result.token);
-      } else {
-        const result = await api.recover(email.trim(), recoveryCode.trim(), newPassword);
-        setPassword("");
-        setNewPassword("");
-        setRecoveryCode("");
-        setMode("login");
-        Alert.alert(
-          "Senha alterada",
-          "Guarde o novo código de recuperação. Ele substituiu o anterior.",
-          [
-            { text: "Salvar", onPress: () => void Share.share({ message: `Código de recuperação NexoChat: ${result.recoveryCode}` }) },
-            { text: "Entendi", style: "cancel" },
-          ]
-        );
-      }
+      const result = await api.requestOtp(value);
+      setPhone(value);
+      setCode("");
+      setStage("code");
+      setCooldown(result.retryAfterSeconds || 0);
     } catch (e) {
       setError(toAppError(e).message);
     } finally {
@@ -56,124 +46,111 @@ export default function LoginScreen() {
     }
   };
 
-  const canSubmit =
-    mode === "login"
-      ? email.trim().length > 3 && password.length > 0
-      : email.trim().length > 3 && recoveryCode.trim().length >= 4 && newPassword.length >= 8;
+  const verifyCode = async () => {
+    if (!/^\d{6}$/.test(code)) {
+      setError("Digite o código de 6 dígitos recebido por SMS.");
+      return;
+    }
+    if (name.trim() && name.trim().length < 2) {
+      setError("O nome precisa ter pelo menos 2 caracteres.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api.verifyOtp(phone, code, name.trim() || undefined);
+      await setToken(result.token);
+    } catch (e) {
+      setError(toAppError(e).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <Page>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 32 }}>
-          <Text style={{ color: colors.cyan, fontSize: 15, fontWeight: "700", letterSpacing: 2, marginBottom: 20 }}>
-            NEXOCHAT
-          </Text>
-          <Text style={{ color: colors.text, fontSize: 32, fontWeight: "800", marginBottom: 8 }}>
-            {mode === "login" ? "Boas-vindas" : "Recuperar acesso"}
-          </Text>
-          <Text style={{ color: colors.muted, fontSize: 16, lineHeight: 23, marginBottom: 26 }}>
-            {mode === "login"
-              ? "Entre para continuar suas conversas."
-              : "Informe o e-mail, o código de recuperação e a nova senha."}
-          </Text>
+        <Text style={{ color: colors.cyan, fontSize: 15, fontWeight: "700", letterSpacing: 2, marginBottom: 20 }}>
+          NEXOCHAT
+        </Text>
+        <Text style={{ color: colors.text, fontSize: 32, fontWeight: "800", marginBottom: 8 }}>
+          {stage === "phone" ? "Boas-vindas" : "Confira seu SMS"}
+        </Text>
+        <Text style={{ color: colors.muted, fontSize: 16, lineHeight: 23, marginBottom: 26 }}>
+          {stage === "phone"
+            ? "Brasil: informe DDD e número. Para outros países, use + e o código."
+            : `Enviamos um código para ${phone}.`}
+        </Text>
 
-          <Field
-            label="E-mail"
-            placeholder="voce@empresa.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoComplete="email"
-            textContentType="emailAddress"
-            returnKeyType="next"
-            value={email}
-            onChangeText={setEmail}
-          />
-
-          {mode === "login" ? (
+        {stage === "phone" ? (
+          <>
             <Field
-              label="Senha"
-              placeholder="Sua senha"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoComplete="current-password"
-              textContentType="password"
-              returnKeyType="go"
-              onSubmitEditing={() => void submit()}
+              label="Número de telefone"
+              placeholder="(11) 99999-0000"
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+              textContentType="telephoneNumber"
+              editable={!busy}
+              onSubmitEditing={() => void requestCode()}
             />
-          ) : (
-            <>
-              <Field
-                label="Código de recuperação"
-                placeholder="Código recebido no cadastro"
-                value={recoveryCode}
-                onChangeText={setRecoveryCode}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <Field
-                label="Nova senha"
-                placeholder="Mínimo de 8 caracteres, com letra e número"
-                value={newPassword}
-                onChangeText={setNewPassword}
-                secureTextEntry
-                autoComplete="new-password"
-                textContentType="newPassword"
-                hint="Use pelo menos 8 caracteres, com uma letra e um número."
-              />
-            </>
-          )}
-
-          <ErrorText>{error}</ErrorText>
-
-          <Button
-            title={mode === "login" ? "Entrar" : "Redefinir senha"}
-            onPress={() => void submit()}
-            disabled={!canSubmit}
-            loading={busy}
-            accessibilityHint={
-              mode === "login" ? "Autentica com o e-mail e a senha informados" : "Define uma nova senha para a conta"
-            }
-          />
-
-          <View style={{ alignItems: "center", marginTop: 18 }}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => switchMode(mode === "login" ? "recover" : "login")}
-              hitSlop={8}
-            >
-              <Text style={{ color: colors.cyan, fontWeight: "600" }}>
-                {mode === "login" ? "Esqueci minha senha" : "Voltar para o login"}
-              </Text>
-            </Pressable>
-          </View>
-
-          {mode === "login" ? (
-            <View style={{ flexDirection: "row", justifyContent: "center", marginTop: 24, flexWrap: "wrap" }}>
-              <Text style={{ color: colors.muted }}>Ainda não tem conta? </Text>
-              <Link href="/register" style={{ color: colors.cyan, fontWeight: "700" }}>
-                Criar conta
-              </Link>
+            <ErrorText>{error}</ErrorText>
+            <Button title={busy ? "Enviando…" : "Enviar código por SMS"} onPress={() => void requestCode()} disabled={busy || !phone.trim()} loading={busy} />
+          </>
+        ) : (
+          <>
+            <Field
+              label="Nome para aparecer (opcional)"
+              placeholder="Seu nome"
+              value={name}
+              onChangeText={setName}
+              autoCapitalize="words"
+              maxLength={80}
+              editable={!busy}
+            />
+            <Field
+              label="Código de 6 dígitos"
+              placeholder="Código recebido por SMS"
+              value={code}
+              onChangeText={value => setCode(value.replace(/\D/g, "").slice(0, 6))}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              maxLength={6}
+              editable={!busy}
+              onSubmitEditing={() => void verifyCode()}
+            />
+            <ErrorText>{error}</ErrorText>
+            <Button title={busy ? "Verificando…" : "Verificar código"} onPress={() => void verifyCode()} disabled={busy || code.length !== 6} loading={busy} />
+            <Button
+              title={cooldown > 0 ? `Reenviar código em ${cooldown}s` : "Reenviar código"}
+              onPress={() => void requestCode()}
+              disabled={busy || cooldown > 0}
+              quiet
+            />
+            <View style={{ flexDirection: "row", justifyContent: "center", marginTop: 18 }}>
+              <Text style={{ color: colors.muted }}>Número incorreto? </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setStage("phone");
+                  setCode("");
+                  setName("");
+                  setCooldown(0);
+                  setError("");
+                }}
+              >
+                <Text style={{ color: colors.cyan, fontWeight: "700" }}>Alterar telefone</Text>
+              </Pressable>
             </View>
-          ) : null}
+          </>
+        )}
 
-          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 28 }}>
-            Esta versão oferece conversas por texto. Chamadas e envio de arquivos continuam disponíveis na versão web.
-          </Text>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Configurar servidor"
-            accessibilityHint={`Servidor atual: ${apiHost() || "não configurado"}`}
-            onPress={() => router.push("/settings")}
-            hitSlop={8}
-            style={{ alignSelf: "center", marginTop: 22 }}
-          >
-            <Text style={{ color: colors.muted, fontSize: 12 }}>
-              Servidor: <Text style={{ color: colors.cyan }}>{apiHost() || "não configurado"}</Text>
-            </Text>
-          </Pressable>
-        </ScrollView>
+        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 28 }}>
+          O cadastro é criado automaticamente no primeiro acesso confirmado. Esta versão oferece conversas por texto.
+        </Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push("/settings")} hitSlop={8} style={{ alignSelf: "center", marginTop: 22 }}>
+          <Text style={{ color: colors.muted, fontSize: 12 }}>Servidor: <Text style={{ color: colors.cyan }}>{apiHost() || "não configurado"}</Text></Text>
+        </Pressable>
       </KeyboardAvoidingView>
     </Page>
   );

@@ -35,7 +35,8 @@ export type Account = {
   id: number;
   name: string | null;
   username: string;
-  email: string;
+  phone: string | null;
+  phoneVerifiedAt: Date | null;
   avatarUrl: string | null;
   bio: string | null;
   role: string;
@@ -123,14 +124,6 @@ export type ConversationHeader = {
   pinned: { id: number; preview: string; kind: string }[];
 };
 
-export type RegisterInput = {
-  name: string;
-  email: string;
-  username: string;
-  phone?: string;
-  password: string;
-};
-
 const account = shape<Account>();
 const publicUser = shape<PublicUser>();
 const conversation = shape<ConversationSummary>();
@@ -138,8 +131,6 @@ const message = shape<MessageView>();
 const messagePage = shape<MessagePage>();
 const conversationHeader = shape<ConversationHeader>();
 
-const email = z.string().trim().toLowerCase().email().max(320);
-const password = z.string().min(8).max(128);
 const conversationId = z.number().int().positive();
 const username = z
   .string()
@@ -152,31 +143,19 @@ const username = z
 export const mobileContract = t.router({
   auth: t.router({
     me: query(z.void(), account.nullable()),
-    login: mutation(
-      z.object({ email, password: z.string().min(1).max(128) }),
-      z.object({ user: account, token: z.string() })
+    requestOtp: mutation(
+      z.object({ phone: z.string().trim().min(1).max(32) }),
+      z.object({ sent: z.boolean(), retryAfterSeconds: z.number().int().nonnegative() })
     ),
-    register: mutation(
+    verifyOtp: mutation(
       z.object({
-        name: z.string().trim().min(2).max(80),
-        email,
-        username,
-        phone: z
-          .string()
-          .trim()
-          .min(8)
-          .max(24)
-          .regex(/^[+0-9() .-]+$/)
-          .optional(),
-        password,
+        phone: z.string().trim().min(1).max(32),
+        code: z.string().regex(/^\d{6}$/),
+        name: z.string().trim().min(2).max(80).optional(),
       }),
-      z.object({ user: account, recoveryCode: z.string(), token: z.string() })
+      z.object({ token: z.string(), needsName: z.boolean() })
     ),
     logout: mutation(z.void(), z.object({ success: z.literal(true) })),
-    recover: mutation(
-      z.object({ email, recoveryCode: z.string().min(4), newPassword: password }),
-      z.object({ recoveryCode: z.string() })
-    ),
   }),
   chat: t.router({
     conversations: query(z.void(), z.array(conversation)),

@@ -39,7 +39,8 @@ export function Composer({
   onTyping,
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const mediaInputRef = useRef<HTMLInputElement | null>(null);
+  const documentInputRef = useRef<HTMLInputElement | null>(null);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
@@ -47,6 +48,7 @@ export function Composer({
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
+  const typingTimerRef = useRef<number | null>(null);
   const startedAtRef = useRef(0);
 
   useEffect(() => {
@@ -63,6 +65,7 @@ export function Composer({
   useEffect(() => {
     return () => {
       if (timerRef.current) window.clearInterval(timerRef.current);
+      if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
       recorderRef.current?.stream.getTracks().forEach(track => track.stop());
     };
   }, []);
@@ -94,7 +97,8 @@ export function Composer({
       toast.error(error instanceof Error ? error.message : "Falha no envio do arquivo");
     } finally {
       setUploading(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      if (mediaInputRef.current) mediaInputRef.current.value = "";
+      if (documentInputRef.current) documentInputRef.current.value = "";
     }
   };
 
@@ -181,19 +185,30 @@ export function Composer({
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="border-cyan-200/15 bg-[#0c2038]">
-            <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+            <DropdownMenuItem onClick={() => mediaInputRef.current?.click()}>
               <ImageIcon className="mr-2 h-4 w-4" /> Foto ou vídeo
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+            <DropdownMenuItem onClick={() => documentInputRef.current?.click()}>
               <Paperclip className="mr-2 h-4 w-4" /> Documento
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
         <input
-          ref={fileInputRef}
+          ref={mediaInputRef}
           type="file"
           className="hidden"
+          accept="image/*,video/*"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            if (file) void handleFile(file);
+          }}
+        />
+        <input
+          ref={documentInputRef}
+          type="file"
+          className="hidden"
+          accept=".pdf,.zip,.doc,.docx,.xls,.xlsx,.txt,.csv,application/pdf,application/zip,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/plain,text/csv"
           onChange={event => {
             const file = event.target.files?.[0];
             if (file) void handleFile(file);
@@ -205,7 +220,8 @@ export function Composer({
           value={text}
           onChange={event => {
             onTextChange(event.target.value);
-            onTyping();
+            if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
+            typingTimerRef.current = window.setTimeout(() => onTyping(), 350);
           }}
           onKeyDown={event => {
             if (event.key === "Enter" && !event.shiftKey) {

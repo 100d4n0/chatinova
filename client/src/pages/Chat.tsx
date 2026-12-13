@@ -20,11 +20,28 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useAuth } from "@/_core/hooks/useAuth";
 import Login from "@/pages/Login";
 import { formatListTime, type MemberView, type MessageView } from "@/lib/format";
+import { getSessionToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import { Bell, Loader2, MessageSquarePlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+
+function mimeForFile(file: File): string {
+  if (file.type) return file.type;
+  const extension = file.name.split(".").pop()?.toLowerCase();
+  const byExtension: Record<string, string> = {
+    pdf: "application/pdf",
+    doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls: "application/vnd.ms-excel",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    csv: "text/csv",
+    txt: "text/plain",
+    zip: "application/zip",
+  };
+  return (extension && byExtension[extension]) || "application/octet-stream";
+}
 
 export default function Chat() {
   const { user, loading, logout } = useAuth();
@@ -49,6 +66,7 @@ export default function Chat() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const lastUnreadRef = useRef(0);
   const readTimerRef = useRef<number | null>(null);
+  const lastMarkedMessageRef = useRef<number | null>(null);
 
   const conversationsQuery = trpc.chat.conversations.useQuery(undefined, {
     enabled: Boolean(user),
@@ -93,26 +111,28 @@ export default function Chat() {
     setDetailsOpen(false);
   }, [activeId]);
 
+  // Mark the open conversation once per latest message, without invalidating
+  // the whole chat cache on every polling response.
   useEffect(() => {
-    if (conversationsQuery.isSuccess && activeId === null && conversations.length > 0) {
-      setActiveId(conversations[0].id);
-    }
-  }, [activeId, conversations, conversationsQuery.isSuccess]);
-
-  // Mark the open conversation as read shortly after new messages arrive.
-  useEffect(() => {
-    if (!activeId || !messages.length) return;
-    if (readTimerRef.current) window.clearTimeout(readTimerRef.current);
+    const latestMessageId = messages[messages.length - 1]?.id ?? null;
+    if (!activeId || latestMessageId === null || latestMessageId === lastMarkedMessageRef.current) return;
+    if (readTimerRef.current !== null) window.clearTimeout(readTimerRef.current);
     readTimerRef.current = window.setTimeout(() => {
+      lastMarkedMessageRef.current = latestMessageId;
       markRead.mutateAsync({ conversationId: activeId })
         .then(() => {
-          utils.chat.conversations.invalidate();
           utils.chat.unreadTotal.invalidate();
           utils.chat.notifications.invalidate();
         })
         .catch(() => undefined);
     }, 700);
-  }, [activeId, messages.length, utils]);
+    return () => {
+      if (readTimerRef.current !== null) {
+        window.clearTimeout(readTimerRef.current);
+        readTimerRef.current = null;
+      }
+    };
+  }, [activeId, messages, markRead, utils]);
 
   // Desktop notification when a message arrives while the tab is hidden.
   useEffect(() => {
@@ -143,7 +163,6 @@ export default function Chat() {
   const removeMember = trpc.chat.removeMember.useMutation();
   const setRole = trpc.chat.setMemberRole.useMutation();
   const startDirect = trpc.chat.startDirect.useMutation();
-  const presign = trpc.files.presign.useMutation();
   const markNotifications = trpc.chat.markNotificationsRead.useMutation();
 
   const ensureNotificationPermission = () => {
@@ -162,22 +181,26 @@ export default function Chat() {
 
   const uploadAndSend = async (file: Blob, kind: "image" | "video" | "file" | "audio", name: string, mime: string, durationSec?: number) => {
     if (!activeId) return;
-    const presigned = await presign.mutateAsync({
-      conversationId: activeId,
-      fileName: name,
-      mimeType: mime,
-      size: file.size,
-    });
-    const response = await fetch(presigned.uploadUrl, {
+    const token = getSessionToken();
+    const response = await fetch("/api/chat/upload", {
       method: "PUT",
-      headers: { "Content-Type": mime },
+      credentials: "include",
+      headers: {
+        "Content-Type": mime,
+        "X-Nexo-Conversation": String(activeId),
+        "X-Nexo-Filename": encodeURIComponent(name),
+        ...(token ? { "x-nexo-token": token } : {}),
+      },
       body: file,
     });
-    if (!response.ok) throw new Error("Falha no upload do arquivo");
+    const uploaded = (await response.json().catch(() => null)) as { key?: unknown; error?: unknown } | null;
+    if (!response.ok || typeof uploaded?.key !== "string") {
+      throw new Error(typeof uploaded?.error === "string" ? uploaded.error : "Falha no upload do arquivo");
+    }
     await send.mutateAsync({
       conversationId: activeId,
       kind,
-      attachmentKey: presigned.key,
+      attachmentKey: uploaded.key,
       attachmentName: name,
       attachmentMime: mime,
       attachmentSize: file.size,
@@ -189,7 +212,7 @@ export default function Chat() {
   };
 
   const sendAttachment = (file: File, kind: "image" | "video" | "file") =>
-    uploadAndSend(file, kind, file.name, file.type || "application/octet-stream");
+    uploadAndSend(file, kind, file.name, mimeForFile(file));
 
   const sendAudio = (blob: Blob, durationSec: number) =>
     uploadAndSend(blob, "audio", `audio-${Date.now()}.webm`, "audio/webm", durationSec);

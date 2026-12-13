@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { getSessionToken } from "@/lib/session";
 import { trpc } from "@/lib/trpc";
 import type { Account, ConversationSummary, MemberView, MessageView, PublicUser } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -479,7 +480,6 @@ export function ProfileDialog({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const presign = trpc.auth.presignAvatar.useMutation();
   const update = trpc.auth.updateProfile.useMutation({
     onSuccess: () => {
       toast.success("Perfil atualizado");
@@ -510,13 +510,21 @@ export function ProfileDialog({
     }
     setUploading(true);
     try {
-      const result = await presign.mutateAsync({ fileName: file.name, mimeType: file.type, size: file.size });
-      const response = await fetch(result.uploadUrl, {
+      const token = getSessionToken();
+      const response = await fetch("/api/profile/avatar", {
         method: "PUT",
-        headers: { "Content-Type": file.type },
+        credentials: "include",
+        headers: {
+          "Content-Type": file.type,
+          "X-Nexo-Filename": encodeURIComponent(file.name),
+          ...(token ? { "x-nexo-token": token } : {}),
+        },
         body: file,
       });
-      if (!response.ok) throw new Error("Falha no upload da foto");
+      const result = (await response.json().catch(() => null)) as { publicUrl?: unknown; error?: unknown } | null;
+      if (!response.ok || typeof result?.publicUrl !== "string") {
+        throw new Error(typeof result?.error === "string" ? result.error : "Falha no upload da foto");
+      }
       setAvatarUrl(result.publicUrl);
       toast.success("Foto pronta. Salve para confirmar.");
     } catch (error) {

@@ -511,11 +511,10 @@ export function ProfileDialog({
     setUploading(true);
     try {
       const result = await presign.mutateAsync({ fileName: file.name, mimeType: file.type, size: file.size });
-      const response = await fetch(result.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": file.type },
-        body: file,
-      });
+      const form = new FormData();
+      for (const [key, value] of Object.entries(result.uploadFields)) form.append(key, value);
+      form.append("file", file, file.name);
+      const response = await fetch(result.uploadUrl, { method: "POST", body: form });
       if (!response.ok) throw new Error("Falha no upload da foto");
       setAvatarUrl(result.publicUrl);
       toast.success("Foto pronta. Salve para confirmar.");

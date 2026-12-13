@@ -40,16 +40,27 @@ describe("S3 storage keys and authorization boundaries", () => {
     key => expect(() => assertStorageKey(key)).toThrow()
   );
 
-  it("signs path-style PUT and GET URLs without making a network request", async () => {
+  it("signs upload policies with size and MIME limits and signs GET URLs without network access", async () => {
     configureS3();
-    const upload = new URL(await presignUpload("private/chat/42/doc.txt", "text/plain"));
-    expect(upload.origin).toBe("https://chat.example.test");
-    expect(upload.pathname).toBe("/nexochat-files/private/chat/42/doc.txt");
-    expect(upload.searchParams.get("X-Amz-SignedHeaders")).toContain("content-type");
+    const upload = await presignUpload("private/chat/42/doc.txt", "text/plain", 25 * 1024 * 1024);
+    const uploadUrl = new URL(upload.url);
+    expect(uploadUrl.origin).toBe("https://chat.example.test");
+    expect(uploadUrl.pathname).toBe("/nexochat-files");
+    expect(upload.fields.key).toBe("private/chat/42/doc.txt");
+    const policy = JSON.parse(Buffer.from(upload.fields.Policy, "base64").toString("utf8")) as {
+      conditions: Array<unknown>;
+    };
+    expect(policy.conditions).toContainEqual(["content-length-range", 1, 25 * 1024 * 1024]);
+    expect(policy.conditions).toContainEqual(["eq", "$Content-Type", "text/plain"]);
 
     const download = new URL(await presignDownload("private/chat/42/doc.txt", 90));
     expect(download.pathname).toBe("/nexochat-files/private/chat/42/doc.txt");
     expect(download.searchParams.get("X-Amz-Expires")).toBe("90");
+  });
+
+  it("rejects invalid upload limits before signing", async () => {
+    configureS3();
+    await expect(presignUpload("private/chat/42/doc.txt", "text/plain", 0)).rejects.toThrow("Limite de upload inválido");
   });
 
   it("constructs an absolute public avatar URL only for the avatar prefix", () => {

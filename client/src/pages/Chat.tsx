@@ -168,11 +168,10 @@ export default function Chat() {
       mimeType: mime,
       size: file.size,
     });
-    const response = await fetch(presigned.uploadUrl, {
-      method: "PUT",
-      headers: { "Content-Type": mime },
-      body: file,
-    });
+    const form = new FormData();
+    for (const [key, value] of Object.entries(presigned.uploadFields)) form.append(key, value);
+    form.append("file", file, name);
+    const response = await fetch(presigned.uploadUrl, { method: "POST", body: form });
     if (!response.ok) throw new Error("Falha no upload do arquivo");
     await send.mutateAsync({
       conversationId: activeId,

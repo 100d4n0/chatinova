@@ -105,6 +105,7 @@ services:
       NODE_ENV: production
       PORT: "3000"
       DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       LIVEKIT_URL: ${LIVEKIT_URL:?Defina LIVEKIT_URL no .env}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Defina LIVEKIT_API_KEY no .env}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Defina LIVEKIT_API_SECRET no .env}
@@ -119,6 +120,8 @@ services:
     command: ["sh", "-c", "pnpm db:migrate && node dist/index.js"]
     depends_on:
       mysql:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully

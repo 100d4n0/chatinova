@@ -1,8 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
+export const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
 const ALLOWED_MIME_PREFIXES = ["image/", "video/", "audio/"];
 const ALLOWED_MIME_EXACT = new Set([
   "application/pdf", "application/zip", "application/msword",
@@ -50,11 +52,23 @@ export function avatarKey(userId: number, fileName: string, mime: string): strin
   return `public/avatars/${userId}-${Date.now()}-${randomBytes(6).toString("hex")}.${safeExtension(fileName, mime)}`;
 }
 
-export async function presignUpload(key: string, mimeType: string): Promise<string> {
+export async function presignUpload(
+  key: string,
+  mimeType: string,
+  maxBytes: number
+): Promise<{ url: string; fields: Record<string, string> }> {
   assertStorageKey(key);
+  if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new Error("Limite de upload inválido");
   const { client, bucket } = s3();
-  return getSignedUrl(client, new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: mimeType }), {
-    expiresIn: 300, signableHeaders: new Set(["content-type"]),
+  return createPresignedPost(client, {
+    Bucket: bucket,
+    Key: key,
+    Conditions: [
+      ["content-length-range", 1, maxBytes],
+      ["eq", "$Content-Type", mimeType],
+    ],
+    Fields: { "Content-Type": mimeType },
+    Expires: 300,
   });
 }
 

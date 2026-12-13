@@ -38,7 +38,7 @@ import {
   totalUnread,
   updateConversation,
 } from "./chat/service";
-import { avatarKey, chatAttachmentKey, isAllowedMime, MAX_ATTACHMENT_BYTES, presignUpload, publicAvatarUrl } from "./chat/storage";
+import { avatarKey, chatAttachmentKey, isAllowedMime, MAX_ATTACHMENT_BYTES, MAX_AVATAR_BYTES, presignUpload, publicAvatarUrl } from "./chat/storage";
 import { clearSessionCookie, createSession, revokeAllSessions, revokeSession, setSessionCookie } from "./auth/session";
 import {
   generateRecoveryCode,
@@ -50,7 +50,7 @@ import {
 import { clearAttempts, registerAttempt } from "./auth/rate-limit";
 import { getRequestToken } from "./auth/session";
 import { isPhoneColumnMissing, normalizePhone } from "./auth/phone";
-import { getDb } from "./db";
+import { getDb, withMySqlAdvisoryLock } from "./db";
 import { systemRouter } from "./_core/systemRouter";
 import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import type { User } from "../drizzle/schema";
@@ -116,7 +116,7 @@ const authRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      const limit = registerAttempt(clientKey(ctx.req, input.email));
+      const limit = await registerAttempt(clientKey(ctx.req, input.email));
       if (!limit.allowed) fail(`Muitas tentativas. Tente novamente em ${limit.retryAfterSec}s.`, "FORBIDDEN");
       const problem = passwordProblem(input.password);
       if (problem) fail(problem);
@@ -144,26 +144,27 @@ const authRouter = router({
         .limit(1);
       if (existingUsername[0]) fail("Este nome de usuário já está em uso", "CONFLICT");
 
-      const [{ count }] = await d.select({ count: sql<number>`count(*)` }).from(users);
-      const role = Number(count) === 0 ? "admin" : "user";
       const recoveryCode = generateRecoveryCode();
-
-      const [inserted] = await d.insert(users).values({
-        openId: `usr_${nanoid(18)}`,
-        name: input.name,
-        email: input.email,
-        username: input.username,
-        ...(phone ? { phone } : {}),
-        passwordHash: hashPassword(input.password),
-        recoveryCodeHash: hashRecoveryCode(recoveryCode),
-        role,
-        lastSeenAt: new Date(),
-        lastSignedIn: new Date(),
+      const userId = await withMySqlAdvisoryLock("chatinova:first-admin", async () => {
+        const [{ count }] = await d.select({ count: sql<number>`count(*)` }).from(users);
+        const role = Number(count) === 0 ? "admin" : "user";
+        const [inserted] = await d.insert(users).values({
+          openId: `usr_${nanoid(18)}`,
+          name: input.name,
+          email: input.email,
+          username: input.username,
+          ...(phone ? { phone } : {}),
+          passwordHash: hashPassword(input.password),
+          recoveryCodeHash: hashRecoveryCode(recoveryCode),
+          role,
+          lastSeenAt: new Date(),
+          lastSignedIn: new Date(),
+        });
+        return Number(inserted.insertId);
       });
-      const userId = Number(inserted.insertId);
       const token = await createSession(userId);
       setSessionCookie(ctx.res, token);
-      clearAttempts(clientKey(ctx.req, input.email));
+      await clearAttempts(clientKey(ctx.req, input.email));
 
       const [created] = await d.select(accountFields).from(users).where(eq(users.id, userId)).limit(1);
       return { user: account(created), recoveryCode, token };
@@ -172,7 +173,7 @@ const authRouter = router({
   login: publicProcedure
     .input(z.object({ email: emailSchema, password: z.string().min(1).max(128) }))
     .mutation(async ({ input, ctx }) => {
-      const limit = registerAttempt(clientKey(ctx.req, input.email));
+      const limit = await registerAttempt(clientKey(ctx.req, input.email));
       if (!limit.allowed) fail(`Muitas tentativas. Tente novamente em ${limit.retryAfterSec}s.`, "FORBIDDEN");
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível");
@@ -187,7 +188,7 @@ const authRouter = router({
       const token = await createSession(user.id);
       setSessionCookie(ctx.res, token);
       await d.update(users).set({ lastSeenAt: new Date(), lastSignedIn: new Date() }).where(eq(users.id, user.id));
-      clearAttempts(clientKey(ctx.req, input.email));
+      await clearAttempts(clientKey(ctx.req, input.email));
       return { user: account({ ...user, lastSeenAt: new Date() }), token };
     }),
 
@@ -250,7 +251,7 @@ const authRouter = router({
   recover: publicProcedure
     .input(z.object({ email: emailSchema, recoveryCode: z.string().min(4), newPassword: z.string().min(8).max(128) }))
     .mutation(async ({ input, ctx }) => {
-      const limit = registerAttempt(`recover:${clientKey(ctx.req, input.email)}`);
+      const limit = await registerAttempt(`recover:${clientKey(ctx.req, input.email)}`);
       if (!limit.allowed) fail(`Muitas tentativas. Tente novamente em ${limit.retryAfterSec}s.`, "FORBIDDEN");
       const problem = passwordProblem(input.newPassword);
       if (problem) fail(problem);
@@ -270,7 +271,7 @@ const authRouter = router({
         .set({ passwordHash: hashPassword(input.newPassword), recoveryCodeHash: hashRecoveryCode(newCode) })
         .where(eq(users.id, user.id));
       await revokeAllSessions(user.id);
-      clearAttempts(`recover:${clientKey(ctx.req, input.email)}`);
+      await clearAttempts(`recover:${clientKey(ctx.req, input.email)}`);
       return { recoveryCode: newCode };
     }),
 
@@ -278,10 +279,10 @@ const authRouter = router({
     .input(z.object({ fileName: z.string().max(200), mimeType: z.string().max(120), size: z.number().int().positive() }))
     .mutation(async ({ input, ctx }) => {
       if (!input.mimeType.startsWith("image/")) fail("Envie uma imagem");
-      if (input.size > 4 * 1024 * 1024) fail("A foto pode ter até 4 MB");
+      if (input.size > MAX_AVATAR_BYTES) fail("A foto pode ter até 4 MB");
       const key = avatarKey(ctx.user.id, input.fileName, input.mimeType);
-      const uploadUrl = await presignUpload(key, input.mimeType);
-      return { uploadUrl, publicUrl: publicAvatarUrl(key) };
+      const upload = await presignUpload(key, input.mimeType, MAX_AVATAR_BYTES);
+      return { uploadUrl: upload.url, uploadFields: upload.fields, publicUrl: publicAvatarUrl(key) };
     }),
 });
 
@@ -506,8 +507,8 @@ const filesRouter = router({
       const membership = await getMembers(input.conversationId, ctx.user.id);
       if (!membership) fail("Você não participa desta conversa", "FORBIDDEN");
       const key = chatAttachmentKey(input.conversationId, input.fileName, input.mimeType);
-      const uploadUrl = await presignUpload(key, input.mimeType);
-      return { key, uploadUrl };
+      const upload = await presignUpload(key, input.mimeType, MAX_ATTACHMENT_BYTES);
+      return { key, uploadUrl: upload.url, uploadFields: upload.fields };
     }),
 });
 

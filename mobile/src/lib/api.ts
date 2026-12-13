@@ -6,6 +6,7 @@ import * as SecureStore from 'expo-secure-store';
 // dependências Node/Drizzle para o grafo de tipos do app nativo.
 export type MobileRouter = any;
 export const API_URL = process.env.EXPO_PUBLIC_API_URL;
+export const API_BASE_URL = (API_URL || 'https://api.example.com/api/trpc').replace(/\/api\/trpc\/?$/, '');
 export const TOKEN_KEY = 'nexo-session-token';
 
 export const trpc: any = createTRPCClient<MobileRouter>({
@@ -19,9 +20,14 @@ export const trpc: any = createTRPCClient<MobileRouter>({
   })],
 });
 
-export async function uploadWithToken(url: string, body: BodyInit, contentType?: string) {
+export async function uploadWithToken(
+  url: string,
+  body: BodyInit,
+  contentType?: string,
+  method: 'POST' | 'PUT' = 'PUT',
+) {
   const token = await SecureStore.getItemAsync(TOKEN_KEY);
-  return fetch(url, { method: 'PUT', body, headers: {
+  return fetch(url, { method, body, headers: {
     ...(token ? { 'x-nexo-token': token } : {}),
     ...(contentType ? { 'Content-Type': contentType } : {}),
   } });

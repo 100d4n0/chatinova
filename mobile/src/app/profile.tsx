@@ -11,7 +11,7 @@ import {
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
 import { Button, ErrorText, Field, Page, colors } from "../components/ui";
-import { trpc } from "../lib/api";
+import { API_BASE_URL, trpc, uploadWithToken } from "../lib/api";
 
 type ProfileAccount = {
   name: string | null;
@@ -101,34 +101,27 @@ export default function ProfileScreen() {
       : "image/jpeg";
     const fileResponse = await fetch(photo.uri);
     const fileBlob = await fileResponse.blob();
-    const size = Math.floor(photo.fileSize ?? fileBlob.size);
+    const size = Math.floor(fileBlob.size || photo.fileSize || 0);
     if (size <= 0) throw new Error("Não foi possível ler o arquivo da foto.");
     if (size > 4 * 1024 * 1024)
       throw new Error("A foto precisa ter até 4 MB. Escolha uma imagem menor.");
 
-    const extension = mimeType.split("/")[1]?.replace("jpeg", "jpg") || "jpg";
-    const fileName = photo.fileName || `avatar-${Date.now()}.${extension}`;
-    const upload = await trpc.auth.presignAvatar.mutate({
-      fileName,
+    const response = await uploadWithToken(
+      `${API_BASE_URL}/api/avatars/upload`,
+      fileBlob,
       mimeType,
-      size,
-    });
-    const form = new FormData();
-    for (const [key, value] of Object.entries(
-      upload.uploadFields as Record<string, string>
-    ))
-      form.append(key, value);
-    form.append("file", {
-      uri: photo.uri,
-      name: fileName,
-      type: mimeType,
-    } as unknown as Blob);
-    const response = await fetch(upload.uploadUrl, {
-      method: "POST",
-      body: form,
-    });
-    if (!response.ok) throw new Error("Falha no envio da foto.");
-    return upload.publicUrl as string;
+      "POST",
+    );
+    if (!response.ok) {
+      if (response.status === 413)
+        throw new Error("A foto pode ter até 4 MB. Escolha uma imagem menor.");
+      const result = await response.json().catch(() => ({}));
+      throw new Error(result?.error || "Falha no envio da foto.");
+    }
+    const result = await response.json();
+    if (typeof result.publicUrl !== "string")
+      throw new Error("O servidor não confirmou o envio da foto.");
+    return result.publicUrl;
   };
 
   const saveProfile = async () => {

@@ -1,10 +1,15 @@
 import { randomBytes } from "node:crypto";
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { Readable } from "node:stream";
+import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 export const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
+const PREVIEW_AVATAR_DIR = join(tmpdir(), "chatinova-preview-avatars");
 const ALLOWED_MIME_PREFIXES = ["image/", "video/", "audio/"];
 const ALLOWED_MIME_EXACT = new Set([
   "application/pdf", "application/zip", "application/msword",
@@ -34,10 +39,13 @@ function setting(name: string): string {
   return value;
 }
 
-function s3(): { client: S3Client; bucket: string } {
+function s3(internal = false): { client: S3Client; bucket: string } {
+  const endpoint = internal
+    ? process.env.S3_INTERNAL_ENDPOINT?.trim() || setting("S3_ENDPOINT")
+    : setting("S3_ENDPOINT");
   return {
     client: new S3Client({
-      endpoint: setting("S3_ENDPOINT"), region: setting("S3_REGION"), forcePathStyle: true,
+      endpoint, region: setting("S3_REGION"), forcePathStyle: true,
       credentials: { accessKeyId: setting("S3_ACCESS_KEY_ID"), secretAccessKey: setting("S3_SECRET_ACCESS_KEY") },
     }),
     bucket: setting("S3_BUCKET"),
@@ -81,8 +89,68 @@ export async function presignDownload(key: string, expires = 300): Promise<strin
 export async function getPublicAvatarObject(key: string) {
   assertStorageKey(key);
   if (!key.startsWith("public/avatars/")) throw new Error("Chave de avatar inválida");
-  const { client, bucket } = s3();
-  return client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  if (process.env.NODE_ENV === "development") {
+    const filePath = localAvatarPath(key);
+    try {
+      const [body, contentType] = await Promise.all([
+        readFile(filePath),
+        readFile(`${filePath}.mime`, "utf8"),
+      ]);
+      return { Body: Readable.from(body), ContentType: contentType, ContentLength: body.length };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        throw Object.assign(new Error("Avatar não encontrado"), {
+          name: "NoSuchKey",
+          $metadata: { httpStatusCode: 404 },
+        });
+      }
+      throw error;
+    }
+  }
+  const { client, bucket } = s3(true);
+  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  return {
+    Body: object.Body as Readable | undefined,
+    ContentType: object.ContentType,
+    ContentLength: object.ContentLength,
+    $metadata: object.$metadata,
+  };
+}
+
+export async function putPublicAvatarObject(key: string, body: Buffer, contentType: string): Promise<void> {
+  assertStorageKey(key);
+  if (!key.startsWith("public/avatars/")) throw new Error("Chave de avatar inválida");
+  if (!body.length || body.length > MAX_AVATAR_BYTES) throw new Error("Tamanho de foto inválido");
+
+  if (process.env.NODE_ENV === "development") {
+    const filePath = localAvatarPath(key);
+    await mkdir(PREVIEW_AVATAR_DIR, { recursive: true });
+    await writeFile(filePath, body, { mode: 0o600 });
+    await writeFile(`${filePath}.mime`, contentType, { mode: 0o600 });
+    return;
+  }
+
+  const { client, bucket } = s3(true);
+  await client.send(new PutObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    Body: body,
+    ContentLength: body.length,
+    ContentType: contentType,
+    CacheControl: "public, max-age=31536000, immutable",
+  }));
+}
+
+function localAvatarPath(key: string): string {
+  const parts = key.split("/");
+  if (
+    parts.length !== 3 ||
+    parts[0] !== "public" ||
+    parts[1] !== "avatars" ||
+    !parts[2] ||
+    parts[2] !== basename(parts[2])
+  ) throw new Error("Chave de avatar inválida");
+  return join(PREVIEW_AVATAR_DIR, parts[2]);
 }
 
 export function publicAvatarUrl(key: string): string {

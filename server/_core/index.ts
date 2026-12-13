@@ -7,7 +7,15 @@ import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
-import { getPublicAvatarObject, presignDownload } from "../chat/storage";
+import {
+  avatarKey,
+  getPublicAvatarObject,
+  MAX_AVATAR_BYTES,
+  presignDownload,
+  publicAvatarUrl,
+  putPublicAvatarObject,
+  safeExtension,
+} from "../chat/storage";
 import { getDb } from "../db";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
@@ -24,6 +32,42 @@ async function startServer() {
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
+
+  const avatarMimeTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+  app.post(
+    "/api/avatars/upload",
+    express.raw({ type: avatarMimeTypes, limit: MAX_AVATAR_BYTES }),
+    async (req, res) => {
+      try {
+        const user = await getUserFromRequest(req);
+        if (!user) {
+          res.status(401).json({ error: "Faça login para enviar a foto" });
+          return;
+        }
+        const incomingMime = (req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        if (!avatarMimeTypes.includes(incomingMime)) {
+          res.status(415).json({ error: "Formato de foto não suportado" });
+          return;
+        }
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+          res.status(400).json({ error: "O arquivo da foto está vazio" });
+          return;
+        }
+        if (req.body.length > MAX_AVATAR_BYTES) {
+          res.status(413).json({ error: "A foto pode ter até 4 MB" });
+          return;
+        }
+
+        const mimeType = incomingMime === "image/jpg" ? "image/jpeg" : incomingMime;
+        const key = avatarKey(user.id, `avatar.${safeExtension("avatar", mimeType)}`, mimeType);
+        await putPublicAvatarObject(key, req.body, mimeType);
+        res.status(201).json({ publicUrl: publicAvatarUrl(key) });
+      } catch (error) {
+        console.error("[Avatar] upload failed:", error);
+        res.status(502).json({ error: "Não foi possível enviar a foto. Tente novamente." });
+      }
+    },
+  );
 
   // Avatar URLs already stored in profiles use /<bucket>/public/avatars/<key>.
   // Serve those objects before the Vite/SPA fallback can return index.html.

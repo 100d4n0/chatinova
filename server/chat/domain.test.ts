@@ -109,7 +109,9 @@ describe("user discovery privacy", () => {
 
   it("accepts only a username-shaped search term", () => {
     expect(normalizeUsernameSearch("@Breno.suporte")).toBe("breno.suporte");
-    expect(normalizeUsernameSearch("%%%")).toBeNull();
+    expect(normalizeUsernameSearch("@+5511999991234")).toBe("+5511999991234");
+    expect(normalizeUsernameSearch("@+551199")).toBeNull();
+    expect(normalizeUsernameSearch("%%%" )).toBeNull();
     expect(normalizeUsernameSearch("ab")).toBeNull();
   });
 

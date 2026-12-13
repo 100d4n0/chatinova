@@ -78,7 +78,10 @@ const usernameSchema = z
   .toLowerCase()
   .min(3, "O nome de usuário precisa ter pelo menos 3 caracteres")
   .max(24, "O nome de usuário pode ter até 24 caracteres")
-  .regex(/^[a-z0-9._]+$/, "Use apenas letras, números, ponto ou sublinhado");
+  .refine(
+    value => /^[a-z0-9._]+$/.test(value) || normalizePhone(value) === value,
+    "Use letras, números, ponto, sublinhado ou seu telefone E.164"
+  );
 
 export const authRouter = router({
   me: publicProcedure.query(opts =>
@@ -225,6 +228,8 @@ export const authRouter = router({
     .mutation(async ({ input, ctx }) => {
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível", "INTERNAL_SERVER_ERROR");
+      if (input.username?.startsWith("+") && input.username !== ctx.user.phone)
+        fail("Como @telefone, use apenas seu próprio telefone verificado");
       if (input.username && input.username !== ctx.user.username) {
         const [existing] = await d
           .select({ id: users.id })

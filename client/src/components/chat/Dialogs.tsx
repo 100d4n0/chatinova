@@ -703,6 +703,11 @@ export function ProfileDialog({
               onChange={event => setUsername(event.target.value.toLowerCase())}
               className="mt-1 h-9 border-cyan-200/10 bg-[#0e2239]/70 font-mono text-[12.5px]"
             />
+            {username.startsWith("+") ? (
+              <p className="mt-1 text-[10.5px] leading-relaxed text-amber-200/80">
+                Seu telefone ficará visível como @ para todas as pessoas, inclusive não contatos; a opção de ocultar o telefone não oculta este @.
+              </p>
+            ) : null}
           </div>
           <div>
             <label

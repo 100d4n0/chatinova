@@ -30,7 +30,9 @@ export function normalizePhoneSearch(value: string): string | null {
 
 export function normalizeUsernameSearch(value: string): string | null {
   const term = value.trim().replace(/^@/, "").toLowerCase();
-  return /^[a-z0-9._]{3,24}$/.test(term) ? term : null;
+  const isHandle = /^[a-z0-9._]{3,24}$/.test(term);
+  const isPhoneHandle = /^\+[1-9]\d{7,14}$/.test(term);
+  return isHandle || isPhoneHandle ? term : null;
 }
 
 export function isPhoneColumnMissing(error: unknown): boolean {

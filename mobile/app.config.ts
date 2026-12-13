@@ -9,32 +9,17 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
  */
 export default ({ config }: ConfigContext): ExpoConfig => {
   const apiUrl = (process.env.EXPO_PUBLIC_API_URL ?? "").trim();
-  const easProjectId = (process.env.EXPO_PUBLIC_EAS_PROJECT_ID ?? "").trim();
   // HTTP só é liberado no manifesto quando o APK não traz servidor fixo (configuração
   // no aparelho) ou quando o build aponta explicitamente para um servidor HTTP local.
   // Builds com URL HTTPS mantêm o bloqueio de tráfego em texto claro.
   const usesCleartextTraffic = !apiUrl || /^http:\/\//i.test(apiUrl);
-
-  const updates = easProjectId
-    ? {
-        url: `https://u.expo.dev/${easProjectId}`,
-        checkAutomatically: "ON_LOAD" as const,
-        fallbackToCacheTimeout: 0,
-      }
-    : undefined;
 
   return {
     ...config,
     name: "NexoChat",
     slug: "nexochat-mobile",
     scheme: "nexochat",
-    version: "0.3.0",
-    runtimeVersion: { policy: "appVersion" },
-    ...(updates ? { updates } : {}),
-    extra: {
-      ...config.extra,
-      eas: easProjectId ? { projectId: easProjectId } : undefined,
-    },
+    version: process.env.EXPO_APP_VERSION ?? "0.4.0",
     orientation: "portrait",
     userInterfaceStyle: "dark",
     icon: "./assets/icon.png",
@@ -61,7 +46,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ],
     android: {
       package: "com.nexochat.mobile",
-      versionCode: 3,
+      versionCode: Number(process.env.EXPO_ANDROID_VERSION_CODE ?? "4"),
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
         backgroundColor: "#0B1B33",

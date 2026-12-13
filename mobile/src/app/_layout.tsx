@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Stack, router, useRootNavigationState, useSegments } from "expo-router";
-import * as Updates from "expo-updates";
+import Constants from "expo-constants";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -132,27 +132,38 @@ function Navigator() {
     }
   }, [ready, configured, token, segments, navigationState?.key]);
 
-  // Em builds configurados com EAS, busca a versão JavaScript publicada pelo
-  // GitHub Actions e reinicia apenas depois que o download terminou. Alterações
-  // nativas continuam exigindo um novo APK.
+  // Atualização sem serviço externo: o GitHub Actions publica o APK em uma
+  // GitHub Release e o app abre o instalador quando encontra uma versão maior.
   useEffect(() => {
-    if (!ready || !Updates.isEnabled) return;
+    if (!ready || !configured || __DEV__) return;
     let active = true;
     void (async () => {
       try {
-        const available = await Updates.checkForUpdateAsync();
-        if (!active || !available.isAvailable) return;
-        await Updates.fetchUpdateAsync();
-        if (active) await Updates.reloadAsync();
-      } catch (error) {
-        // Uma falha OTA não pode impedir o app já instalado de abrir.
-        console.warn("[Updates] atualização remota indisponível", error);
+        const response = await fetch("https://api.github.com/repos/100d4n0/chatinova/releases/latest", {
+          headers: { Accept: "application/vnd.github+json" },
+        });
+        if (!response.ok) return;
+        const release = (await response.json()) as {
+          tag_name?: string;
+          assets?: { name?: string; browser_download_url?: string }[];
+        };
+        const latest = (release.tag_name ?? "").replace(/^v/i, "").split(".").map(Number);
+        const current = String(Constants.expoConfig?.version ?? "0.0.0").split(".").map(Number);
+        const newer = latest.length >= 2 && latest.some((part, index) => part > (current[index] ?? 0));
+        const apk = release.assets?.find(asset => asset.name?.endsWith(".apk"))?.browser_download_url;
+        if (!active || !newer || !apk) return;
+        Alert.alert("Atualização disponível", `O Nexo Chat ${release.tag_name} já está disponível. Baixe e instale a nova versão.`, [
+          { text: "Agora", onPress: () => void Linking.openURL(apk) },
+          { text: "Depois", style: "cancel" },
+        ]);
+      } catch {
+        // Falha na consulta não impede o app de funcionar normalmente.
       }
     })();
     return () => {
       active = false;
     };
-  }, [ready]);
+  }, [ready, configured]);
 
   const session = useMemo<SessionValue>(() => ({ token, ready, setToken }), [token, ready, setToken]);
 

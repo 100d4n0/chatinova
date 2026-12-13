@@ -1,0 +1,98 @@
+name: Gerar APK Android
+
+on:
+  push:
+    branches:
+      - main
+      - fix/android-app
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    name: APK release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      EXPO_PUBLIC_API_URL: ""
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: mobile/pnpm-lock.yaml
+
+      - name: Ativar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.18.0
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Calcular versão incremental
+        run: |
+          echo "EXPO_APP_VERSION=0.4.${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          echo "EXPO_ANDROID_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+
+      - name: Gerar projeto Android
+        run: pnpm exec expo prebuild --platform android --clean --no-install
+
+      - name: Preparar assinatura
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || (echo "Configure o secret ANDROID_KEYSTORE_BASE64" && exit 1)
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/release.keystore
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          marker = "    buildTypes {"
+          signing = '''    signingConfigs {
+                  release {
+                      storeFile file('release.keystore')
+                      storePassword System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                      keyAlias System.getenv('ANDROID_KEY_ALIAS')
+                      keyPassword System.getenv('ANDROID_KEY_PASSWORD')
+                  }
+              }
+          '''
+          if "storeFile file('release.keystore')" not in s:
+              s = s.replace(marker, signing + marker, 1)
+          s = s.replace("signingConfig signingConfigs.debug\n            def enableShrinkResources", "signingConfig signingConfigs.release\n            def enableShrinkResources", 1)
+          p.write_text(s)
+          PY
+
+      - name: Compilar APK release
+        run: |
+          cd android
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Publicar GitHub Release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v${EXPO_APP_VERSION}" \
+            mobile/android/app/build/outputs/apk/release/app-release.apk \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "NexoChat ${EXPO_APP_VERSION}" \
+            --generate-notes

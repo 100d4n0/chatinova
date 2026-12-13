@@ -19,11 +19,11 @@ Também é possível informar a URL em `mobile/.env` (`EXPO_PUBLIC_API_URL`) e r
 
 ## Atualizações automáticas pelo GitHub
 
-O app usa `expo-updates` quando é compilado com um projeto EAS configurado. Ao abrir, ele verifica a versão JavaScript publicada pelo workflow `.github/workflows/mobile-ota.yml`, baixa a atualização e reinicia o app automaticamente. O workflow roda após commits em `main` ou `fix/android-app` e publica a atualização na branch EAS `production`.
+O workflow `.github/workflows/android-release.yml` gera um APK release e cria uma GitHub Release a cada commit em `main` ou `fix/android-app`. Ao abrir, o app consulta a última Release; se encontrar uma versão maior, mostra um botão para baixar o APK e abrir o instalador do Android. O usuário confirma tocando em **Instalar**, pois o Android não permite instalação silenciosa em um aparelho comum.
 
-Para ativar o fluxo uma única vez, crie um projeto no Expo/EAS e adicione os secrets `EXPO_TOKEN` e `EXPO_PROJECT_ID` no repositório GitHub. O APK que será distribuído precisa ser compilado depois com `EXPO_PUBLIC_EAS_PROJECT_ID` igual ao ID do projeto, por exemplo: `EXPO_PUBLIC_EAS_PROJECT_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx pnpm build:apk --configure-on-device`. Depois disso, alterações JavaScript, telas e regras do app serão distribuídas pelos commits sem gerar outro APK.
+Os quatro secrets de assinatura (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD`) precisam existir no repositório. Eles são necessários para que os APKs futuros tenham a mesma assinatura do APK instalado e possam atualizar por cima. A chave nunca deve ser commitada no código.
 
-Alterações nativas — permissões Android, módulos Expo, versão do React Native, ícone, splash ou configurações do manifesto — continuam exigindo um novo APK. O workflow valida o TypeScript antes de publicar e não publica se o projeto estiver sem os secrets EAS.
+Esse fluxo gera um novo APK para cada alteração, inclusive telas e regras JavaScript. Alterações nativas também funcionam, desde que o APK seja instalado; permissões, módulos Expo, ícone, splash e React Native não podem ser trocados sem instalar a nova versão.
 
 ### Pré-requisitos
 

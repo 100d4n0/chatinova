@@ -17,6 +17,7 @@ import { Avatar } from "../../components/Avatar";
 import { AudioMessage } from "../../components/AudioMessage";
 import { LiveLocationControls } from "../../components/LiveLocationControls";
 import { trpc } from "../../lib/api";
+import { calculateAudioDurationSeconds } from "../../lib/audio-duration";
 import * as FileSystem from "expo-file-system/legacy";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 
@@ -83,10 +84,12 @@ export default function ChatScreen() {
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [scheduledAtInput, setScheduledAtInput] = useState(defaultScheduleTime);
   const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [showLocationModal, setShowLocationModal] = useState(false);
   const focused = useRef(false);
   const inFlight = useRef(false);
   const lastReadMessageId = useRef(0);
   const lastTypingPing = useRef(0);
+  const recordingStartedAtMs = useRef<number | null>(null);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
 
@@ -281,19 +284,24 @@ export default function ChatScreen() {
       }
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
+      recordingStartedAtMs.current = Date.now();
       recorder.record();
       setError("");
     } catch (e: any) {
+      recordingStartedAtMs.current = null;
       setError(e.message || "Não foi possível iniciar a gravação.");
     }
   };
 
   const stopAndSendRecording = async () => {
     if (!recorderState.isRecording || uploadingAudio) return;
-    const durationSec = Math.max(1, Math.round(recorderState.durationMillis / 1000));
+    const statusDurationMs = recorderState.durationMillis;
     setUploadingAudio(true);
     try {
       await recorder.stop();
+      const stoppedAtMs = Date.now();
+      const durationSec = calculateAudioDurationSeconds(recordingStartedAtMs.current, statusDurationMs, stoppedAtMs);
+      recordingStartedAtMs.current = null;
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
       const uri = recorder.uri;
       if (!uri) throw new Error("A gravação não foi salva.");
@@ -326,6 +334,7 @@ export default function ChatScreen() {
     } catch (e: any) {
       setError(e.message || "Não foi possível enviar o áudio.");
     } finally {
+      recordingStartedAtMs.current = null;
       setUploadingAudio(false);
     }
   };
@@ -375,6 +384,15 @@ export default function ChatScreen() {
         { text: "Cancelar", style: "cancel" },
       ]
     );
+  };
+
+  const openAttachmentActions = () => {
+    Alert.alert("Anexos e ações", "Escolha uma ação para esta conversa.", [
+      { text: "Localização ao vivo", onPress: () => setShowLocationModal(true) },
+      { text: "Mensagens temporárias", onPress: chooseDisappearing },
+      { text: `Agendar mensagem (${scheduledMessages.length})`, onPress: () => { setError(""); setScheduledAtInput(defaultScheduleTime()); setShowScheduleModal(true); } },
+      { text: "Cancelar", style: "cancel" },
+    ]);
   };
 
   const shareInvite = async () => {
@@ -512,11 +530,6 @@ export default function ChatScreen() {
         <Pressable onPress={() => void toggleMuted()} accessibilityRole="button" accessibilityLabel={muted ? "Ativar notificações da conversa" : "Silenciar notificações da conversa"}>
           <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>{muted ? "Ativar notificações desta conversa" : "Silenciar notificações desta conversa"}</Text>
         </Pressable>
-        <Pressable onPress={chooseDisappearing} accessibilityRole="button" style={{ marginTop: 8 }}>
-          <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>Mensagens temporárias: {disappearingTtlSeconds === 86400 ? "24 horas" : disappearingTtlSeconds === 604800 ? "7 dias" : disappearingTtlSeconds === 7776000 ? "90 dias" : "desativadas"} · Alterar</Text>
-        </Pressable>
-        {disappearingTtlSeconds ? <Text style={{ color: colors.muted, fontSize: 10, marginTop: 3 }}>Só mensagens novas. Cópias e backups podem sobreviver.</Text> : null}
-        <LiveLocationControls conversationId={conversationId} conversationKind={conversationKind} />
         {inviteCode ? (
           <Pressable onPress={() => void shareInvite()} accessibilityRole="button" style={{ marginTop: 8 }}>
             <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>Compartilhar convite: {inviteCode}</Text>
@@ -650,12 +663,10 @@ export default function ChatScreen() {
             <Text style={{ color: colors.text, fontSize: 11, fontWeight: "800" }}>Criar enquete</Text>
           </Pressable>
         ) : null}
-        {conversationKind !== "channel" || memberRole !== "member" ? (
-          <Pressable onPress={() => { setError(""); setScheduledAtInput(defaultScheduleTime()); setShowScheduleModal(true); }} accessibilityRole="button" style={{ alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8, borderRadius: 12, backgroundColor: "#164D68" }}>
-            <Text style={{ color: colors.text, fontSize: 11, fontWeight: "800" }}>Mensagens programadas ({scheduledMessages.length})</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Pressable onPress={openAttachmentActions} accessibilityRole="button" accessibilityLabel="Abrir anexos e ações da conversa" style={{ width: 42, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "#164D68" }}>
+            <Text style={{ color: colors.text, fontSize: 23, fontWeight: "700" }}>＋</Text>
           </Pressable>
-        ) : null}
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
           <Field
             placeholder={editingMessageId ? "Edite a mensagem" : "Escreva uma mensagem"}
             value={body}
@@ -697,6 +708,14 @@ export default function ChatScreen() {
           />
         </View>
       </View>
+      <Modal visible={showLocationModal} transparent animationType="slide" onRequestClose={() => setShowLocationModal(false)}>
+        <View style={{ flex: 1, justifyContent: "center", padding: 12, backgroundColor: "rgba(0,0,0,0.68)" }}>
+          <View style={{ backgroundColor: colors.panel, borderRadius: 18, paddingVertical: 12, borderWidth: 1, borderColor: colors.line }}>
+            <LiveLocationControls conversationId={conversationId} conversationKind={conversationKind} />
+            <Pressable onPress={() => setShowLocationModal(false)} style={{ paddingVertical: 10 }}><Text style={{ color: colors.cyan, fontWeight: "700", textAlign: "center" }}>Fechar</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal visible={showScheduleModal} transparent animationType="slide" onRequestClose={() => setShowScheduleModal(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, justifyContent: "center", padding: 18, backgroundColor: "rgba(0,0,0,0.68)" }}>
           <View style={{ maxHeight: "90%", backgroundColor: colors.panel, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.line }}>

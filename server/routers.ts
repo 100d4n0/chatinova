@@ -314,7 +314,7 @@ const chatRouter = router({
         durationSec: z
           .number()
           .int()
-          .nonnegative()
+          .min(1)
           .max(3600)
           .optional()
           .nullable(),

@@ -117,12 +117,6 @@ export default function Chat() {
     setDetailsOpen(false);
   }, [activeId]);
 
-  useEffect(() => {
-    if (conversationsQuery.isSuccess && activeId === null && conversations.length > 0) {
-      setActiveId(conversations[0].id);
-    }
-  }, [activeId, conversations, conversationsQuery.isSuccess]);
-
   // Mark the open conversation as read shortly after new messages arrive.
   useEffect(() => {
     if (!activeId || !messages.length) return;
@@ -456,6 +450,11 @@ export default function Chat() {
             scheduledMessages={scheduledMessagesQuery.data ?? []}
             onScheduleText={scheduleText}
             onCancelScheduled={cancelScheduledText}
+            onSetDisappearing={async ttlSeconds => {
+              if (!activeId) throw new Error("Nenhuma conversa selecionada");
+              await setDisappearing.mutateAsync({ conversationId: activeId, ttlSeconds: ttlSeconds as 86_400 | 604_800 | 7_776_000 | null });
+              refreshChat();
+            }}
             onTyping={() => {
               if (!activeId) return;
               ping.mutateAsync({ conversationId: activeId }).catch(() => undefined);

@@ -1,6 +1,5 @@
 import { ChatAvatar } from "@/components/chat/ChatAvatar";
 import { Composer } from "@/components/chat/Composer";
-import { LiveLocationPanel } from "@/components/chat/LiveLocationPanel";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { Button } from "@/components/ui/button";
 import { useCallStart } from "@/components/chat/CallManager";
@@ -48,6 +47,7 @@ type ConversationViewProps = {
   scheduledMessages: Array<{ id: number; body: string; scheduledAt: string; status: "scheduled" | "failed"; lastError: string | null }>;
   onScheduleText: (text: string, scheduledAt: string) => Promise<unknown>;
   onCancelScheduled: (scheduledId: number) => Promise<unknown>;
+  onSetDisappearing: (ttlSeconds: number | null) => Promise<unknown>;
   onTyping: () => void;
   onReact: (message: MessageView, emoji: string) => void;
   onTogglePin: (message: MessageView) => void;
@@ -91,6 +91,7 @@ export function ConversationView({
   scheduledMessages,
   onScheduleText,
   onCancelScheduled,
+  onSetDisappearing,
   onTyping,
   onReact,
   onTogglePin,
@@ -215,8 +216,6 @@ export function ConversationView({
           </Button>
         </div>
       </header>
-
-      <LiveLocationPanel conversationId={conversation.id} conversationKind={conversation.kind} />
 
       {searchOpen ? (
         <div className="flex items-center gap-2 border-b border-cyan-200/10 bg-[#0a1b2f]/60 px-3 py-2">
@@ -362,6 +361,10 @@ export function ConversationView({
       </div>
 
       <Composer
+        conversationId={conversation.id}
+        conversationKind={conversation.kind}
+        disappearingTtlSeconds={conversation.disappearingTtlSeconds}
+        onSetDisappearing={onSetDisappearing}
         text={draft}
         onTextChange={onDraftChange}
         replyTo={replyTo}

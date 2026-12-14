@@ -97,12 +97,17 @@ function Navigator() {
     return () => { active = false; };
   }, [ready, token]);
   useEffect(() => {
+    let lastHandledResponse = "";
     const openConversation = (response: Notifications.NotificationResponse) => {
+      const responseKey = `${response.notification.request.identifier}:${response.actionIdentifier}`;
+      if (responseKey === lastHandledResponse) return;
+      lastHandledResponse = responseKey;
       const id = response.notification.request.content.data?.conversationId;
       const conversationId = Number(id);
       if (Number.isInteger(conversationId) && conversationId > 0) {
         router.push({ pathname: '/chat/[id]', params: { id: String(conversationId) } });
       }
+      void Notifications.clearLastNotificationResponseAsync().catch(() => {});
     };
     const subscription = Notifications.addNotificationResponseReceivedListener(openConversation);
     void Notifications.getLastNotificationResponseAsync().then(response => {

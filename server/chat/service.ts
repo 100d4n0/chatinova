@@ -21,6 +21,7 @@ import { canModerateMessages, canPost, directKeyFor, getMembership, isAdminRole,
 import { formatLastSeen, isOnline, typingUserIds } from "./presence";
 import { displayNameForViewer, findDirectContactIds, hasPhoneFallbackName, HIDDEN_PHONE_DISPLAY_NAME } from "./privacy";
 import { isBlockedBetween } from "./safety";
+import { assertValidAudioDuration } from "./audio";
 
 export const MAX_PINNED = 3;
 export const PAGE_SIZE = 60;
@@ -668,6 +669,7 @@ export async function sendMessage(userId: number, input: SendInput): Promise<{ i
 
   const body = input.body?.trim() || null;
   const kind = input.kind ?? "text";
+  assertValidAudioDuration(kind, input.durationSec);
   if (!body && !input.attachmentKey) throw new Error("Escreva uma mensagem");
   if (body && body.length > 4000) throw new Error("Mensagem muito longa (máx. 4000)");
   if (kind !== "text" && !input.attachmentKey) throw new Error("Anexo inválido");

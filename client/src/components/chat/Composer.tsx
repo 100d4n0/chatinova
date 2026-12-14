@@ -1,4 +1,5 @@
 import { EmojiPicker } from "@/components/chat/EmojiPicker";
+import { LiveLocationPanel } from "@/components/chat/LiveLocationPanel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -11,11 +12,15 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Clock3, Image as ImageIcon, Loader2, Mic, Paperclip, Plus, Send, Square, Video, X } from "lucide-react";
+import { Clock3, Image as ImageIcon, Loader2, MapPin, Mic, Paperclip, Plus, Send, Square, Timer, Video, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 type ComposerProps = {
+  conversationId: number;
+  conversationKind: string;
+  disappearingTtlSeconds: number | null;
+  onSetDisappearing: (ttlSeconds: number | null) => Promise<unknown>;
   text: string;
   onTextChange: (value: string) => void;
   replyTo: MessageView | null;
@@ -34,6 +39,10 @@ type ComposerProps = {
 };
 
 export function Composer({
+  conversationId,
+  conversationKind,
+  disappearingTtlSeconds,
+  onSetDisappearing,
   text,
   onTextChange,
   replyTo,
@@ -61,6 +70,8 @@ export function Composer({
   const [pollOptions, setPollOptions] = useState(["", ""]);
   const [pollSending, setPollSending] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
+  const [temporaryOpen, setTemporaryOpen] = useState(false);
   const [scheduledAt, setScheduledAt] = useState(() => toLocalDateTimeInput(new Date(Date.now() + 60 * 60 * 1000)));
   const [scheduleSending, setScheduleSending] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -262,6 +273,15 @@ export function Composer({
             <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
               <Paperclip className="mr-2 h-4 w-4" /> Documento
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setLocationOpen(true)}>
+              <MapPin className="mr-2 h-4 w-4" /> Localização ao vivo
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTemporaryOpen(true)}>
+              <Timer className="mr-2 h-4 w-4" /> Mensagens temporárias
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setScheduleOpen(true)}>
+              <Clock3 className="mr-2 h-4 w-4" /> Agendar mensagem ({scheduledMessages.length})
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -270,10 +290,6 @@ export function Composer({
             <span className="text-[11px] font-bold">ENQ</span>
           </button>
         ) : null}
-
-        <button type="button" onClick={() => setScheduleOpen(true)} className="rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200" aria-label={`Agendar mensagem; ${scheduledMessages.length} pendente(s)`} title="Mensagens programadas">
-          <Clock3 className="h-4 w-4" />
-        </button>
 
         <input
           ref={fileInputRef}
@@ -409,6 +425,34 @@ export function Composer({
               )) : <p className="text-xs text-muted-foreground">Nenhuma mensagem programada.</p>}
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={locationOpen} onOpenChange={setLocationOpen}>
+        <DialogContent className="border-cyan-200/15 bg-[#0c2038] text-slate-100 sm:max-w-lg">
+          <DialogHeader><DialogTitle>Localização ao vivo</DialogTitle></DialogHeader>
+          <LiveLocationPanel conversationId={conversationId} conversationKind={conversationKind} />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={temporaryOpen} onOpenChange={setTemporaryOpen}>
+        <DialogContent className="border-cyan-200/15 bg-[#0c2038] text-slate-100 sm:max-w-md">
+          <DialogHeader><DialogTitle>Mensagens temporárias</DialogTitle></DialogHeader>
+          <p className="text-xs text-muted-foreground">A configuração vale para mensagens novas nesta conversa. Cópias e backups podem sobreviver.</p>
+          <select
+            aria-label="Duração das mensagens temporárias"
+            value={disappearingTtlSeconds ?? ""}
+            onChange={event => {
+              const value = event.target.value ? Number(event.target.value) : null;
+              void onSetDisappearing(value).then(() => setTemporaryOpen(false)).catch(error => toast.error(error instanceof Error ? error.message : "Não foi possível atualizar a duração"));
+            }}
+            className="h-10 rounded-md border border-cyan-200/15 bg-[#091a2d] px-3 text-sm text-slate-100"
+          >
+            <option value="">Desativadas</option>
+            <option value="86400">24 horas</option>
+            <option value="604800">7 dias</option>
+            <option value="7776000">90 dias</option>
+          </select>
         </DialogContent>
       </Dialog>
     </div>

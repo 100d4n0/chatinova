@@ -76,6 +76,10 @@ export default function Chat() {
     { conversationId: activeId ?? 0, limit: 60 },
     { enabled: Boolean(user && activeId), refetchInterval: 2200, refetchIntervalInBackground: false }
   );
+  const scheduledMessagesQuery = trpc.chat.scheduledMessages.useQuery(
+    { conversationId: activeId ?? 0 },
+    { enabled: Boolean(user && activeId), refetchInterval: 15000, refetchIntervalInBackground: false }
+  );
   const messageSearchQuery = trpc.chat.searchMessages.useQuery(
     { conversationId: activeId ?? 0, query: searchTerm.trim() },
     { enabled: Boolean(user && activeId && searchOpen && searchTerm.trim().length >= 2), staleTime: 10_000 }
@@ -160,6 +164,8 @@ export default function Chat() {
   const leave = trpc.chat.leave.useMutation();
   const flags = trpc.chat.setFlags.useMutation();
   const setDisappearing = trpc.chat.setDisappearing.useMutation();
+  const scheduleMessage = trpc.chat.scheduleMessage.useMutation();
+  const cancelScheduled = trpc.chat.cancelScheduledMessage.useMutation();
   const updateConversation = trpc.chat.update.useMutation();
   const addMembers = trpc.chat.addMembers.useMutation();
   const removeMember = trpc.chat.removeMember.useMutation();
@@ -183,6 +189,20 @@ export default function Chat() {
     await send.mutateAsync({ conversationId: activeId, body: text, replyToId: replyTo?.id ?? null });
     setReplyTo(null);
     refreshChat();
+  };
+
+  const scheduleText = async (text: string, scheduledAt: string) => {
+    if (!activeId) return;
+    await scheduleMessage.mutateAsync({ conversationId: activeId, body: text, scheduledAt });
+    await utils.chat.scheduledMessages.invalidate({ conversationId: activeId });
+    setReplyTo(null);
+  };
+
+  const cancelScheduledText = async (scheduledId: number) => {
+    if (!activeId) return;
+    await cancelScheduled.mutateAsync({ scheduledId });
+    await utils.chat.scheduledMessages.invalidate({ conversationId: activeId });
+    toast.success("Agendamento cancelado");
   };
 
   const uploadAndSend = async (file: Blob, kind: "image" | "video" | "file" | "audio", name: string, mime: string, durationSec?: number) => {
@@ -433,6 +453,9 @@ export default function Chat() {
             onSendAudio={sendAudio}
             allowPolls={activeConversation?.kind === "group" || activeConversation?.kind === "channel"}
             onCreatePoll={createPollInChat}
+            scheduledMessages={scheduledMessagesQuery.data ?? []}
+            onScheduleText={scheduleText}
+            onCancelScheduled={cancelScheduledText}
             onTyping={() => {
               if (!activeId) return;
               ping.mutateAsync({ conversationId: activeId }).catch(() => undefined);

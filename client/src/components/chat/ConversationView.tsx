@@ -44,6 +44,9 @@ type ConversationViewProps = {
   onSendAudio: (blob: Blob, durationSec: number) => Promise<unknown>;
   allowPolls: boolean;
   onCreatePoll: (question: string, options: string[]) => Promise<unknown>;
+  scheduledMessages: Array<{ id: number; body: string; scheduledAt: string; status: "scheduled" | "failed"; lastError: string | null }>;
+  onScheduleText: (text: string, scheduledAt: string) => Promise<unknown>;
+  onCancelScheduled: (scheduledId: number) => Promise<unknown>;
   onTyping: () => void;
   onReact: (message: MessageView, emoji: string) => void;
   onTogglePin: (message: MessageView) => void;
@@ -84,6 +87,9 @@ export function ConversationView({
   onSendAudio,
   allowPolls,
   onCreatePoll,
+  scheduledMessages,
+  onScheduleText,
+  onCancelScheduled,
   onTyping,
   onReact,
   onTogglePin,
@@ -362,6 +368,9 @@ export function ConversationView({
         onSendAudio={onSendAudio}
         allowPolls={allowPolls && !readOnly}
         onCreatePoll={onCreatePoll}
+        scheduledMessages={scheduledMessages}
+        onScheduleText={onScheduleText}
+        onCancelScheduled={onCancelScheduled}
         readOnly={readOnly}
         onTyping={onTyping}
       />

@@ -37,6 +37,12 @@ type MessageView = {
   poll?: { options: Array<{ id: number; label: string; voteCount: number; voters: Array<{ userId: number; name: string }> }>; totalVotes: number; myOptionId: number | null; closedAt: string | null } | null;
 };
 
+function defaultScheduleTime() {
+  const date = new Date(Date.now() + 60 * 60 * 1000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ id: string }>();
   const conversationId = Number(params.id);
@@ -72,6 +78,10 @@ export default function ChatScreen() {
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState(["", ""]);
   const [pollBusy, setPollBusy] = useState(false);
+  const [scheduledMessages, setScheduledMessages] = useState<Array<{ id: number; body: string; scheduledAt: string; status: "scheduled" | "failed"; lastError: string | null }>>([]);
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [scheduledAtInput, setScheduledAtInput] = useState(defaultScheduleTime);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
   const focused = useRef(false);
   const inFlight = useRef(false);
   const lastReadMessageId = useRef(0);
@@ -89,10 +99,11 @@ export default function ChatScreen() {
       return;
     inFlight.current = true;
     try {
-      const [result, header, typing] = await Promise.all([
+      const [result, header, typing, scheduled] = await Promise.all([
         trpc.chat.messages.query({ conversationId, limit: 100 }),
         trpc.chat.header.query({ conversationId }),
         trpc.chat.typing.query({ conversationId }),
+        trpc.chat.scheduledMessages.query({ conversationId }),
       ]);
       if (!focused.current) return;
       setMessages(result.messages as MessageView[]);
@@ -102,6 +113,7 @@ export default function ChatScreen() {
       setAvatarUrl(header.conversation?.avatarUrl ?? null);
       setSubtitle(header.peer?.online ? "online" : header.peer?.lastSeenLabel ?? "");
       setTypingNames(typing as string[]);
+      setScheduledMessages(scheduled as typeof scheduledMessages);
       setPeerId(header.peer?.id ?? null);
       setMuted(Boolean(header.conversation?.muted));
       setInviteCode(header.conversation?.inviteCode ?? null);
@@ -179,6 +191,43 @@ export default function ChatScreen() {
       setError(e.message || "Não foi possível enviar.");
     } finally {
       setSending(false);
+    }
+  };
+
+  const scheduleText = async () => {
+    const text = body.trim();
+    const when = new Date(scheduledAtInput.trim().replace(" ", "T"));
+    if (!text) {
+      setError("Escreva uma mensagem de texto para programar.");
+      return;
+    }
+    if (!Number.isFinite(when.getTime()) || when.getTime() <= Date.now()) {
+      setError("Informe uma data futura no formato AAAA-MM-DD HH:MM.");
+      return;
+    }
+    setScheduleBusy(true);
+    try {
+      await trpc.chat.scheduleMessage.mutate({ conversationId, body: text, scheduledAt: when.toISOString() });
+      setBody("");
+      setReplyTo(null);
+      setEditingMessageId(null);
+      setShowScheduleModal(false);
+      setError("");
+      await load();
+      Alert.alert("Mensagem programada", "Você pode cancelar antes do horário de envio.");
+    } catch (e: any) {
+      setError(e.message || "Não foi possível programar a mensagem.");
+    } finally {
+      setScheduleBusy(false);
+    }
+  };
+
+  const cancelScheduledText = async (scheduledId: number) => {
+    try {
+      await trpc.chat.cancelScheduledMessage.mutate({ scheduledId });
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Não foi possível cancelar o agendamento.");
     }
   };
 
@@ -599,6 +648,11 @@ export default function ChatScreen() {
             <Text style={{ color: colors.text, fontSize: 11, fontWeight: "800" }}>Criar enquete</Text>
           </Pressable>
         ) : null}
+        {conversationKind !== "channel" || memberRole !== "member" ? (
+          <Pressable onPress={() => { setError(""); setScheduledAtInput(defaultScheduleTime()); setShowScheduleModal(true); }} accessibilityRole="button" style={{ alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8, borderRadius: 12, backgroundColor: "#164D68" }}>
+            <Text style={{ color: colors.text, fontSize: 11, fontWeight: "800" }}>Mensagens programadas ({scheduledMessages.length})</Text>
+          </Pressable>
+        ) : null}
         <View style={{ flexDirection: "row", alignItems: "center", gap: 9 }}>
           <Field
             placeholder={editingMessageId ? "Edite a mensagem" : "Escreva uma mensagem"}
@@ -641,6 +695,35 @@ export default function ChatScreen() {
           />
         </View>
       </View>
+      <Modal visible={showScheduleModal} transparent animationType="slide" onRequestClose={() => setShowScheduleModal(false)}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, justifyContent: "center", padding: 18, backgroundColor: "rgba(0,0,0,0.68)" }}>
+          <View style={{ maxHeight: "90%", backgroundColor: colors.panel, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.line }}>
+            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 12 }}>Programar mensagem de texto</Text>
+            <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16, marginBottom: 8 }}>Digite a data e hora local no formato AAAA-MM-DD HH:MM. O envio pode ser programado até 30 dias à frente.</Text>
+            <Field placeholder="AAAA-MM-DD HH:MM" value={scheduledAtInput} onChangeText={setScheduledAtInput} autoCapitalize="none" style={{ color: colors.text, backgroundColor: colors.bg, borderColor: colors.line, borderWidth: 1, borderRadius: 10, padding: 11, marginBottom: 10 }} />
+            <Button title={scheduleBusy ? "Programando…" : "Programar texto atual"} onPress={() => void scheduleText()} disabled={scheduleBusy || !body.trim() || Boolean(editingMessageId)} />
+            {editingMessageId ? <Text style={{ color: colors.muted, fontSize: 10, marginTop: 6 }}>Salve ou cancele a edição antes de programar.</Text> : null}
+            <View style={{ borderTopWidth: 1, borderTopColor: colors.line, marginTop: 14, paddingTop: 10, flexShrink: 1 }}>
+              <Text style={{ color: colors.text, fontSize: 13, fontWeight: "700", marginBottom: 6 }}>Seus próximos envios</Text>
+              <FlatList
+                data={scheduledMessages}
+                keyExtractor={item => String(item.id)}
+                ListEmptyComponent={<Text style={{ color: colors.muted, paddingVertical: 10, fontSize: 11 }}>Nenhuma mensagem programada.</Text>}
+                renderItem={({ item }) => (
+                  <View style={{ borderBottomWidth: 1, borderBottomColor: colors.line, paddingVertical: 8 }}>
+                    <Text numberOfLines={3} style={{ color: colors.text, fontSize: 12 }}>{item.body}</Text>
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 5 }}>
+                      <Text style={{ color: colors.muted, fontSize: 10, flex: 1 }}>{item.status === "failed" ? `Não enviada: ${item.lastError ?? "permissão indisponível"}` : new Date(item.scheduledAt).toLocaleString()}</Text>
+                      {item.status === "scheduled" ? <Pressable onPress={() => void cancelScheduledText(item.id)} accessibilityRole="button" style={{ padding: 5 }}><Text style={{ color: "#FF9E9E", fontSize: 11, fontWeight: "700" }}>Cancelar</Text></Pressable> : null}
+                    </View>
+                  </View>
+                )}
+              />
+            </View>
+            <Pressable onPress={() => setShowScheduleModal(false)} style={{ paddingVertical: 10, marginTop: 4 }}><Text style={{ color: colors.cyan, fontWeight: "700", textAlign: "center" }}>Fechar</Text></Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
       <Modal visible={showPollModal} transparent animationType="slide" onRequestClose={() => setShowPollModal(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, justifyContent: "center", padding: 18, backgroundColor: "rgba(0,0,0,0.68)" }}>
           <View style={{ backgroundColor: colors.panel, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.line }}>

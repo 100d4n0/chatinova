@@ -27,6 +27,7 @@ import { clearTyping, markTyping } from "./chat/presence";
 import { createStory, deleteStory, listStories, storyMediaUrl, storyUpload } from "./chat/stories";
 import { getBlockStatus, setUserBlocked, submitAbuseReport } from "./chat/safety";
 import { notifyMessageRecipients, registerPushDevice, unregisterPushDevice } from "./chat/push";
+import { cancelScheduledMessage, createScheduledMessage, listScheduledMessages } from "./chat/scheduled";
 import { seedDemoData } from "./chat/seed";
 import {
   addMembers,
@@ -196,6 +197,22 @@ const chatRouter = router({
       ttlSeconds: z.union([z.literal(86400), z.literal(604800), z.literal(7776000), z.null()]),
     }))
     .mutation(({ input, ctx }) => setDisappearingMessages(input.conversationId, ctx.user.id, input.ttlSeconds)),
+
+  scheduledMessages: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .query(({ input, ctx }) => listScheduledMessages(input.conversationId, ctx.user.id)),
+
+  scheduleMessage: protectedProcedure
+    .input(z.object({
+      conversationId: z.number().int().positive(),
+      body: z.string().trim().min(1).max(4000),
+      scheduledAt: z.string().datetime(),
+    }))
+    .mutation(({ input, ctx }) => createScheduledMessage(ctx.user.id, input)),
+
+  cancelScheduledMessage: protectedProcedure
+    .input(z.object({ scheduledId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => cancelScheduledMessage(ctx.user.id, input.scheduledId)),
 
   messages: protectedProcedure
     .input(

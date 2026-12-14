@@ -191,6 +191,27 @@ export const messages = mysqlTable(
   ]
 );
 
+export const scheduledMessages = mysqlTable(
+  "scheduled_messages",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    senderId: int("senderId").notNull(),
+    body: text("body").notNull(),
+    scheduledAt: timestamp("scheduledAt").notNull(),
+    status: mysqlEnum("status", ["scheduled", "sent", "canceled", "failed"]).default("scheduled").notNull(),
+    messageId: int("messageId"),
+    lastError: varchar("lastError", { length: 240 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    sentAt: timestamp("sentAt"),
+    canceledAt: timestamp("canceledAt"),
+  },
+  table => [
+    index("scheduled_due_idx").on(table.status, table.scheduledAt, table.id),
+    index("scheduled_sender_idx").on(table.senderId, table.conversationId, table.status, table.scheduledAt),
+  ]
+);
+
 export const hiddenMessages = mysqlTable(
   "hidden_messages",
   {

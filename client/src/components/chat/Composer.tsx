@@ -11,7 +11,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Image as ImageIcon, Loader2, Mic, Paperclip, Plus, Send, Square, Video, X } from "lucide-react";
+import { Clock3, Image as ImageIcon, Loader2, Mic, Paperclip, Plus, Send, Square, Video, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -25,6 +25,9 @@ type ComposerProps = {
   onSendAudio: (blob: Blob, durationSec: number) => Promise<unknown>;
   allowPolls: boolean;
   onCreatePoll: (question: string, options: string[]) => Promise<unknown>;
+  scheduledMessages: Array<{ id: number; body: string; scheduledAt: string; status: "scheduled" | "failed"; lastError: string | null }>;
+  onScheduleText: (text: string, scheduledAt: string) => Promise<unknown>;
+  onCancelScheduled: (scheduledId: number) => Promise<unknown>;
   readOnly: boolean;
   readOnlyLabel?: string;
   onTyping: () => void;
@@ -40,6 +43,9 @@ export function Composer({
   onSendAudio,
   allowPolls,
   onCreatePoll,
+  scheduledMessages,
+  onScheduleText,
+  onCancelScheduled,
   readOnly,
   readOnlyLabel,
   onTyping,
@@ -54,6 +60,9 @@ export function Composer({
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState(["", ""]);
   const [pollSending, setPollSending] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState(() => toLocalDateTimeInput(new Date(Date.now() + 60 * 60 * 1000)));
+  const [scheduleSending, setScheduleSending] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<number | null>(null);
@@ -180,6 +189,30 @@ export function Composer({
     }
   };
 
+  const submitScheduled = async () => {
+    const clean = text.trim();
+    const when = new Date(scheduledAt);
+    if (!clean) {
+      toast.error("Escreva uma mensagem de texto para programar");
+      return;
+    }
+    if (!Number.isFinite(when.getTime()) || when.getTime() <= Date.now()) {
+      toast.error("Escolha um horário futuro");
+      return;
+    }
+    setScheduleSending(true);
+    try {
+      await onScheduleText(clean, when.toISOString());
+      onTextChange("");
+      setScheduleOpen(false);
+      toast.success("Mensagem programada");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível programar a mensagem");
+    } finally {
+      setScheduleSending(false);
+    }
+  };
+
   if (readOnly) {
     return (
       <div className="border-t border-cyan-200/10 bg-[#0a1b2f]/80 px-4 py-3 text-center text-[12.5px] text-muted-foreground">
@@ -237,6 +270,10 @@ export function Composer({
             <span className="text-[11px] font-bold">ENQ</span>
           </button>
         ) : null}
+
+        <button type="button" onClick={() => setScheduleOpen(true)} className="rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200" aria-label={`Agendar mensagem; ${scheduledMessages.length} pendente(s)`} title="Mensagens programadas">
+          <Clock3 className="h-4 w-4" />
+        </button>
 
         <input
           ref={fileInputRef}
@@ -341,6 +378,44 @@ export function Composer({
           </div>
         </DialogContent>
       </Dialog>
+
+      <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
+        <DialogContent className="border-cyan-200/15 bg-[#0c2038] text-slate-100 sm:max-w-md">
+          <DialogHeader><DialogTitle>Mensagens programadas</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <label className="block text-xs text-muted-foreground" htmlFor="schedule-at">Enviar em</label>
+            <Input
+              id="schedule-at"
+              type="datetime-local"
+              value={scheduledAt}
+              min={toLocalDateTimeInput(new Date(Date.now() + 60_000))}
+              max={toLocalDateTimeInput(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))}
+              onChange={event => setScheduledAt(event.target.value)}
+              aria-label="Data e hora de envio"
+            />
+            <p className="text-[11px] leading-relaxed text-muted-foreground">Somente texto. É possível programar até 30 dias à frente e cancelar antes do envio.</p>
+            <Button type="button" onClick={() => void submitScheduled()} disabled={scheduleSending || !text.trim()} className="w-full">
+              {scheduleSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Clock3 className="mr-2 h-4 w-4" />} Programar mensagem
+            </Button>
+            <div className="max-h-64 space-y-2 overflow-y-auto border-t border-white/10 pt-3">
+              {scheduledMessages.length ? scheduledMessages.map(item => (
+                <div key={item.id} className="rounded-lg border border-white/10 bg-white/[0.03] p-2.5">
+                  <p className="whitespace-pre-wrap break-words text-xs">{item.body}</p>
+                  <div className="mt-2 flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                    <span>{item.status === "failed" ? `Não enviada: ${item.lastError ?? "verifique as permissões"}` : new Date(item.scheduledAt).toLocaleString("pt-BR")}</span>
+                    {item.status === "scheduled" ? <button type="button" className="text-rose-200 hover:text-rose-100" onClick={() => void onCancelScheduled(item.id).catch(error => toast.error(error instanceof Error ? error.message : "Não foi possível cancelar"))}>Cancelar</button> : null}
+                  </div>
+                </div>
+              )) : <p className="text-xs text-muted-foreground">Nenhuma mensagem programada.</p>}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
+}
+
+function toLocalDateTimeInput(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

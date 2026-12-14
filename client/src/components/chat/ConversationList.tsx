@@ -28,7 +28,6 @@ type ConversationListProps = {
   loading: boolean;
   loadError: boolean;
   onSelect: (id: number) => void;
-  onOpenContacts: () => void;
   onRetry: () => void;
   onNewGroup: () => void;
   onNewChannel: () => void;
@@ -41,7 +40,6 @@ export function ConversationList({
   loading,
   loadError,
   onSelect,
-  onOpenContacts,
   onRetry,
   onNewGroup,
   onNewChannel,
@@ -92,16 +90,7 @@ export function ConversationList({
             {unreadTotal > 0 ? `${unreadTotal} não lidas` : "Tudo em dia por aqui"}
           </p>
         </div>
-        <div className="flex items-center gap-1.5">
-          <Button
-            type="button"
-            onClick={onOpenContacts}
-            className="h-9 rounded-full bg-cyan-400 px-3 text-[12px] text-[#04121f] hover:bg-cyan-300"
-            aria-label="Abrir Contatos"
-          >
-            <Users className="mr-1.5 h-4 w-4" /> Contatos
-          </Button>
-          <DropdownMenu>
+        <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
@@ -124,8 +113,7 @@ export function ConversationList({
               <Link2 className="mr-2 h-4 w-4" /> Entrar por convite
             </DropdownMenuItem>
             </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+        </DropdownMenu>
       </header>
 
       <div className="px-4">
@@ -159,6 +147,14 @@ export function ConversationList({
       </div>
 
       <div className="chat-scroll mt-1 flex-1 overflow-y-auto px-2 pb-24 lg:pb-4">
+        {!loading && loadError && conversations.length > 0 ? (
+          <div role="alert" className="mx-2 mb-2 rounded-xl border border-amber-300/20 bg-amber-200/[0.04] px-3 py-2 text-[11px] text-amber-100/90">
+            Não foi possível atualizar agora. Suas conversas carregadas continuam visíveis.
+            <button type="button" onClick={onRetry} className="ml-2 font-semibold text-cyan-200 underline underline-offset-2">
+              Tentar novamente
+            </button>
+          </div>
+        ) : null}
         {loading ? slowLoading ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
             <p className="text-[13px] font-medium">As conversas estão demorando para carregar.</p>
@@ -186,7 +182,7 @@ export function ConversationList({
               </div>
             ))}
           </div>
-        ) : loadError ? (
+        ) : loadError && conversations.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
             <p className="text-[13px] font-medium">Não foi possível carregar as conversas.</p>
             <p className="mt-1 text-[12px] text-muted-foreground">Verifique a conexão e tente novamente.</p>
@@ -211,14 +207,9 @@ export function ConversationList({
             </p>
             <p className="mt-1 text-[12px] text-muted-foreground">
               {conversations.length === 0
-                ? "Comece com um colega ou crie um grupo para o time."
+                ? "Use Contatos na lateral para encontrar alguém ou crie um grupo para o time."
                 : "Ajuste a busca ou troque o filtro."}
             </p>
-            {conversations.length === 0 ? (
-              <Button onClick={onOpenContacts} className="mt-4 h-9 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300">
-                <Users className="mr-2 h-4 w-4" /> Contatos
-              </Button>
-            ) : null}
           </div>
         ) : (
           <ul className="space-y-0.5">

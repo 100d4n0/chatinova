@@ -11,7 +11,7 @@ import {
   EditMessageDialog,
   ForwardDialog,
   JoinDialog,
-  NewChatDialog,
+  ContactsDialog,
   ProfileDialog,
 } from "@/components/chat/Dialogs";
 import { MobileNav, SideRail } from "@/components/chat/SideRail";
@@ -22,7 +22,7 @@ import Login from "@/pages/Login";
 import { formatListTime, type MemberView, type MessageView } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-import { Bell, Loader2, MessageSquarePlus } from "lucide-react";
+import { Bell, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -38,7 +38,7 @@ export default function Chat() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [contactsOpen, setContactsOpen] = useState(false);
   const [createMode, setCreateMode] = useState<"group" | "channel" | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -52,7 +52,8 @@ export default function Chat() {
 
   const conversationsQuery = trpc.chat.conversations.useQuery(undefined, {
     enabled: Boolean(user),
-    refetchInterval: 4000,
+    retry: 1,
+    refetchInterval: query => query.state.status === "error" ? false : 4000,
     refetchIntervalInBackground: false,
   });
   const headerQuery = trpc.chat.header.useQuery(
@@ -92,12 +93,6 @@ export default function Chat() {
     setSearchTerm("");
     setDetailsOpen(false);
   }, [activeId]);
-
-  useEffect(() => {
-    if (conversationsQuery.isSuccess && activeId === null && conversations.length > 0) {
-      setActiveId(conversations[0].id);
-    }
-  }, [activeId, conversations, conversationsQuery.isSuccess]);
 
   // Mark the open conversation as read shortly after new messages arrive.
   useEffect(() => {
@@ -266,7 +261,7 @@ export default function Chat() {
         account={user}
         unreadTotal={unreadQuery.data ?? 0}
         notifications={notificationsQuery.data}
-        onNewChat={() => setNewChatOpen(true)}
+        onOpenContacts={() => setContactsOpen(true)}
         onOpenProfile={() => setProfileOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onMarkNotificationsRead={() => {
@@ -285,8 +280,9 @@ export default function Chat() {
           conversations={conversations}
           activeId={activeId}
           loading={conversationsQuery.isLoading}
+          loadError={conversationsQuery.isError}
           onSelect={openConversation}
-          onNewChat={() => setNewChatOpen(true)}
+          onRetry={() => { void conversationsQuery.refetch(); }}
           onNewGroup={() => setCreateMode("group")}
           onNewChannel={() => setCreateMode("channel")}
           onJoin={() => setJoinOpen(true)}
@@ -317,7 +313,10 @@ export default function Chat() {
             }}
             typingNames={typingNames}
             meId={user.id}
-            onBack={() => setMobileChat(false)}
+            onBack={() => {
+              setMobileChat(false);
+              setActiveId(null);
+            }}
             onOpenDetails={() => setDetailsOpen(open => !open)}
             onOpenAssistant={() => setAssistantOpen(true)}
             searchOpen={searchOpen}
@@ -352,7 +351,7 @@ export default function Chat() {
             }}
           />
         ) : (
-          <EmptyState onNewChat={() => setNewChatOpen(true)} onNewGroup={() => setCreateMode("group")} />
+          <EmptyState onNewGroup={() => setCreateMode("group")} />
         )}
       </main>
 
@@ -443,12 +442,18 @@ export default function Chat() {
         account={user}
         unreadTotal={unreadQuery.data ?? 0}
         notificationCount={notificationCount}
-        onNewChat={() => setNewChatOpen(true)}
+        onOpenContacts={() => setContactsOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onOpenProfile={() => setProfileOpen(true)}
       />
 
-      <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onStarted={id => { openConversation(id); refreshChat(); }} />
+      <ContactsDialog
+        open={contactsOpen}
+        onOpenChange={setContactsOpen}
+        conversations={conversations}
+        onStarted={id => { openConversation(id); refreshChat(); }}
+        onOpenConversation={openConversation}
+      />
       <CreateConversationDialog
         open={createMode !== null}
         mode={createMode ?? "group"}
@@ -551,7 +556,7 @@ export default function Chat() {
   );
 }
 
-function EmptyState({ onNewChat, onNewGroup }: { onNewChat: () => void; onNewGroup: () => void }) {
+function EmptyState({ onNewGroup }: { onNewGroup: () => void }) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 text-center">
       <div className="relative mb-6 flex h-40 w-40 items-center justify-center">
@@ -566,9 +571,6 @@ function EmptyState({ onNewChat, onNewGroup }: { onNewChat: () => void; onNewGro
         direta.
       </p>
       <div className="mt-5 flex gap-2">
-        <Button onClick={onNewChat} className="h-9 rounded-full bg-cyan-400 text-[12.5px] text-[#04121f] hover:bg-cyan-300">
-          <MessageSquarePlus className="mr-2 h-4 w-4" /> Nova conversa
-        </Button>
         <Button variant="outline" onClick={onNewGroup} className="h-9 rounded-full border-cyan-200/15 text-[12.5px]">
           Criar grupo
         </Button>

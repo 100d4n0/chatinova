@@ -9,8 +9,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { conversationSubtitle, formatListTime, type ConversationSummary } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { BellOff, Link2, MessageSquarePlus, Pin, Plus, Radio, Search, Users } from "lucide-react";
-import { useMemo, useState } from "react";
+import { BellOff, Link2, MoreHorizontal, Pin, Radio, Search, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 type Filter = "all" | "unread" | "groups" | "channels" | "archived";
 
@@ -26,8 +26,9 @@ type ConversationListProps = {
   conversations: ConversationSummary[];
   activeId: number | null;
   loading: boolean;
+  loadError: boolean;
   onSelect: (id: number) => void;
-  onNewChat: () => void;
+  onRetry: () => void;
   onNewGroup: () => void;
   onNewChannel: () => void;
   onJoin: () => void;
@@ -37,14 +38,26 @@ export function ConversationList({
   conversations,
   activeId,
   loading,
+  loadError,
   onSelect,
-  onNewChat,
+  onRetry,
   onNewGroup,
   onNewChannel,
   onJoin,
 }: ConversationListProps) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [slowLoading, setSlowLoading] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowLoading(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setSlowLoading(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [loading, retryCount]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -78,19 +91,18 @@ export function ConversationList({
           </p>
         </div>
         <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              size="icon"
-              className="h-9 w-9 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300"
-              aria-label="Nova conversa"
-            >
-              <Plus className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52 border-cyan-200/15 bg-[#0c2038]">
-            <DropdownMenuItem onClick={onNewChat}>
-              <MessageSquarePlus className="mr-2 h-4 w-4" /> Nova conversa
-            </DropdownMenuItem>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 rounded-full text-muted-foreground hover:bg-white/5 hover:text-cyan-100"
+                aria-label="Mais opções de conversa"
+                title="Mais opções"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52 border-cyan-200/15 bg-[#0c2038]">
             <DropdownMenuItem onClick={onNewGroup}>
               <Users className="mr-2 h-4 w-4" /> Novo grupo
             </DropdownMenuItem>
@@ -100,7 +112,7 @@ export function ConversationList({
             <DropdownMenuItem onClick={onJoin}>
               <Link2 className="mr-2 h-4 w-4" /> Entrar por convite
             </DropdownMenuItem>
-          </DropdownMenuContent>
+            </DropdownMenuContent>
         </DropdownMenu>
       </header>
 
@@ -135,7 +147,30 @@ export function ConversationList({
       </div>
 
       <div className="chat-scroll mt-1 flex-1 overflow-y-auto px-2 pb-24 lg:pb-4">
-        {loading ? (
+        {!loading && loadError && conversations.length > 0 ? (
+          <div role="alert" className="mx-2 mb-2 rounded-xl border border-amber-300/20 bg-amber-200/[0.04] px-3 py-2 text-[11px] text-amber-100/90">
+            Não foi possível atualizar agora. Suas conversas carregadas continuam visíveis.
+            <button type="button" onClick={onRetry} className="ml-2 font-semibold text-cyan-200 underline underline-offset-2">
+              Tentar novamente
+            </button>
+          </div>
+        ) : null}
+        {loading ? slowLoading ? (
+          <div className="flex flex-col items-center px-6 py-12 text-center">
+            <p className="text-[13px] font-medium">As conversas estão demorando para carregar.</p>
+            <p className="mt-1 text-[12px] text-muted-foreground">Confira a conexão e tente novamente.</p>
+            <Button
+              onClick={() => {
+                setSlowLoading(false);
+                setRetryCount(count => count + 1);
+                onRetry();
+              }}
+              className="mt-4 h-9 rounded-full bg-cyan-400 text-[12px] text-[#04121f] hover:bg-cyan-300"
+            >
+              Tentar novamente
+            </Button>
+          </div>
+        ) : (
           <div className="space-y-2 p-2">
             {[0, 1, 2, 3, 4].map(item => (
               <div key={item} className="flex items-center gap-3 rounded-2xl p-2">
@@ -146,6 +181,17 @@ export function ConversationList({
                 </div>
               </div>
             ))}
+          </div>
+        ) : loadError && conversations.length === 0 ? (
+          <div className="flex flex-col items-center px-6 py-12 text-center">
+            <p className="text-[13px] font-medium">Não foi possível carregar as conversas.</p>
+            <p className="mt-1 text-[12px] text-muted-foreground">Verifique a conexão e tente novamente.</p>
+            <Button
+              onClick={onRetry}
+              className="mt-4 h-9 rounded-full bg-cyan-400 text-[12px] text-[#04121f] hover:bg-cyan-300"
+            >
+              Tentar novamente
+            </Button>
           </div>
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-14 text-center">
@@ -161,14 +207,9 @@ export function ConversationList({
             </p>
             <p className="mt-1 text-[12px] text-muted-foreground">
               {conversations.length === 0
-                ? "Comece com um colega ou crie um grupo para o time."
+                ? "Use Contatos na lateral para encontrar alguém ou crie um grupo para o time."
                 : "Ajuste a busca ou troque o filtro."}
             </p>
-            {conversations.length === 0 ? (
-              <Button onClick={onNewChat} className="mt-4 h-9 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300">
-                <MessageSquarePlus className="mr-2 h-4 w-4" /> Nova conversa
-              </Button>
-            ) : null}
           </div>
         ) : (
           <ul className="space-y-0.5">

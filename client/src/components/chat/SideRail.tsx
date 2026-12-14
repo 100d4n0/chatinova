@@ -4,14 +4,14 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Account, NotificationItem } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { formatListTime } from "@/lib/format";
-import { Bell, BellRing, LayoutDashboard, MessageSquare, Plus, Settings2, User } from "lucide-react";
+import { Bell, BellRing, LayoutDashboard, MessageSquare, Settings2, User, Users } from "lucide-react";
 import { Link } from "wouter";
 
 type SideRailProps = {
   account: Account;
   unreadTotal: number;
   notifications: { unread: number; items: NotificationItem[] } | undefined;
-  onNewChat: () => void;
+  onOpenContacts: () => void;
   onOpenProfile: () => void;
   onOpenNotifications: () => void;
   onMarkNotificationsRead: () => void;
@@ -22,7 +22,7 @@ export function SideRail({
   account,
   unreadTotal,
   notifications,
-  onNewChat,
+  onOpenContacts,
   onOpenProfile,
   onMarkNotificationsRead,
   onOpenConversation,
@@ -52,11 +52,12 @@ export function SideRail({
         <Button
           variant="ghost"
           size="icon"
-          onClick={onNewChat}
+          onClick={onOpenContacts}
           className="h-10 w-10 rounded-xl text-muted-foreground hover:bg-white/5 hover:text-cyan-200"
-          aria-label="Nova conversa"
+          aria-label="Contatos"
+          title="Contatos"
         >
-          <Plus className="h-5 w-5" />
+          <Users className="h-5 w-5" />
         </Button>
 
         <Popover>
@@ -145,12 +146,12 @@ type MobileNavProps = {
   account: Account;
   unreadTotal: number;
   notificationCount: number;
-  onNewChat: () => void;
+  onOpenContacts: () => void;
   onOpenNotifications: () => void;
   onOpenProfile: () => void;
 };
 
-export function MobileNav({ account, unreadTotal, notificationCount, onNewChat, onOpenNotifications, onOpenProfile }: MobileNavProps) {
+export function MobileNav({ account, unreadTotal, notificationCount, onOpenContacts, onOpenNotifications, onOpenProfile }: MobileNavProps) {
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-cyan-200/10 bg-[#07182b]/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur lg:hidden">
       <button type="button" className="flex flex-col items-center gap-0.5 px-4 py-1.5 text-cyan-200" aria-label="Conversas">
@@ -166,11 +167,12 @@ export function MobileNav({ account, unreadTotal, notificationCount, onNewChat, 
       </button>
       <button
         type="button"
-        onClick={onNewChat}
+        onClick={onOpenContacts}
         className="flex h-11 w-11 items-center justify-center rounded-2xl bg-cyan-400 text-[#04121f] shadow-lg shadow-cyan-500/20"
-        aria-label="Nova conversa"
+        aria-label="Contatos"
+        title="Contatos"
       >
-        <Plus className="h-5 w-5" />
+        <Users className="h-5 w-5" />
       </button>
       <button
         type="button"

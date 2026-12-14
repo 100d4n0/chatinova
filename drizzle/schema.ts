@@ -175,6 +175,8 @@ export const messages = mysqlTable(
     attachmentMime: varchar("attachmentMime", { length: 128 }),
     attachmentSize: int("attachmentSize"),
     durationSec: int("durationSec"),
+    /** Group topic. NULL keeps the message in "Geral" (legacy history too). */
+    topicId: int("topicId"),
     replyToId: int("replyToId"),
     forwardedFromId: int("forwardedFromId"),
     forwardedFromTitle: varchar("forwardedFromTitle", { length: 120 }),
@@ -326,6 +328,25 @@ export const notifications = mysqlTable(
   table => [
     index("notifications_user_idx").on(table.userId, table.createdAt),
     index("notifications_unread_idx").on(table.userId, table.readAt),
+  ]
+);
+
+/** Topics are a group-only way to split conversations; old messages stay in Geral. */
+export const conversationTopics = mysqlTable(
+  "conversation_topics",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    name: varchar("name", { length: 40 }).notNull(),
+    createdBy: int("createdBy"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("topics_conversation_name_idx").on(
+      table.conversationId,
+      table.name
+    ),
+    index("topics_conversation_idx").on(table.conversationId),
   ]
 );
 

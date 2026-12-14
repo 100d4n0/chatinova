@@ -32,6 +32,7 @@ export default function Chat() {
 
   const [activeId, setActiveId] = useState<number | null>(null);
   const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
+  const [activeTopicId, setActiveTopicId] = useState<number | null>(null);
   const [mobileChat, setMobileChat] = useState(false);
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<MessageView | null>(null);
@@ -73,8 +74,20 @@ export default function Chat() {
     { targetUserId: headerQuery.data?.peer?.id ?? 0 },
     { enabled: Boolean(user && activeId && headerQuery.data?.peer?.id) }
   );
+  const activeIsGroup =
+    conversationsQuery.data?.find(item => item.id === activeId)?.kind === "group";
+  const topicsQuery = trpc.topics.list.useQuery(
+    { conversationId: activeId ?? 0 },
+    { enabled: Boolean(user && activeId && activeIsGroup) }
+  );
+  const createTopicMutation = trpc.topics.create.useMutation();
+
   const messagesQuery = trpc.chat.messages.useQuery(
-    { conversationId: activeId ?? 0, limit: 60 },
+    {
+      conversationId: activeId ?? 0,
+      limit: 60,
+      ...(activeIsGroup ? { topicId: activeTopicId } : {}),
+    },
     { enabled: Boolean(user && activeId), refetchInterval: 2200, refetchIntervalInBackground: false }
   );
   const scheduledMessagesQuery = trpc.chat.scheduledMessages.useQuery(
@@ -195,7 +208,12 @@ export default function Chat() {
   const sendText = async (text: string) => {
     if (!activeId) return;
     ensureNotificationPermission();
-    await send.mutateAsync({ conversationId: activeId, body: text, replyToId: replyTo?.id ?? null });
+    await send.mutateAsync({
+      conversationId: activeId,
+      body: text,
+      replyToId: replyTo?.id ?? null,
+      ...(activeIsGroup ? { topicId: activeTopicId } : {}),
+    });
     setReplyTo(null);
     refreshChat();
   };
@@ -240,6 +258,7 @@ export default function Chat() {
       attachmentSize: file.size,
       durationSec: durationSec ?? null,
       replyToId: replyTo?.id ?? null,
+      ...(activeIsGroup ? { topicId: activeTopicId } : {}),
     });
     setReplyTo(null);
     refreshChat();
@@ -256,6 +275,7 @@ export default function Chat() {
 
   const openConversation = (id: number) => {
     setActiveId(id);
+    setActiveTopicId(null);
     setMobileChat(true);
     setNotificationsOpen(false);
   };
@@ -465,6 +485,19 @@ export default function Chat() {
             messages={messages}
             loading={messagesQuery.isLoading}
             hasMore={messagesQuery.data?.hasMore ?? false}
+            topics={activeIsGroup ? topicsQuery.data ?? [] : []}
+            activeTopicId={activeTopicId}
+            onSelectTopic={setActiveTopicId}
+            onCreateTopic={name => {
+              if (!activeId) return Promise.reject(new Error("Nenhuma conversa aberta"));
+              return createTopicMutation.mutateAsync(
+                { conversationId: activeId, name },
+                {
+                  onSuccess: () => void topicsQuery.refetch(),
+                  onError: error => toast.error(error.message),
+                }
+              );
+            }}
             loadingOlder={loadingOlder}
             onLoadOlder={() => {
               const first = messages[0];

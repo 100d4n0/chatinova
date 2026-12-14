@@ -74,6 +74,7 @@ import {
 } from "./chat/storage";
 
 import { fail } from "./_core/errors";
+import { createTopic, listTopics } from "./chat/topics";
 import {
   createFolder,
   deleteFolder,
@@ -267,12 +268,14 @@ const chatRouter = router({
         conversationId: z.number().int().positive(),
         beforeId: z.number().int().positive().optional(),
         limit: z.number().int().min(1).max(100).optional(),
+        topicId: z.number().int().positive().nullable().optional(),
       })
     )
     .query(({ input, ctx }) =>
       getMessages(input.conversationId, ctx.user.id, {
         beforeId: input.beforeId,
         limit: input.limit,
+        topicId: input.topicId,
       })
     ),
 
@@ -344,6 +347,7 @@ const chatRouter = router({
           .optional()
           .nullable(),
         replyToId: z.number().int().positive().optional().nullable(),
+        topicId: z.number().int().positive().optional().nullable(),
       })
     )
     .mutation(async ({ input, ctx }) => {
@@ -551,6 +555,24 @@ const chatRouter = router({
   ),
 });
 
+const topicsRouter = router({
+  list: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .query(({ input, ctx }) => listTopics(input.conversationId, ctx.user.id)),
+
+  create: protectedProcedure
+    .input(
+      z.object({
+        conversationId: z.number().int().positive(),
+        name: z.string().trim().min(1).max(40),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`topics:create:${ctx.user.id}`, 10, 60_000);
+      return createTopic(input.conversationId, ctx.user.id, input.name);
+    }),
+});
+
 const foldersRouter = router({
   list: protectedProcedure.query(({ ctx }) => listFolders(ctx.user.id)),
 
@@ -693,6 +715,7 @@ export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
   chat: chatRouter,
+  topics: topicsRouter,
   folders: foldersRouter,
   files: filesRouter,
   assistant: assistantRouter,

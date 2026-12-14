@@ -22,6 +22,7 @@ import { canModerateMessages, canPost, directKeyFor, getMembership, isAdminRole,
 import { formatLastSeen, isOnline, typingUserIds } from "./presence";
 import { displayNameForViewer, findDirectContactIds, hasPhoneFallbackName, HIDDEN_PHONE_DISPLAY_NAME } from "./privacy";
 import { attachmentKindMatches, isChatAttachmentKeyFor } from "./storage";
+import { assertTopicInConversation } from "./topics";
 import { isBlockedBetween } from "./safety";
 
 export const MAX_PINNED = 3;
@@ -276,6 +277,7 @@ export type MessageView = {
   attachmentSize: number | null;
   fileToken: string | null;
   durationSec: number | null;
+  topicId: number | null;
   replyTo: { id: number; body: string; senderName: string | null } | null;
   forwardedFromTitle: string | null;
   pinned: boolean;
@@ -291,7 +293,7 @@ export type MessageView = {
 export async function getMessages(
   conversationId: number,
   userId: number,
-  options: { beforeId?: number; limit?: number } = {}
+  options: { beforeId?: number; limit?: number; topicId?: number | null } = {}
 ): Promise<{ messages: MessageView[]; hasMore: boolean }> {
   const membership = await getMembership(conversationId, userId);
   if (!membership) throw new Error("Você não participa desta conversa");
@@ -307,9 +309,20 @@ export async function getMessages(
     peerReadMessageId = peerReadRows[0]?.lastReadMessageId ?? 0;
   }
   const limit = Math.min(Math.max(options.limit ?? PAGE_SIZE, 1), 100);
-  const where = options.beforeId
-    ? and(eq(messages.conversationId, conversationId), lt(messages.id, options.beforeId))
-    : eq(messages.conversationId, conversationId);
+  // In groups, `topicId: null` means the "Geral" tab; undefined means every
+  // message (used by callers that do not know about topics, e.g. the app).
+  const topicFilter =
+    membership.conversation.kind === "group" && options.topicId !== undefined
+      ? options.topicId === null
+        ? isNull(messages.topicId)
+        : eq(messages.topicId, options.topicId)
+      : undefined;
+  const where = and(
+    options.beforeId
+      ? and(eq(messages.conversationId, conversationId), lt(messages.id, options.beforeId))
+      : eq(messages.conversationId, conversationId),
+    ...(topicFilter ? [topicFilter] : [])
+  );
 
   const rows = await d
     .select({
@@ -413,6 +426,7 @@ export async function getMessages(
           ? signFileToken(message.id, userId)
           : null,
       durationSec: message.durationSec,
+      topicId: message.topicId ?? null,
       replyTo: reply
         ? {
             id: reply.message.id,
@@ -656,6 +670,7 @@ type SendInput = {
   attachmentMime?: string | null;
   attachmentSize?: number | null;
   durationSec?: number | null;
+  topicId?: number | null;
   replyToId?: number | null;
 };
 
@@ -675,6 +690,11 @@ export async function sendMessage(userId: number, input: SendInput): Promise<{ i
 
   const body = input.body?.trim() || null;
   const kind = input.kind ?? "text";
+  if (input.topicId != null) {
+    if (membership.conversation.kind !== "group")
+      throw new Error("Tópicos existem apenas em grupos");
+    await assertTopicInConversation(input.conversationId, input.topicId);
+  }
   if (!body && !input.attachmentKey) throw new Error("Escreva uma mensagem");
   if (body && body.length > 4000) throw new Error("Mensagem muito longa (máx. 4000)");
   if (kind !== "text" && !input.attachmentKey) throw new Error("Anexo inválido");
@@ -709,6 +729,7 @@ export async function sendMessage(userId: number, input: SendInput): Promise<{ i
     attachmentMime: input.attachmentMime ?? null,
     attachmentSize: input.attachmentSize ?? null,
     durationSec: input.durationSec ?? null,
+    topicId: input.topicId ?? null,
     replyToId: input.replyToId ?? null,
     createdAt: sentAt,
     expiresAt: messageExpiresAt(membership.conversation.disappearingTtlSeconds, sentAt),

@@ -52,6 +52,7 @@ export function Composer({
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const stickerInputRef = useRef<HTMLInputElement | null>(null);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
@@ -259,6 +260,9 @@ export function Composer({
             <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
               <ImageIcon className="mr-2 h-4 w-4" /> Foto ou vídeo
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => stickerInputRef.current?.click()}>
+              <ImageIcon className="mr-2 h-4 w-4" /> Figurinha ou GIF do dispositivo
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
               <Paperclip className="mr-2 h-4 w-4" /> Documento
             </DropdownMenuItem>
@@ -282,6 +286,17 @@ export function Composer({
           onChange={event => {
             const file = event.target.files?.[0];
             if (file) void handleFile(file);
+          }}
+        />
+        <input
+          ref={stickerInputRef}
+          type="file"
+          accept="image/gif,image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            if (file) void handleFile(file);
+            event.currentTarget.value = "";
           }}
         />
 

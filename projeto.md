@@ -29,7 +29,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 | 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Pendente. |
 | 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Pendente. |
 | 8 | Reprodução de áudio em 1×, 1,5× e 2× | Concluída na base; commit `f4e57b7` já incluía controles web e Android. Validada nesta rodada; transcrição fica para depois, sem provedor externo. |
-| 9 | Figurinhas e GIFs enviados como arquivos | Pendente. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
+| 9 | Figurinhas e GIFs enviados como arquivos | Concluída em web e Android: seleção de arquivos locais, upload privado existente (limite 25 MB) e exibição de GIF animado no Android. Sem catálogo ou serviço externo; sem mudança no backend/storage. |
 | 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |
 | 11 | Controles administrativos adicionais, reversíveis | Pendente. Não incluir exportação de conversas de usuários. |
 | 12 | Criptografia ponta a ponta (E2E) | Projeto separado. Não implementar criptografia caseira nem alegar proteção antes de protocolo auditado, gestão de chaves e compatibilidade; o histórico atual não fica protegido retroativamente. |
@@ -51,6 +51,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Opção 5: typechecks web/Android, 48 testes automatizados (2 de integração ignorados), builds web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview e health responderam HTTP 200; fixtures foram removidas.
 - Correção de Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram após permitir seleção de imagens/vídeos e acrescentar reprodução com `expo-video`. Ainda falta validar a exibição de fotos por outra conta; o Preview abriu sem sessão autenticada nesta rodada.
 - Opção 8: `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android` passaram. A build emitiu apenas avisos conhecidos sobre o script `/api/platform/config.js` e chunks maiores que 500 kB; não foi feito smoke test de reprodução autenticado.
+- Opção 9: `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Não foram necessárias migrations nem mudanças de backend/storage. A exportação valida o bundle, mas não substitui teste manual em dispositivo Android físico.
 
 ## Migrations e backups locais
 

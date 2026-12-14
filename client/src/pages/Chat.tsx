@@ -279,8 +279,10 @@ export default function Chat() {
           conversations={conversations}
           activeId={activeId}
           loading={conversationsQuery.isLoading}
+          loadError={conversationsQuery.isError}
           onSelect={openConversation}
           onOpenContacts={() => setContactsOpen(true)}
+          onRetry={() => { void conversationsQuery.refetch(); }}
           onNewGroup={() => setCreateMode("group")}
           onNewChannel={() => setCreateMode("channel")}
           onJoin={() => setJoinOpen(true)}

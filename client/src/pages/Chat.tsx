@@ -93,12 +93,6 @@ export default function Chat() {
     setDetailsOpen(false);
   }, [activeId]);
 
-  useEffect(() => {
-    if (conversationsQuery.isSuccess && activeId === null && conversations.length > 0) {
-      setActiveId(conversations[0].id);
-    }
-  }, [activeId, conversations, conversationsQuery.isSuccess]);
-
   // Mark the open conversation as read shortly after new messages arrive.
   useEffect(() => {
     if (!activeId || !messages.length) return;
@@ -317,7 +311,10 @@ export default function Chat() {
             }}
             typingNames={typingNames}
             meId={user.id}
-            onBack={() => setMobileChat(false)}
+            onBack={() => {
+              setMobileChat(false);
+              setActiveId(null);
+            }}
             onOpenDetails={() => setDetailsOpen(open => !open)}
             onOpenAssistant={() => setAssistantOpen(true)}
             searchOpen={searchOpen}

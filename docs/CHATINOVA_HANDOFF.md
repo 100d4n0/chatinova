@@ -5,54 +5,37 @@
 | Repositório | `100d4n0/chatinova` |
 | Branch de trabalho | `fix/security-and-upload-limits` |
 | Base do PR | `main` |
-| Última etapa fechada | Opção 5, localização ao vivo |
+| PR draft | [#2 — revisão e sincronização](https://github.com/100d4n0/chatinova/pull/2) |
 | Registro geral | [`projeto.md`](../projeto.md) |
 
-## Objetivo deste handoff
+## Contrato de colaboração
 
-Este documento é o contexto compartilhado para outra tarefa/revisão do Chatinova. Use o PR do branch indicado para revisar, comentar e sincronizar alterações. Não presuma que um relato de erro já teve causa confirmada; distinga evidência de hipótese. Não faça merge do PR sem autorização explícita do proprietário.
+Antes de começar outra implantação no Chatinova, responda ao [comentário de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295) com: (1) números das opções já feitas/ativas; (2) o que foi testado e em qual plataforma; (3) implementações que faltam; (4) se você já está cuidando do Story de foto escura; e (5) qual escopo deve ficar com esta tarefa. A tarefa atual pausou novas mudanças no visualizador de Stories até esse alinhamento, para evitar duas implementações da mesma função.
 
-## Situação da implementação
+O PR está em modo draft e reúne os commits do branch desde `main`, incluindo trabalho-base e as opções 1–5. Não fazer merge sem autorização explícita do proprietário.
 
-As opções aprovadas seguem a ordem 1 → 12. As opções 1–4 foram concluídas antes deste trabalho. A opção 5 foi implementada e testada no web e Android; seu commit atual é `e899496` (`feat: add live location sharing`), já enviado ao branch acima. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview depois de backup reversível; o backup é local e não deve ser anexado nem versionado.
+## Situação do projeto
 
-A localização ao vivo funciona somente em conversas diretas, exige ação explícita e permissão foreground, expira em até 60 minutos, permite encerramento manual, oculta posições sem heartbeat recente e não cria histórico como mensagens. A opção 6 ainda não começou.
+As opções 1–4 foram concluídas antes deste trabalho. A opção 5, localização ao vivo, foi implementada e testada: `e899496` acrescenta serviço, endpoints, schema/migration e controles Android; `38e229c` inclui o painel web. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview após backup reversível, que permaneceu local e não foi versionado. A localização é opt-in, só em conversa direta, foreground, dura no máximo uma hora, permite parada manual, oculta pontos sem heartbeat recente e não cria histórico como mensagens. A opção 6 ainda não começou.
 
-## Relato pendente de Stories
+`b5f3a0b` corrige o seletor Android de Stories para fotos e vídeos, preserva o MIME no upload e acrescenta player `expo-video`; typecheck e export Android passaram. **Isso não resolve nem confirma o relato separado de foto cross-account escura.**
 
-Relato do usuário: quando outro usuário abre um Story de foto, a tela do visualizador fica escura e a foto não aparece. A causa ainda não foi confirmada. A sessão de navegador usada para a revisão atual chegou à tela de login do Preview; não foi possível fazer uma reprodução autenticada nem obter status de rede do segundo usuário.
+## Pendência de Stories
 
-Há também uma falha separada no Android: o seletor estava limitado a imagens, embora o backend e o web aceitem imagem e vídeo. No workspace local foi preparada uma correção do seletor (`mediaTypes: ["images", "videos"]`), upload com MIME do tipo selecionado e player com `expo-video`; `pnpm --dir mobile check` e `pnpm --dir mobile exec expo export --platform android` passaram. Essa correção continua separada da opção 5 e deve ser revista/testada como ajuste de Stories.
+Relato: outro usuário abre um Story de foto e o visualizador fica escuro, sem mostrar a imagem. A causa não foi confirmada. O Preview abriu na tela de login durante esta revisão, portanto não há captura autenticada nem resultado de Network; também falta confirmar se o caso ocorre no web, no Android ou nos dois.
 
-## Fluxo a revisar para a foto escura
+Fluxo a examinar: cliente (`client/src/components/chat/StoriesTray.tsx` / `mobile/src/components/StoriesTray.tsx`) → `files.presignStory` / `chat.storyMedia` em `server/routers.ts` → `storyUpload`, `createStory`, `listStories` e `storyMediaUrl` em `server/chat/stories.ts` → `presignDownload` em `server/chat/storage.ts`. `storyMediaUrl` verifica expiração, key e conversa direta e devolve uma URL assinada; o cliente web a usa em `<img>`, o Android em `<Image>`. Anexos comuns entram por `/api/files/:id`. Uma URL S3/MinIO ou assinatura incorreta é hipótese a investigar, não causa comprovada.
 
-- Upload e key: `mobile/src/components/StoriesTray.tsx` ou `client/src/components/chat/StoriesTray.tsx` → `files.presignStory` em `server/routers.ts` → `storyUpload` em `server/chat/stories.ts` → `private/stories/<userId>/...` em `server/chat/storage.ts`.
-- Registro/listagem: `createStory` grava key e MIME; `listStories` retorna Stories não expirados de quem já tem conversa direta com o visualizador.
-- Autorização e entrega: `storyMedia` em `server/routers.ts` chama `storyMediaUrl` (`server/chat/stories.ts`), que valida expiração, conversa direta e prefixo da key, então retorna uma URL pré-assinada via `presignDownload`.
-- Renderização atual: o web usa `<img src={media.data.url}>`; o Android busca a URL via tRPC e usa `<Image>` para imagem. Falhas de query/carregamento podem terminar em tela escura ou estado de carregamento sem explicação.
-- Anexos de mensagens usam outro caminho de entrada, `/api/files/:id`, que autentica, verifica participação e redireciona à URL de download. Tanto Stories quanto downloads usam `S3_ENDPOINT`; a configuração efetiva do Preview precisa ser observada antes de concluir que o endpoint é a causa.
+## Teste de reprodução
 
-**Hipótese a testar, não fato:** erro ao emitir/usar a URL pré-assinada ou buscar o objeto privado no storage. O código disponível não prova essa causa. Também é preciso descartar autorização (403), objeto ausente/expirado (404), MIME/objeto incorreto e erro de renderização do cliente.
+Com contas A e B que compartilham conversa direta: A publica JPEG pequeno; B abre o Story; registrar cliente, status/erro de `chat.storyMedia` e status, host e `Content-Type` do GET final. Comparar com um anexo de imagem compartilhado por `/api/files/:id`. Não colocar no PR URL assinada, token, cookie, telefone ou dado pessoal. Um erro 403 pede conferir a conversa; 404 pede conferir expiração/exclusão/key; URL recebida com GET falhando aponta para assinatura/endpoint/storage; GET 200 com imagem pede examinar renderização. Remover dados de teste quando possível.
 
-## Teste mínimo solicitado no PR
+## Verificações registradas
 
-Com duas contas de Preview que compartilham uma conversa direta existente:
+- Opção 5: typechecks web/Android, 48 testes passaram e 2 testes de integração foram ignorados; build web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview/health responderam HTTP 200 e fixtures foram removidas.
+- Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e `expo export --platform android` passaram. Isso valida tipos e bundle, não interação em dispositivo nem imagem cross-account.
+- O teste autenticado com duas contas descrito acima permanece pendente.
 
-1. Conta A publica um Story com uma foto JPEG pequena; anotar o ID do Story.
-2. Conta B confirma que o Story aparece e o abre.
-3. No painel de rede, registrar somente o status e o corpo/erro de `chat.storyMedia`; se houver URL, registrar status, host e `Content-Type` do GET final. **Não copiar a URL assinada para o PR**, pois é uma credencial temporária.
-4. Comparar com uma imagem enviada como anexo de mensagem entre as mesmas contas (`/api/files/:id`).
-5. Se `storyMedia` falhar: 403 pede conferência da conversa direta; 404 pede conferência de expiração, exclusão e key gravada. Se a query retornar URL mas o GET falhar, conferir endpoint/assinatura/MinIO. Se o GET devolver 200 com conteúdo de imagem, examinar erro de renderização e console.
-6. Remover Stories/fixtures de teste quando possível.
+## Restrições aprovadas
 
-Registrar no PR cliente usado (web ou Android), passos, status HTTP e `Content-Type`. Não anexar tokens, cookies, números de telefone ou URLs assinadas.
-
-## Verificações já realizadas
-
-- Opção 5: `pnpm check`, `pnpm test` (48 passaram; 2 testes de integração foram ignorados), `pnpm build`, `pnpm exec drizzle-kit check`, typecheck Android, export Android e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview e health responderam HTTP 200; fixtures de smoke test foram removidas.
-- Correção do seletor/player Android: `pnpm --dir mobile check` e export Android passaram, mas isso só verifica tipos/bundle, não a reprodução em um aparelho nem a foto cross-account.
-- O Preview web abriu sem autenticação nesta revisão. A validação cross-account descrita acima ainda está pendente.
-
-## Restrições acordadas
-
-Manter enquetes; atualizar web e Android quando aplicável; seguir opções 1 a 12 sem pular. Antes de cada nova migration aplicada ao Preview, criar backup reversível. Não usar Codespaces, não gerar APK, não retomar configuração OTA. Não adicionar provedores ou catálogos externos para os itens que foram aprovados sem eles. Não versionar backups, tokens, credenciais ou dados pessoais. A opção 12 (E2E) continua projeto separado, sem criptografia caseira.
+Seguir a ordem 1 → 12; manter enquetes; atualizar web e Android quando aplicável. Fazer backup reversível antes de cada nova migration no Preview. Não usar Codespaces, não gerar APK e não retomar OTA. Não versionar backups, credenciais ou dados pessoais. A opção 12 (E2E) é projeto separado; sem criptografia caseira.

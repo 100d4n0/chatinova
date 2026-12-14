@@ -3,20 +3,20 @@
 | Campo | Valor |
 |---|---|
 | Repositório | `100d4n0/chatinova` |
-| Branch de trabalho | `fix/security-and-upload-limits` |
-| Base do PR | `main` |
-| PR draft | [#2 — revisão e sincronização](https://github.com/100d4n0/chatinova/pull/2) |
+| Branch de trabalho | `manus/audio-speed` |
+| Base do PR | `fix/security-and-upload-limits` |
+| PR | [#4 — opções 8–10](https://github.com/100d4n0/chatinova/pull/4), aberto para revisão |
 | Registro geral | [`projeto.md`](../projeto.md) |
 
 ## Contrato de colaboração
 
 Antes de começar outra implantação no Chatinova, responda ao [comentário de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295) com: (1) números das opções já feitas/ativas; (2) o que foi testado e em qual plataforma; (3) implementações que faltam; (4) se você já está cuidando do Story de foto escura; e (5) qual escopo deve ficar com esta tarefa. A tarefa atual pausou novas mudanças no visualizador de Stories até esse alinhamento, para evitar duas implementações da mesma função.
 
-O PR está em modo draft e reúne os commits do branch desde `main`, incluindo trabalho-base e as opções 1–5. Não fazer merge sem autorização explícita do proprietário.
+O PR #4 reúne esta etapa desde `fix/security-and-upload-limits`; não fazer merge sem autorização explícita do proprietário. O PR draft #2 permanece como registro histórico da coordenação anterior.
 
 ## Situação do projeto
 
-As opções 1–4 foram concluídas antes deste trabalho. A opção 5, localização ao vivo, foi implementada e testada: `e899496` acrescenta serviço, endpoints, schema/migration e controles Android; `38e229c` inclui o painel web. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview após backup reversível, que permaneceu local e não foi versionado. A localização é opt-in, só em conversa direta, foreground, dura no máximo uma hora, permite parada manual, oculta pontos sem heartbeat recente e não cria histórico como mensagens. A opção 6 ainda não começou.
+As opções 1–4 foram concluídas antes deste trabalho. A opção 5, localização ao vivo, foi implementada e testada: `e899496` acrescenta serviço, endpoints, schema/migration e controles Android; `38e229c` inclui o painel web. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview após backup reversível, que permaneceu local e não foi versionado. A localização é opt-in, só em conversa direta, foreground, dura no máximo uma hora, permite parada manual, oculta pontos sem heartbeat recente e não cria histórico como mensagens. As opções 6 e 7 seguem em trabalho/PR separado; não duplicar suas alterações nesta branch.
 
 `b5f3a0b` corrige o seletor Android de Stories para fotos e vídeos, preserva o MIME no upload e acrescenta player `expo-video`; typecheck e export Android passaram. **Isso não resolve nem confirma o relato separado de foto cross-account escura.**
 
@@ -39,3 +39,9 @@ Com contas A e B que compartilham conversa direta: A publica JPEG pequeno; B abr
 ## Restrições aprovadas
 
 Seguir a ordem 1 → 12; manter enquetes; atualizar web e Android quando aplicável. Fazer backup reversível antes de cada nova migration no Preview. Não usar Codespaces, não gerar APK e não retomar OTA. Não versionar backups, credenciais ou dados pessoais. A opção 12 (E2E) é projeto separado; sem criptografia caseira.
+
+## Opções 8–10 na branch atual
+
+As opções 8 e 9 foram validadas e registradas em `projeto.md`; a opção 10 agora oferece exportação JSON iniciada pela própria pessoa no web e Android. O endpoint é protegido por sessão, limita a frequência e não persiste o arquivo. Inclui perfil próprio e conversas em que a pessoa ainda participa; mensagens ocultas por ela, apagadas, expiradas e eventos de sistema não entram. O JSON não contém anexos, bytes, chaves/URLs, nomes de arquivo, MIME, IDs internos de conversas/mensagens nem listas identificadas de votantes. Reações e votos aparecem apenas em totais agregados; a escolha própria em enquetes pode aparecer pelo rótulo.
+
+Verificações da opção 10: `pnpm check`, `pnpm test` (55 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Não houve migration, smoke test autenticado no Preview ou teste manual em dispositivo Android. Não fazer merge sem autorização explícita.

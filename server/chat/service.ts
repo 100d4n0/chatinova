@@ -288,11 +288,12 @@ export type MessageView = {
 export async function getMessages(
   conversationId: number,
   userId: number,
-  options: { beforeId?: number; limit?: number } = {}
+  options: { beforeId?: number; limit?: number; now?: Date } = {}
 ): Promise<{ messages: MessageView[]; hasMore: boolean }> {
   const membership = await getMembership(conversationId, userId);
   if (!membership) throw new Error("Você não participa desta conversa");
 
+  const now = options.now ?? new Date();
   const d = await db();
   let peerReadMessageId = 0;
   if (membership.conversation.kind === "direct") {
@@ -320,7 +321,7 @@ export async function getMessages(
     .from(messages)
     .leftJoin(hiddenMessages, and(eq(hiddenMessages.messageId, messages.id), eq(hiddenMessages.userId, userId)))
     .leftJoin(users, eq(users.id, messages.senderId))
-    .where(and(where, isNull(hiddenMessages.id), unexpiredMessages()))
+    .where(and(where, isNull(hiddenMessages.id), unexpiredMessages(now)))
     .orderBy(desc(messages.id))
     .limit(limit + 1);
 
@@ -382,7 +383,7 @@ export async function getMessages(
         .select({ message: messages, senderName: users.name, senderUsername: users.username, senderPhone: users.phone, senderHidePhoneFromNonContacts: users.hidePhoneFromNonContacts })
         .from(messages)
         .leftJoin(users, eq(users.id, messages.senderId))
-        .where(and(inArray(messages.id, replyIds), unexpiredMessages()))
+        .where(and(inArray(messages.id, replyIds), unexpiredMessages(now)))
     : [];
   const replyMap = new Map(replyRows.map(row => [row.message.id, row]));
   const directContactIds = await findDirectContactIds(d, userId, [...page.map(row => row.message.senderId), ...replyRows.map(row => row.message.senderId)].filter((id): id is number => id !== null));

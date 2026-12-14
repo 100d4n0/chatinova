@@ -20,7 +20,15 @@ import type {
   PublicUser,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Check, Copy, Loader2, Search, Upload, X } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Download,
+  Loader2,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -587,6 +595,36 @@ export function ProfileDialog({
     onSuccess: () => toast.success("As outras sessões foram encerradas"),
     onError: error => toast.error(error.message),
   });
+  const exportData = trpc.auth.exportData.useMutation();
+  const downloadExport = async () => {
+    if (
+      !window.confirm(
+        "Gerar uma exportação pontual do seu perfil e das conversas que você ainda pode acessar? O arquivo não inclui anexos e não serve como backup nem pode restaurar a conta."
+      )
+    )
+      return;
+    try {
+      const data = await exportData.mutateAsync();
+      const blob = new Blob([JSON.stringify(data, null, 2)], {
+        type: "application/json;charset=utf-8",
+      });
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `chatinova-exportacao-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      toast.success("Exportação JSON baixada neste dispositivo");
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Não foi possível exportar seus dados"
+      );
+    }
+  };
   useEffect(() => {
     setName(
       account.phone &&
@@ -753,6 +791,28 @@ export function ProfileDialog({
               onCheckedChange={setHidePhoneFromNonContacts}
               aria-label="Ocultar telefone de quem não tem conversa direta"
             />
+          </div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] px-3 py-3">
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-medium">Exportar meus dados</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+                Gera um JSON pontual com seu perfil e conversas acessíveis; mensagens ocultas, apagadas, expiradas, eventos de sistema e anexos ficam de fora. Não é backup.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="shrink-0 border-cyan-200/15 text-[11px]"
+              disabled={exportData.isPending}
+              onClick={() => void downloadExport()}
+            >
+              {exportData.isPending ? (
+                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="mr-2 h-3.5 w-3.5" />
+              )}
+              {exportData.isPending ? "Preparando…" : "Baixar JSON"}
+            </Button>
           </div>
           <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-300/10 bg-rose-300/[0.03] px-3 py-3">
             <div className="min-w-0">

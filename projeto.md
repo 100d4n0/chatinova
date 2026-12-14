@@ -4,14 +4,14 @@
 
 ## Projeto
 
-Chatinova é um aplicativo de mensagens para web e Android. O repositório principal é `100d4n0/chatinova`, no branch de trabalho `fix/security-and-upload-limits`. O Preview atual é [abrir Chatinova Preview](https://3000-iufd0v20nzl93srsjl0cf-2866da14.us5.manus.computer/); o [PR draft #2](https://github.com/100d4n0/chatinova/pull/2) serve como handoff de revisão.
+Chatinova é um aplicativo de mensagens para web e Android. O repositório principal é `100d4n0/chatinova`; esta etapa está no branch `manus/audio-speed`, com o [PR #4](https://github.com/100d4n0/chatinova/pull/4) aberto contra `fix/security-and-upload-limits`, sem merge. O Preview atual é [abrir Chatinova Preview](https://3000-iufd0v20nzl93srsjl0cf-2866da14.us5.manus.computer/).
 
 Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRPC no servidor, Drizzle ORM com MySQL e aplicativo Android feito em React Native/Expo. Há infraestrutura opcional relacionada a Redis, MinIO e LiveKit. O código web e Android deve ser atualizado quando a função se aplicar aos dois clientes.
 
 ## Regras de trabalho
 
 - Implementar e testar na ordem aprovada: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12. Não pular etapas.
-- Fazer um commit por etapa e enviar ao branch `fix/security-and-upload-limits`; não alterar os branches de backup.
+- Fazer um commit por etapa e enviar ao branch de trabalho atual `manus/audio-speed`; não alterar os branches de backup nem fazer merge sem autorização.
 - Testar no Preview e executar verificações web, Android e migrations pertinentes.
 - Antes de aplicar cada migration ao Preview, gerar backup reversível do banco. Não publicar backups nem credenciais no GitHub.
 - Não usar Codespaces. Não gerar APK. A configuração OTA foi dispensada e não será retomada.
@@ -30,7 +30,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 | 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Pendente. |
 | 8 | Reprodução de áudio em 1×, 1,5× e 2× | Concluída na base; commit `f4e57b7` já incluía controles web e Android. Validada nesta rodada; transcrição fica para depois, sem provedor externo. |
 | 9 | Figurinhas e GIFs enviados como arquivos | Concluída em web e Android: seleção de arquivos locais, upload privado existente (limite 25 MB) e exibição de GIF animado no Android. Sem catálogo ou serviço externo; sem mudança no backend/storage. |
-| 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |
+| 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Implementada para web e Android. Exportação pontual, sem anexos, não restaurável; somente perfil próprio e mensagens visíveis das conversas atuais. |
 | 11 | Controles administrativos adicionais, reversíveis | Pendente. Não incluir exportação de conversas de usuários. |
 | 12 | Criptografia ponta a ponta (E2E) | Projeto separado. Não implementar criptografia caseira nem alegar proteção antes de protocolo auditado, gestão de chaves e compatibilidade; o histórico atual não fica protegido retroativamente. |
 
@@ -52,6 +52,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Correção de Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram após permitir seleção de imagens/vídeos e acrescentar reprodução com `expo-video`. Ainda falta validar a exibição de fotos por outra conta; o Preview abriu sem sessão autenticada nesta rodada.
 - Opção 8: `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android` passaram. A build emitiu apenas avisos conhecidos sobre o script `/api/platform/config.js` e chunks maiores que 500 kB; não foi feito smoke test de reprodução autenticado.
 - Opção 9: `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Não foram necessárias migrations nem mudanças de backend/storage. A exportação valida o bundle, mas não substitui teste manual em dispositivo Android físico.
+- Opção 10: `pnpm check`, `pnpm test` (55 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Testes novos cobrem projeção sem anexos/IDs de terceiros, autenticação, escopo da identidade, `no-store` e rate limit. Sem migration; não foi feito smoke test autenticado no Preview nem teste manual em aparelho.
 
 ## Migrations e backups locais
 
@@ -72,7 +73,7 @@ Os backups pertencem ao ambiente de trabalho e não são anexados a commits. Man
 
 ## Próximas ações imediatas
 
-1. Aguardar a outra tarefa listar no PR #2 quais opções já está implementando/testando e o que falta; não iniciar trabalho sobreposto. A pergunta está em [comentário de coordenação](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295).
-2. Depois de alinhar a responsabilidade, fechar a falha de foto escura em Story ou assumir a próxima opção ainda não atribuída, sem duplicar alterações.
-3. Para a foto escura, registrar no PR status de `chat.storyMedia`, GET final e comparação com anexo, sem URLs assinadas ou credenciais.
-4. Seguir a ordem aprovada até a opção 12 e manter este arquivo atualizado; a opção 5 já está implementada e testada.
+1. Aguardar revisão do [PR #4](https://github.com/100d4n0/chatinova/pull/4); não fazer merge sem autorização explícita.
+2. Coordenar com a tarefa/PR separado das opções 6 e 7 antes de qualquer trabalho que possa se sobrepor; não mexer em Stories nesta etapa.
+3. A falha de foto escura em Story continua pendente e exige o teste autenticado de duas contas descrito em `docs/CHATINOVA_HANDOFF.md`.
+4. Seguir a ordem aprovada até a opção 12 e manter este arquivo atualizado.

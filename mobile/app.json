@@ -13,7 +13,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "O Chatinova usa suas fotos somente quando você escolhe uma imagem de perfil."
+          "photosPermission": "O Chatinova acessa suas fotos e vídeos somente quando você escolhe mídia de perfil ou de um Story."
         }
       ],
       [
@@ -28,11 +28,14 @@
           "locationWhenInUsePermission": "Compartilhe sua localização ao vivo enquanto usa o Chatinova em uma conversa direta."
         }
       ],
-      "expo-notifications"
+      "expo-notifications",
+      "expo-video"
     ],
     "android": {
       "package": "com.nexochat.mobile",
-      "permissions": ["android.permission.POST_NOTIFICATIONS"]
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ]
     },
     "experiments": {
       "typedRoutes": true

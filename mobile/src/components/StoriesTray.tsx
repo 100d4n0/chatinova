@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { VideoView, useVideoPlayer } from "expo-video";
 import { colors } from "./ui";
 import { trpc } from "../lib/api";
 
@@ -8,11 +9,18 @@ type Story = { id: number; kind: "text" | "image" | "video"; body: string | null
 type StoryGroup = { user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Story[] };
 const MAX_BYTES = 25 * 1024 * 1024;
 
+function StoryVideo({ source }: { source: string }) {
+  const player = useVideoPlayer(source, videoPlayer => {
+    videoPlayer.play();
+  });
+  return <VideoView player={player} nativeControls contentFit="contain" style={{ width: "100%", height: "72%" }} />;
+}
+
 export function StoriesTray() {
   const [groups, setGroups] = useState<StoryGroup[]>([]);
   const [composer, setComposer] = useState(false);
   const [body, setBody] = useState("");
-  const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [mediaAsset, setMediaAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<{ group: number; index: number } | null>(null);
   const [mediaUrl, setMediaUrl] = useState("");
@@ -33,38 +41,49 @@ export function StoriesTray() {
     return () => { alive = false; };
   }, [currentStory?.id]);
 
-  const choosePhoto = async () => {
+  const chooseMedia = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) return Alert.alert("Permissão necessária", "Permita acesso às fotos para escolher uma imagem.");
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.85 });
-    if (!result.canceled) setPhoto(result.assets[0] ?? null);
+    if (!permission.granted) return Alert.alert("Permissão necessária", "Permita acesso às fotos e vídeos para escolher a mídia do Story.");
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images", "videos"], quality: 0.85 });
+    if (!result.canceled) setMediaAsset(result.assets[0] ?? null);
   };
 
   const publish = async () => {
-    if (!body.trim() && !photo) return Alert.alert("Story vazio", "Escreva algo ou escolha uma foto.");
+    if (!body.trim() && !mediaAsset) return Alert.alert("Story vazio", "Escreva algo ou escolha uma foto/vídeo.");
     setBusy(true);
     try {
       let attachmentKey: string | undefined;
       let attachmentMime: string | undefined;
-      if (photo) {
-        const mime = photo.mimeType?.startsWith("image/") ? photo.mimeType : "image/jpeg";
-        const response = await fetch(photo.uri);
+      if (mediaAsset) {
+        const isVideo = mediaAsset.type === "video" || Boolean(mediaAsset.mimeType?.toLowerCase().startsWith("video/"));
+        const mime = mediaAsset.mimeType?.toLowerCase() || (isVideo ? "video/mp4" : "image/jpeg");
+        if ((!mime.startsWith("image/") && !mime.startsWith("video/")) || mime === "image/svg+xml") {
+          throw new Error("Escolha uma foto ou vídeo compatível.");
+        }
+        const fileName = mediaAsset.fileName || (isVideo ? "story.mp4" : "story.jpg");
+        const response = await fetch(mediaAsset.uri);
         const blob = await response.blob();
-        const size = blob.size || photo.fileSize || 0;
-        if (!size || size > MAX_BYTES) throw new Error("A foto pode ter até 25 MB.");
-        const signed = await trpc.files.presignStory.mutate({ fileName: photo.fileName || "story.jpg", mimeType: mime, size });
+        const size = blob.size || mediaAsset.fileSize || 0;
+        if (!size || size > MAX_BYTES) throw new Error("A foto ou vídeo pode ter até 25 MB.");
+        const signed = await trpc.files.presignStory.mutate({ fileName, mimeType: mime, size });
         const form = new FormData();
         Object.entries(signed.uploadFields as Record<string, string>).forEach(([key, value]) => form.append(key, value));
-        form.append("file", { uri: photo.uri, name: photo.fileName || "story.jpg", type: mime } as any);
+        form.append("file", { uri: mediaAsset.uri, name: fileName, type: mime } as any);
         const uploaded = await fetch(signed.uploadUrl, { method: "POST", body: form });
-        if (!uploaded.ok) throw new Error("Não foi possível enviar a foto.");
+        if (!uploaded.ok) throw new Error("Não foi possível enviar a foto ou o vídeo.");
         attachmentKey = signed.key;
         attachmentMime = signed.mimeType;
       }
       await trpc.chat.createStory.mutate({ body: body.trim() || undefined, attachmentKey, attachmentMime });
-      setBody(""); setPhoto(null); setComposer(false); await load();
-    } catch (error: any) { Alert.alert("Não foi possível publicar", error?.message || "Tente novamente."); }
-    finally { setBusy(false); }
+      setBody("");
+      setMediaAsset(null);
+      setComposer(false);
+      await load();
+    } catch (error: any) {
+      Alert.alert("Não foi possível publicar", error?.message || "Tente novamente.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const advance = () => {
@@ -93,22 +112,35 @@ export function StoriesTray() {
           <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800", marginBottom: 6 }}>Novo Story</Text>
           <Text style={{ color: colors.muted, marginBottom: 14 }}>Visível por 24 horas para pessoas com quem você já tem conversa direta.</Text>
           <TextInput value={body} onChangeText={setBody} maxLength={500} multiline placeholder="Escreva algo…" placeholderTextColor={colors.muted} style={{ minHeight: 100, color: colors.text, backgroundColor: "#071629", borderRadius: 12, padding: 12, textAlignVertical: "top" }} />
-          <Pressable onPress={() => void choosePhoto()} style={{ padding: 12 }}><Text style={{ color: colors.cyan }}>{photo ? `Foto: ${photo.fileName || "selecionada"}` : "＋ Adicionar foto (até 25 MB)"}</Text></Pressable>
+          <Pressable disabled={busy} onPress={() => void chooseMedia()} style={{ padding: 12, opacity: busy ? 0.5 : 1 }}>
+            <Text style={{ color: colors.cyan }}>{mediaAsset ? `${mediaAsset.type === "video" ? "Vídeo" : "Foto"}: ${mediaAsset.fileName || "selecionada"}` : "＋ Adicionar foto ou vídeo (até 25 MB)"}</Text>
+          </Pressable>
           <Pressable disabled={busy} onPress={() => void publish()} style={{ backgroundColor: colors.cyan, borderRadius: 12, padding: 13, alignItems: "center", opacity: busy ? 0.6 : 1 }}><Text style={{ color: "#04121f", fontWeight: "800" }}>{busy ? "Publicando…" : "Publicar"}</Text></Pressable>
-          <Pressable onPress={() => setComposer(false)} style={{ padding: 12, alignItems: "center" }}><Text style={{ color: colors.muted }}>Cancelar</Text></Pressable>
+          <Pressable disabled={busy} onPress={() => setComposer(false)} style={{ padding: 12, alignItems: "center" }}><Text style={{ color: colors.muted }}>Cancelar</Text></Pressable>
         </View>
       </View>
     </Modal>
 
     <Modal visible={Boolean(active && currentStory)} transparent animationType="fade" onRequestClose={() => setActive(null)}>
-      <Pressable onPress={advance} style={{ flex: 1, backgroundColor: "rgba(0,0,0,.94)", alignItems: "center", justifyContent: "center", padding: 20 }}>
+      <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,.94)", alignItems: "center", justifyContent: "center", padding: 20 }}>
         {currentGroup && <Text style={{ color: "white", fontWeight: "700", marginBottom: 18 }}>{currentGroup.user.name}</Text>}
-        {currentStory?.kind === "text" ? <Text style={{ color: "white", fontSize: 25, textAlign: "center" }}>{currentStory.body}</Text> : mediaUrl ? <Image source={{ uri: mediaUrl }} resizeMode="contain" style={{ width: "100%", height: "75%" }} /> : <Text style={{ color: "white" }}>Carregando mídia…</Text>}
+        {currentStory?.kind === "text" ? (
+          <Text style={{ color: "white", fontSize: 25, textAlign: "center" }}>{currentStory.body}</Text>
+        ) : !mediaUrl ? (
+          <Text style={{ color: "white" }}>Carregando mídia…</Text>
+        ) : currentStory?.kind === "video" ? (
+          <StoryVideo key={currentStory.id} source={mediaUrl} />
+        ) : (
+          <Image source={{ uri: mediaUrl }} resizeMode="contain" style={{ width: "100%", height: "72%" }} />
+        )}
         {currentStory?.body && currentStory.kind !== "text" ? <Text style={{ color: "white", marginTop: 10 }}>{currentStory.body}</Text> : null}
-        <Text style={{ color: "#aaa", marginTop: 18, fontSize: 12 }}>Expira em 24 horas · toque para avançar</Text>
-        {currentGroup?.user.isOwn && currentStory ? <Pressable onPress={() => trpc.chat.deleteStory.mutate({ storyId: currentStory.id }).then(() => load()).finally(() => setActive(null))} style={{ marginTop: 12 }}><Text style={{ color: "#ffaaaa" }}>Excluir Story</Text></Pressable> : null}
-        <Pressable onPress={() => setActive(null)} style={{ position: "absolute", top: 50, right: 24 }}><Text style={{ color: "white", fontSize: 22 }}>✕</Text></Pressable>
-      </Pressable>
+        <Text style={{ color: "#aaa", marginTop: 18, fontSize: 12 }}>Expira em 24 horas</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 22, marginTop: 12 }}>
+          {currentGroup?.user.isOwn && currentStory ? <Pressable onPress={() => trpc.chat.deleteStory.mutate({ storyId: currentStory.id }).then(() => load()).finally(() => setActive(null))} accessibilityRole="button"><Text style={{ color: "#ffaaaa" }}>Excluir Story</Text></Pressable> : null}
+          {currentStory ? <Pressable onPress={advance} accessibilityRole="button" style={{ padding: 8 }}><Text style={{ color: colors.cyan, fontWeight: "800" }}>Avançar ›</Text></Pressable> : null}
+        </View>
+        <Pressable onPress={() => setActive(null)} accessibilityRole="button" style={{ position: "absolute", top: 50, right: 24 }}><Text style={{ color: "white", fontSize: 22 }}>✕</Text></Pressable>
+      </View>
     </Modal>
   </View>;
 }

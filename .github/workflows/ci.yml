@@ -78,6 +78,7 @@ jobs:
       DATABASE_URL: mysql://nexochat:nexochat@127.0.0.1:3306/nexochat_ci
       NEXO_CALLS_INTEGRATION: "1"
       NEXO_GROUP_CALLS_INTEGRATION: "1"
+      NEXO_DB_INTEGRATION: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

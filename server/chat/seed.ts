@@ -29,7 +29,7 @@ export async function seedDemoData(adminId: number): Promise<{ created: boolean 
   const existing = await d.select({ id: users.id }).from(users).where(like(users.username, "demo.%")).limit(1);
   if (existing[0]) return { created: false };
 
-  const passwordHash = hashPassword(randomBytes(24).toString("hex"));
+  const passwordHash = await hashPassword(randomBytes(24).toString("hex"));
   const insertedPeople = await d
     .insert(users)
     .values(

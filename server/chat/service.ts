@@ -13,8 +13,10 @@ import {
 } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { isPhoneColumnMissing, normalizePhoneSearch, normalizeUsernameSearch } from "../auth/phone";
+import { signFileToken } from "../auth/file-token";
 import { canModerateMessages, canPost, directKeyFor, getMembership, isAdminRole, type MemberRole } from "./permissions";
 import { formatLastSeen, isOnline, typingUserIds } from "./presence";
+import { attachmentKindMatches, isChatAttachmentKeyFor } from "./storage";
 
 export const MAX_PINNED = 3;
 export const PAGE_SIZE = 60;
@@ -245,6 +247,8 @@ export type MessageView = {
   createdAt: string;
   reactions: ReactionView[];
   mine: boolean;
+  /** Short-lived token for `/api/files/:id?ft=...`; null when there is no attachment. */
+  fileToken: string | null;
 };
 
 export async function getMessages(
@@ -332,6 +336,7 @@ export async function getMessages(
         ? Array.from(emojiMap.entries()).map(([emoji, value]) => ({ emoji, ...value }))
         : [],
       mine: message.senderId === userId,
+      fileToken: message.attachmentKey && !message.deletedAt ? signFileToken(message.id, userId) : null,
     };
   });
 
@@ -453,6 +458,15 @@ export async function sendMessage(userId: number, input: SendInput): Promise<{ i
   if (!body && !input.attachmentKey) throw new Error("Escreva uma mensagem");
   if (body && body.length > 4000) throw new Error("Mensagem muito longa (máx. 4000)");
   if (kind !== "text" && !input.attachmentKey) throw new Error("Anexo inválido");
+  if (kind === "text" && input.attachmentKey) throw new Error("Anexo sem tipo de mensagem");
+  if (input.attachmentKey) {
+    if (!isChatAttachmentKeyFor(input.attachmentKey, input.conversationId)) {
+      throw new Error("Anexo inválido para esta conversa");
+    }
+    if (!attachmentKindMatches(kind, input.attachmentMime)) {
+      throw new Error("Tipo de anexo incompatível com a mensagem");
+    }
+  }
 
   const d = await db();
   if (input.replyToId) {
@@ -914,8 +928,10 @@ export async function searchUsers(userId: number, query: string): Promise<Public
   const d = await db();
   const conditions = [
     ...(username ? [eq(users.username, username)] : []),
+    // Exact match only: a `LIKE '%digits%'` would let anyone probe phone
+    // numbers and discover profiles by guessing fragments.
     ...(phone
-      ? [sql`replace(replace(replace(replace(replace(${users.phone}, '+', ''), ' ', ''), '-', ''), '(', ''), ')', '') like ${`%${phone}%`}`]
+      ? [sql`replace(replace(replace(replace(replace(${users.phone}, '+', ''), ' ', ''), '-', ''), '(', ''), ')', '') = ${phone}`]
       : []),
   ];
   const searchCondition = or(...conditions);
@@ -964,7 +980,12 @@ export async function listNotifications(userId: number) {
     .where(eq(notifications.userId, userId))
     .orderBy(desc(notifications.id))
     .limit(30);
-  const unread = rows.filter(row => !row.readAt).length;
+  // Count every unread row, not only the 30 most recent ones shown in the panel.
+  const [unreadRow] = await d
+    .select({ count: sql<number>`count(*)` })
+    .from(notifications)
+    .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
+  const unread = Number(unreadRow?.count ?? 0);
   return {
     unread,
     items: rows.map(row => ({

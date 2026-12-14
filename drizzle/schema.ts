@@ -49,7 +49,7 @@ export const sessions = mysqlTable(
     expiresAt: timestamp("expiresAt").notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
-  table => [index("sessions_user_idx").on(table.userId)]
+  table => [index("sessions_user_idx").on(table.userId), index("sessions_expires_idx").on(table.expiresAt)]
 );
 
 export const conversations = mysqlTable(
@@ -115,6 +115,7 @@ export const messages = mysqlTable(
     index("messages_conversation_idx").on(table.conversationId, table.id),
     index("messages_sender_idx").on(table.senderId),
     index("messages_created_idx").on(table.createdAt),
+    index("messages_reply_idx").on(table.replyToId),
   ]
 );
 
@@ -146,7 +147,24 @@ export const notifications = mysqlTable(
     readAt: timestamp("readAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
-  table => [index("notifications_user_idx").on(table.userId, table.createdAt)]
+  table => [
+    index("notifications_user_idx").on(table.userId, table.createdAt),
+    index("notifications_unread_idx").on(table.userId, table.readAt),
+  ]
+);
+
+/** Audit trail for privileged actions (role changes, demo data, channel ops). */
+export const adminAuditLog = mysqlTable(
+  "admin_audit_log",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    actorId: int("actorId").notNull(),
+    action: varchar("action", { length: 64 }).notNull(),
+    targetUserId: int("targetUserId"),
+    detail: varchar("detail", { length: 500 }),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("admin_audit_actor_idx").on(table.actorId, table.createdAt)]
 );
 
 

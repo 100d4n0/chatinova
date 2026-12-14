@@ -36,6 +36,13 @@
       "when": 1797073755212,
       "tag": "0004_safe_runaways",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797208098954,
+      "tag": "0005_fixed_doctor_strange",
+      "breakpoints": true
     }
   ]
 }

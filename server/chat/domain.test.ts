@@ -14,17 +14,17 @@ import { canManageConversation, canModerateMessages, canPost, directKeyFor } fro
 import { messagePreview, searchUsers } from "./service";
 
 describe("password", () => {
-  it("hashes and verifies without storing the plain text", () => {
-    const hash = hashPassword("Nexo12345");
+  it("hashes and verifies without storing the plain text", async () => {
+    const hash = await hashPassword("Nexo12345");
     expect(hash.startsWith("scrypt$")).toBe(true);
     expect(hash).not.toContain("Nexo12345");
-    expect(verifyPassword("Nexo12345", hash)).toBe(true);
-    expect(verifyPassword("errada", hash)).toBe(false);
+    await expect(verifyPassword("Nexo12345", hash)).resolves.toBe(true);
+    await expect(verifyPassword("errada", hash)).resolves.toBe(false);
   });
 
-  it("rejects malformed stored hashes", () => {
-    expect(verifyPassword("x", "plain-text")).toBe(false);
-    expect(verifyPassword("x", "")).toBe(false);
+  it("rejects malformed stored hashes", async () => {
+    await expect(verifyPassword("x", "plain-text")).resolves.toBe(false);
+    await expect(verifyPassword("x", "")).resolves.toBe(false);
   });
 
   it("enforces the password policy", () => {

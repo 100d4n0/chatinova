@@ -46,6 +46,41 @@ export function chatAttachmentKey(conversationId: number, fileName: string, mime
   return `private/chat/${conversationId}/${Date.now()}-${randomBytes(8).toString("hex")}.${safeExtension(fileName, mime)}`;
 }
 
+const CHAT_ATTACHMENT_KEY = /^private\/chat\/(\d+)\/\d{10,}-[a-f0-9]{16}\.[a-z0-9]{1,8}$/;
+
+/**
+ * A message may only reference an attachment key generated for its own
+ * conversation. Without this check a client could attach files from another
+ * conversation (or arbitrary storage paths) by sending the key directly to
+ * `chat.send`.
+ */
+export function isChatAttachmentKeyFor(key: string, conversationId: number): boolean {
+  const match = CHAT_ATTACHMENT_KEY.exec(key);
+  if (!match) return false;
+  return Number(match[1]) === conversationId;
+}
+
+export type AttachmentKind = "text" | "image" | "video" | "file" | "audio" | "system";
+
+/** Keeps `kind` and MIME type consistent so the UI renders the right player. */
+export function attachmentKindMatches(kind: AttachmentKind, mime: string | null | undefined): boolean {
+  const value = (mime ?? "").toLowerCase();
+  switch (kind) {
+    case "image":
+      return value.startsWith("image/");
+    case "video":
+      return value.startsWith("video/");
+    case "audio":
+      return value.startsWith("audio/");
+    case "file":
+      return Boolean(value) && !value.startsWith("image/") && !value.startsWith("video/") && !value.startsWith("audio/");
+    case "text":
+      return value === "";
+    default:
+      return false;
+  }
+}
+
 export function avatarKey(userId: number, fileName: string, mime: string): string {
   return `public/avatars/${userId}-${Date.now()}-${randomBytes(6).toString("hex")}.${safeExtension(fileName, mime)}`;
 }

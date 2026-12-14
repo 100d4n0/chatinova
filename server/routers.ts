@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { users } from "../drizzle/schema";
-import { adminListChannels, adminListUsers, adminMetrics, adminSetRole } from "./chat/admin";
+import { adminListAudit, adminListChannels, adminListUsers, adminMetrics, adminSetRole } from "./chat/admin";
 import { acceptCall, addCallSignal, finishCall, getActiveCall, getCallState, startCall, touchCall } from "./chat/calls";
 import { endGroupCall, getActiveGroupCall, joinGroupCall, startGroupCall } from "./chat/group-calls";
 import { suggestReplies, summarizeConversation } from "./chat/assistant";
@@ -39,6 +39,7 @@ import {
   updateConversation,
 } from "./chat/service";
 import { avatarKey, chatAttachmentKey, isAllowedMime, MAX_ATTACHMENT_BYTES, presignUpload, publicAvatarUrl } from "./chat/storage";
+import { getMembership } from "./chat/permissions";
 import { clearSessionCookie, createSession, revokeAllSessions, revokeSession, setSessionCookie } from "./auth/session";
 import {
   generateRecoveryCode,
@@ -47,7 +48,7 @@ import {
   passwordProblem,
   verifyPassword,
 } from "./auth/password";
-import { clearAttempts, registerAttempt } from "./auth/rate-limit";
+import { clearAttempts, consume, registerAttempt } from "./auth/rate-limit";
 import { getRequestToken } from "./auth/session";
 import { isPhoneColumnMissing, normalizePhone } from "./auth/phone";
 import { getDb } from "./db";
@@ -93,6 +94,17 @@ function clientKey(req: { headers: Record<string, unknown>; ip?: string }, email
   return `${email.toLowerCase()}|${req.ip ?? forwarded ?? "local"}`;
 }
 
+/** Per-user (or per-IP) throttle for endpoints that are cheap to spam. */
+function enforceLimit(key: string, max: number, windowMs: number) {
+  const limit = consume(key, max, windowMs);
+  if (!limit.allowed) fail(`Muitos pedidos. Tente novamente em ${limit.retryAfterSec}s.`, "FORBIDDEN");
+}
+
+function clientIp(req: { ip?: string; headers: Record<string, unknown> }): string {
+  const forwarded = typeof req.headers["x-forwarded-for"] === "string" ? req.headers["x-forwarded-for"].split(",")[0] : "";
+  return (req.ip ?? forwarded?.trim()) || "local";
+}
+
 const emailSchema = z.string().trim().toLowerCase().email("E-mail inválido").max(320);
 const usernameSchema = z
   .string()
@@ -118,6 +130,7 @@ const authRouter = router({
     .mutation(async ({ input, ctx }) => {
       const limit = registerAttempt(clientKey(ctx.req, input.email));
       if (!limit.allowed) fail(`Muitas tentativas. Tente novamente em ${limit.retryAfterSec}s.`, "FORBIDDEN");
+      enforceLimit(`register:ip:${clientIp(ctx.req)}`, 20, 60 * 60 * 1000);
       const problem = passwordProblem(input.password);
       if (problem) fail(problem);
       const phone = input.phone ? normalizePhone(input.phone) : null;
@@ -145,7 +158,11 @@ const authRouter = router({
       if (existingUsername[0]) fail("Este nome de usuário já está em uso", "CONFLICT");
 
       const [{ count }] = await d.select({ count: sql<number>`count(*)` }).from(users);
-      const role = Number(count) === 0 ? "admin" : "user";
+      // With BOOTSTRAP_ADMIN_EMAIL only that account becomes admin, so a leaked
+      // domain cannot be claimed by the first stranger who registers.
+      const bootstrapEmail = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
+      const role =
+        bootstrapEmail ? (input.email === bootstrapEmail ? "admin" : "user") : Number(count) === 0 ? "admin" : "user";
       const recoveryCode = generateRecoveryCode();
 
       const [inserted] = await d.insert(users).values({
@@ -154,7 +171,7 @@ const authRouter = router({
         email: input.email,
         username: input.username,
         ...(phone ? { phone } : {}),
-        passwordHash: hashPassword(input.password),
+        passwordHash: await hashPassword(input.password),
         recoveryCodeHash: hashRecoveryCode(recoveryCode),
         role,
         lastSeenAt: new Date(),
@@ -181,7 +198,7 @@ const authRouter = router({
         .from(users)
         .where(eq(users.email, input.email))
         .limit(1);
-      if (!user || !verifyPassword(input.password, user.passwordHash)) {
+      if (!user || !(await verifyPassword(input.password, user.passwordHash))) {
         fail("E-mail ou senha incorretos", "UNAUTHORIZED");
       }
       const token = await createSession(user.id);
@@ -237,12 +254,12 @@ const authRouter = router({
   changePassword: protectedProcedure
     .input(z.object({ currentPassword: z.string().min(1), newPassword: z.string().min(8).max(128) }))
     .mutation(async ({ input, ctx }) => {
-      if (!verifyPassword(input.currentPassword, ctx.user.passwordHash)) fail("Senha atual incorreta", "FORBIDDEN");
+      if (!(await verifyPassword(input.currentPassword, ctx.user.passwordHash))) fail("Senha atual incorreta", "FORBIDDEN");
       const problem = passwordProblem(input.newPassword);
       if (problem) fail(problem);
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível");
-      await d.update(users).set({ passwordHash: hashPassword(input.newPassword) }).where(eq(users.id, ctx.user.id));
+      await d.update(users).set({ passwordHash: await hashPassword(input.newPassword) }).where(eq(users.id, ctx.user.id));
       await revokeAllSessions(ctx.user.id, getRequestToken(ctx.req));
       return { ok: true as const };
     }),
@@ -267,7 +284,7 @@ const authRouter = router({
       const newCode = generateRecoveryCode();
       await d
         .update(users)
-        .set({ passwordHash: hashPassword(input.newPassword), recoveryCodeHash: hashRecoveryCode(newCode) })
+        .set({ passwordHash: await hashPassword(input.newPassword), recoveryCodeHash: hashRecoveryCode(newCode) })
         .where(eq(users.id, user.id));
       await revokeAllSessions(user.id);
       clearAttempts(`recover:${clientKey(ctx.req, input.email)}`);
@@ -359,6 +376,7 @@ const chatRouter = router({
   ping: protectedProcedure
     .input(z.object({ conversationId: z.number().int().positive() }))
     .mutation(({ input, ctx }) => {
+      enforceLimit(`chat:typing:${ctx.user.id}`, 120, 60_000);
       markTyping(input.conversationId, ctx.user.id);
       return { ok: true as const };
     }),
@@ -378,6 +396,7 @@ const chatRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      enforceLimit(`chat:send:${ctx.user.id}`, 30, 60_000);
       const result = await sendMessage(ctx.user.id, input);
       clearTyping(input.conversationId, ctx.user.id);
       return result;
@@ -483,7 +502,10 @@ const chatRouter = router({
 
   searchUsers: protectedProcedure
     .input(z.object({ query: z.string().max(80).optional() }))
-    .query(({ input, ctx }) => searchUsers(ctx.user.id, input.query ?? "")),
+    .query(({ input, ctx }) => {
+      enforceLimit(`chat:search:${ctx.user.id}`, 30, 60_000);
+      return searchUsers(ctx.user.id, input.query ?? "");
+    }),
 
   notifications: protectedProcedure.query(({ ctx }) => listNotifications(ctx.user.id)),
 
@@ -501,9 +523,10 @@ const filesRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      enforceLimit(`files:presign:${ctx.user.id}`, 15, 60_000);
       if (input.size > MAX_ATTACHMENT_BYTES) fail("O arquivo pode ter até 25 MB");
       if (!isAllowedMime(input.mimeType)) fail("Tipo de arquivo não suportado");
-      const membership = await getMembers(input.conversationId, ctx.user.id);
+      const membership = await getMembership(input.conversationId, ctx.user.id);
       if (!membership) fail("Você não participa desta conversa", "FORBIDDEN");
       const key = chatAttachmentKey(input.conversationId, input.fileName, input.mimeType);
       const uploadUrl = await presignUpload(key, input.mimeType);
@@ -514,16 +537,23 @@ const filesRouter = router({
 const assistantRouter = router({
   summarize: protectedProcedure
     .input(z.object({ conversationId: z.number().int().positive() }))
-    .mutation(({ input, ctx }) => summarizeConversation(input.conversationId, ctx.user.id)),
+    .mutation(({ input, ctx }) => {
+      enforceLimit(`assistant:${ctx.user.id}`, 5, 60_000);
+      return summarizeConversation(input.conversationId, ctx.user.id);
+    }),
 
   suggest: protectedProcedure
     .input(z.object({ conversationId: z.number().int().positive() }))
-    .mutation(({ input, ctx }) => suggestReplies(input.conversationId, ctx.user.id)),
+    .mutation(({ input, ctx }) => {
+      enforceLimit(`assistant:${ctx.user.id}`, 5, 60_000);
+      return suggestReplies(input.conversationId, ctx.user.id);
+    }),
 });
 
 const adminRouter = router({
   metrics: adminProcedure.query(() => adminMetrics()),
   users: adminProcedure.query(() => adminListUsers()),
+  audit: adminProcedure.query(() => adminListAudit()),
   setRole: adminProcedure
     .input(z.object({ userId: z.number().int().positive(), role: z.enum(["admin", "user"]) }))
     .mutation(({ input, ctx }) => adminSetRole(ctx.user!.id, input.userId, input.role)),

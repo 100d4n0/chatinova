@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { getAppOrigin } from "../_core/appOrigin";
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const ALLOWED_MIME_PREFIXES = ["image/", "video/", "audio/"];
@@ -66,8 +67,7 @@ export async function presignDownload(key: string, expires = 300): Promise<strin
 
 export function publicAvatarUrl(key: string): string {
   if (!key.startsWith("public/avatars/")) throw new Error("Chave de avatar inválida");
-  const domain = setting("APP_DOMAIN");
-  return `https://${domain}/${setting("S3_BUCKET")}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  return `${getAppOrigin()}/${setting("S3_BUCKET")}/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 export function assertStorageKey(key: string): void {

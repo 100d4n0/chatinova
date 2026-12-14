@@ -2,6 +2,25 @@
 
 Aplicação de mensagens em React, Express, tRPC, Drizzle e MySQL, com chamadas diretas 1:1 e chamadas em grupo via LiveKit auto-hospedado.
 
+## Docker Desktop no Windows (rede local)
+
+O Docker Desktop não inicia um repositório GitHub apenas por pesquisá-lo na interface. Clone o repositório no PowerShell, com o Docker Desktop aberto e em execução:
+
+```powershell
+git clone https://github.com/100d4n0/chatinova.git
+cd chatinova
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-docker-desktop.ps1
+```
+
+O script pede o IPv4 da máquina (ou escolhe o único IP encontrado), gera segredos locais em `.env` e `deploy/livekit.yaml`, valida o Compose e inicia a stack. Por padrão, o chat fica em `http://IP-DA-MAQUINA:8080`; as portas HTTP/HTTPS publicadas podem ser alteradas com `-HttpPort` e `-HttpsPort`. O primeiro início baixa imagens, constrói o app e executa as migrations. Para conferir os containers e logs:
+
+```powershell
+docker compose ps
+docker compose logs -f app caddy livekit
+```
+
+Para parar sem apagar dados, use `docker compose down`; não use `docker compose down -v` se quiser preservar contas, conversas e arquivos. Esse perfil usa HTTP e cookies locais sem Secure para funcionar por IP na rede privada. Não exponha essa configuração à Internet. Navegadores normalmente exigem HTTPS ou `localhost` seguro para microfone/câmera, e chamadas LiveKit na rede dependem de UDP e do firewall do computador/roteador. O modo desktop é uma configuração local, não substitui a instalação Linux com domínio e TLS descrita abaixo.
+
 ## Instalação em Ubuntu
 
 Recomendado: Ubuntu Server 22.04 ou 24.04, acesso `sudo`, pelo menos dois nomes DNS apontados para o IP público do servidor (um para o chat e outro para o LiveKit), e portas TCP 80/443, TCP 7881 e UDP 3478/7882 permitidas no firewall do provedor. O instalador configura o UFW local, mas o firewall do provedor precisa ser liberado separadamente.

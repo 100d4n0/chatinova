@@ -1,0 +1,162 @@
+[CmdletBinding()]
+param(
+  [string]$Ip = "",
+  [ValidateRange(1024, 65535)]
+  [int]$HttpPort = 8080,
+  [ValidateRange(1024, 65535)]
+  [int]$HttpsPort = 8443
+)
+
+$ErrorActionPreference = "Stop"
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$envPath = Join-Path $repoRoot ".env"
+$livekitPath = Join-Path $repoRoot "deploy\livekit.yaml"
+
+if (Test-Path $envPath) {
+  throw ".env já existe; não vou sobrescrever segredos ou configuração existente. Faça backup e revise antes de continuar."
+}
+if (Test-Path $livekitPath) {
+  throw "deploy/livekit.yaml já existe; não vou sobrescrever a configuração existente."
+}
+if ($HttpPort -eq $HttpsPort) {
+  throw "As portas HTTP e HTTPS publicadas precisam ser diferentes."
+}
+if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
+  throw "Docker não foi encontrado. Instale e abra o Docker Desktop antes de executar este script."
+}
+
+& docker info *> $null
+if ($LASTEXITCODE -ne 0) {
+  throw "O Docker Desktop não está pronto. Abra o Docker Desktop e aguarde o estado 'Running'."
+}
+& docker compose version *> $null
+if ($LASTEXITCODE -ne 0) {
+  throw "Docker Compose v2 não está disponível nesta instalação do Docker Desktop."
+}
+
+if ([string]::IsNullOrWhiteSpace($Ip)) {
+  $candidates = @()
+  if (Get-Command Get-NetIPAddress -ErrorAction SilentlyContinue) {
+    $candidates = @(Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred -ErrorAction SilentlyContinue |
+      Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } |
+      Sort-Object InterfaceAlias, IPAddress)
+  }
+  if ($candidates.Count -eq 1) {
+    $Ip = $candidates[0].IPAddress
+    Write-Host "IP local detectado: $Ip"
+  } elseif ($candidates.Count -gt 1) {
+    Write-Host "IPs encontrados na máquina:"
+    $candidates | ForEach-Object { Write-Host ("  {0,-24} {1}" -f $_.InterfaceAlias, $_.IPAddress) }
+    $Ip = Read-Host "Digite o IP que os dispositivos da sua rede devem usar"
+  } else {
+    $Ip = Read-Host "Digite o IPv4 da máquina que executa o Docker Desktop"
+  }
+}
+
+$parsedIp = $null
+if (-not [System.Net.IPAddress]::TryParse($Ip, [ref]$parsedIp) -or
+    $parsedIp.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork) {
+  throw "Informe um endereço IPv4 válido, por exemplo 192.168.1.20."
+}
+
+function New-RandomHex([int]$ByteCount) {
+  $bytes = New-Object byte[] $ByteCount
+  $generator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  try {
+    $generator.GetBytes($bytes)
+  } finally {
+    $generator.Dispose()
+  }
+  return ([BitConverter]::ToString($bytes) -replace "-", "").ToLowerInvariant()
+}
+
+$mysqlPassword = New-RandomHex 24
+$mysqlRootPassword = New-RandomHex 32
+$redisPassword = New-RandomHex 32
+$livekitApiKey = "NX$(New-RandomHex 12)"
+$livekitApiSecret = New-RandomHex 32
+$minioRootUser = "nxroot$(New-RandomHex 8)"
+$minioRootPassword = New-RandomHex 32
+$s3AccessKeyId = "nxapp$(New-RandomHex 10)"
+$s3SecretAccessKey = New-RandomHex 32
+$appOrigin = "http://${Ip}:$HttpPort"
+
+$envContent = @"
+APP_DOMAIN=$Ip
+LIVEKIT_DOMAIN=$Ip
+CADDY_APP_ADDRESS=http://$Ip
+CADDY_LIVEKIT_ADDRESS=http://$Ip
+CADDYFILE_PATH=./deploy/Caddyfile.desktop
+HTTP_PUBLISH_PORT=$HttpPort
+HTTPS_PUBLISH_PORT=$HttpsPort
+APP_ORIGIN=$appOrigin
+S3_ENDPOINT=$appOrigin
+ALLOW_INSECURE_LOCAL_HTTP=true
+LIVEKIT_URL=ws://${Ip}:7880
+LIVEKIT_SIGNALING_BIND=0.0.0.0
+LIVEKIT_UDP_MUX_PORT=7882
+LIVEKIT_UDP_PORT_START=50000
+LIVEKIT_UDP_PORT_END=50009
+MYSQL_DATABASE=nexochat
+MYSQL_USER=nexochat
+MYSQL_PASSWORD=$mysqlPassword
+MYSQL_ROOT_PASSWORD=$mysqlRootPassword
+REDIS_PASSWORD=$redisPassword
+LIVEKIT_API_KEY=$livekitApiKey
+LIVEKIT_API_SECRET=$livekitApiSecret
+S3_BUCKET=nexochat-files
+S3_REGION=us-east-1
+MINIO_ROOT_USER=$minioRootUser
+MINIO_ROOT_PASSWORD=$minioRootPassword
+S3_ACCESS_KEY_ID=$s3AccessKeyId
+S3_SECRET_ACCESS_KEY=$s3SecretAccessKey
+OBJECT_STORE_IMAGE=pgsty/minio:latest
+OBJECT_STORE_CLI_IMAGE=pgsty/mc:latest
+MANUS_API_URL=
+MANUS_API_KEY=
+"@
+
+$livekitContent = @"
+port: 7880
+log_level: info
+redis:
+  address: redis:6379
+  password: "$redisPassword"
+keys:
+  "$livekitApiKey": "$livekitApiSecret"
+rtc:
+  tcp_port: 7881
+  udp_port: 7882
+  port_range_start: 50000
+  port_range_end: 50009
+  use_external_ip: true
+turn:
+  enabled: true
+  udp_port: 3478
+"@
+
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($envPath, $envContent.Trim() + "`n", $utf8NoBom)
+New-Item -ItemType Directory -Force -Path (Split-Path $livekitPath) | Out-Null
+[System.IO.File]::WriteAllText($livekitPath, $livekitContent.Trim() + "`n", $utf8NoBom)
+
+Push-Location $repoRoot
+try {
+  & docker compose config --quiet
+  if ($LASTEXITCODE -ne 0) {
+    throw "A configuração do Compose não passou na validação. Os arquivos .env e deploy/livekit.yaml foram preservados para revisão."
+  }
+
+  & docker compose up --build -d
+  if ($LASTEXITCODE -ne 0) {
+    throw "O Docker Compose não conseguiu iniciar a stack. Confira os logs com: docker compose logs --tail=100"
+  }
+
+  & docker compose ps
+  Write-Host ""
+  Write-Host "Chatinova iniciado. Abra: $appOrigin"
+  Write-Warning "Este modo usa HTTP local e cookies inseguros para a rede local. Não exponha o serviço à Internet. Microfone e chamadas podem exigir HTTPS e ajuste de rede do LiveKit."
+  Write-Host "Para parar sem apagar dados: docker compose down"
+} finally {
+  Pop-Location
+}

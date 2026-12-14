@@ -8,7 +8,7 @@ import {
   publicAvatarUrl,
 } from "./storage";
 
-const envNames = ["S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "APP_DOMAIN"];
+const envNames = ["S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "APP_DOMAIN", "APP_ORIGIN", "ALLOW_INSECURE_LOCAL_HTTP"];
 const saved = Object.fromEntries(envNames.map(name => [name, process.env[name]]));
 
 afterEach(() => {
@@ -25,6 +25,8 @@ function configureS3() {
   process.env.S3_ACCESS_KEY_ID = "unit-test-access";
   process.env.S3_SECRET_ACCESS_KEY = "unit-test-secret-value";
   process.env.APP_DOMAIN = "chat.example.test";
+  delete process.env.APP_ORIGIN;
+  delete process.env.ALLOW_INSECURE_LOCAL_HTTP;
 }
 
 describe("S3 storage keys and authorization boundaries", () => {
@@ -58,5 +60,18 @@ describe("S3 storage keys and authorization boundaries", () => {
       "https://chat.example.test/nexochat-files/public/avatars/7-a.png"
     );
     expect(() => publicAvatarUrl("private/chat/7/a.png")).toThrow();
+  });
+
+  it("uses the configured local HTTP origin including its port for uploads and avatars", async () => {
+    configureS3();
+    process.env.APP_ORIGIN = "http://192.168.1.20:8080";
+    process.env.ALLOW_INSECURE_LOCAL_HTTP = "true";
+    process.env.S3_ENDPOINT = "http://192.168.1.20:8080";
+
+    const upload = new URL(await presignUpload("private/chat/42/audio.webm", "audio/webm"));
+    expect(upload.origin).toBe("http://192.168.1.20:8080");
+    expect(publicAvatarUrl("public/avatars/7-a.png")).toBe(
+      "http://192.168.1.20:8080/nexochat-files/public/avatars/7-a.png"
+    );
   });
 });

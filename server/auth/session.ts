@@ -4,19 +4,15 @@ import { parse as parseCookie } from "cookie";
 import { randomBytes } from "node:crypto";
 import { sessions, users, type User } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { getSessionCookieOptions } from "./cookie-options";
 import { generateSessionToken, sha256 } from "./password";
 
 export const SESSION_COOKIE = "nexo_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function sessionCookieOptions() {
-  // Preview is public HTTPS inside a cross-site frame even when the upstream
-  // request is plain HTTP, so the cookie must be SameSite=None; Secure.
   return {
-    httpOnly: true,
-    sameSite: "none" as const,
-    secure: true,
-    path: "/",
+    ...getSessionCookieOptions(),
     maxAge: SESSION_TTL_MS,
   };
 }

@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { users } from "../drizzle/schema";
+import { getAppOrigin } from "./_core/appOrigin";
 import { adminListChannels, adminListUsers, adminMetrics, adminSetRole } from "./chat/admin";
 import { acceptCall, addCallSignal, finishCall, getActiveCall, getCallState, startCall, touchCall } from "./chat/calls";
 import { endGroupCall, getActiveGroupCall, joinGroupCall, startGroupCall } from "./chat/group-calls";
@@ -218,8 +219,14 @@ const authRouter = router({
           .limit(1);
         if (existing[0]) fail("Este nome de usuário já está em uso", "CONFLICT");
       }
-      if (input.avatarUrl && !input.avatarUrl.startsWith(`https://${process.env.APP_DOMAIN}/`)) {
-        fail("Endereço de foto inválido");
+      if (input.avatarUrl) {
+        let avatarOrigin: string;
+        try {
+          avatarOrigin = new URL(input.avatarUrl).origin;
+        } catch {
+          fail("Endereço de foto inválido");
+        }
+        if (avatarOrigin !== getAppOrigin()) fail("Endereço de foto inválido");
       }
       await d
         .update(users)

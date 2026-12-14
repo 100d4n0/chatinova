@@ -5,24 +5,25 @@
 | Repositório | `100d4n0/chatinova` |
 | Branch de trabalho | `fix/security-and-upload-limits` |
 | Base do PR | `main` |
+| PR de revisão/handoff | [#2 — draft](https://github.com/100d4n0/chatinova/pull/2) |
 | Última etapa fechada | Opção 5, localização ao vivo |
 | Registro geral | [`projeto.md`](../projeto.md) |
 
 ## Objetivo deste handoff
 
-Este documento é o contexto compartilhado para outra tarefa/revisão do Chatinova. Use o PR do branch indicado para revisar, comentar e sincronizar alterações. Não presuma que um relato de erro já teve causa confirmada; distinga evidência de hipótese. Não faça merge do PR sem autorização explícita do proprietário.
+Este documento é o contexto compartilhado para outra tarefa/revisão do Chatinova. Use o PR #2 para revisar, comentar e sincronizar alterações. Não presuma que um relato de erro já teve causa confirmada; distinga evidência de hipótese. Não faça merge do PR sem autorização explícita do proprietário.
 
 ## Situação da implementação
 
-As opções aprovadas seguem a ordem 1 → 12. As opções 1–4 foram concluídas antes deste trabalho. A opção 5 foi implementada e testada no web e Android; seu commit atual é `e899496` (`feat: add live location sharing`), já enviado ao branch acima. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview depois de backup reversível; o backup é local e não deve ser anexado nem versionado.
+As opções aprovadas seguem a ordem 1 → 12. As opções 1–4 foram concluídas antes deste trabalho. A opção 5 foi implementada e testada no web e Android. `e899496` (`feat: add live location sharing`) implementa serviço, endpoints, schema/migration e UI Android; `38e229c` (`fix: include live location panel`) acrescenta o painel web que faltou no primeiro commit. Ambos estão no branch acima. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview depois de backup reversível; o backup é local e não deve ser anexado nem versionado.
 
 A localização ao vivo funciona somente em conversas diretas, exige ação explícita e permissão foreground, expira em até 60 minutos, permite encerramento manual, oculta posições sem heartbeat recente e não cria histórico como mensagens. A opção 6 ainda não começou.
 
+O commit `b5f3a0b` (`fix: enable video Stories on Android`) também está no branch. Ele corrige o seletor Android para permitir imagens e vídeos, preserva o MIME de upload e usa `expo-video` para reproduzir Stories de vídeo. Typecheck e export Android passaram. Isso corrige o vídeo desativado no seletor, mas **não confirma nem corrige ainda** o relato da foto escura para outra conta.
+
 ## Relato pendente de Stories
 
-Relato do usuário: quando outro usuário abre um Story de foto, a tela do visualizador fica escura e a foto não aparece. A causa ainda não foi confirmada. A sessão de navegador usada para a revisão atual chegou à tela de login do Preview; não foi possível fazer uma reprodução autenticada nem obter status de rede do segundo usuário.
-
-Há também uma falha separada no Android: o seletor estava limitado a imagens, embora o backend e o web aceitem imagem e vídeo. No workspace local foi preparada uma correção do seletor (`mediaTypes: ["images", "videos"]`), upload com MIME do tipo selecionado e player com `expo-video`; `pnpm --dir mobile check` e `pnpm --dir mobile exec expo export --platform android` passaram. Essa correção continua separada da opção 5 e deve ser revista/testada como ajuste de Stories.
+Relato do usuário: quando outro usuário abre um Story de foto, a tela do visualizador fica escura e a foto não aparece. A causa ainda não foi confirmada. A sessão de navegador usada para a revisão atual chegou à tela de login do Preview; não foi possível fazer uma reprodução autenticada nem obter status de rede do segundo usuário. O usuário ainda não informou se a falha acontece no Preview web, Android ou nos dois.
 
 ## Fluxo a revisar para a foto escura
 
@@ -50,7 +51,7 @@ Registrar no PR cliente usado (web ou Android), passos, status HTTP e `Content-T
 ## Verificações já realizadas
 
 - Opção 5: `pnpm check`, `pnpm test` (48 passaram; 2 testes de integração foram ignorados), `pnpm build`, `pnpm exec drizzle-kit check`, typecheck Android, export Android e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview e health responderam HTTP 200; fixtures de smoke test foram removidas.
-- Correção do seletor/player Android: `pnpm --dir mobile check` e export Android passaram, mas isso só verifica tipos/bundle, não a reprodução em um aparelho nem a foto cross-account.
+- Correção Android de Stories (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram. Isso verifica tipos/bundle, não reprodução em aparelho nem foto cross-account.
 - O Preview web abriu sem autenticação nesta revisão. A validação cross-account descrita acima ainda está pendente.
 
 ## Restrições acordadas

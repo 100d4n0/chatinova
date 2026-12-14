@@ -28,7 +28,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 | 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painéis web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commits `e899496` e `38e229c` enviados; PR draft #2 aberto para revisão/handoff. |
 | 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Concluída em web, servidor e Android; commits `950d132` e `2822ed2`; migration `0019_happy_mephistopheles.sql`. |
 | 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Concluída em web, servidor e Android; commits `1e57fd0` e `2822ed2`; migration `0020_first_wasp.sql`. |
-| 8 | Reprodução de áudio em 1×, 1,5× e 2× | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. Transcrição fica para depois, sem escolher provedor externo nesta etapa. |
+| 8 | Reprodução de áudio em 1×, 1,5× e 2× | Concluída em web e Android; commit `f4e57b7` é ancestral do head `3fd743b` do PR #2. Revisão cruzada passou; falta teste funcional de reprodução em navegador/dispositivo. Transcrição fica para depois, sem provedor externo nesta etapa. |
 | 9 | Figurinhas e GIFs enviados como arquivos | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
 | 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |
 | 11 | Controles administrativos adicionais, reversíveis | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. Não incluir exportação de conversas de usuários. |
@@ -50,6 +50,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Opção 4: typechecks web/Android, 48 testes automatizados (2 integração ignorados), `build`, export Android e `drizzle-kit check` passaram. Smoke test confirmou privacidade, prazo de 30 dias, cancelamento, entrega única, TTL, notificações e worker real. Preview/health HTTP 200.
 - Opção 5: typechecks web/Android, 48 testes automatizados (2 de integração ignorados), builds web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview e health responderam HTTP 200; fixtures foram removidas.
 - Opções 6 e 7 (tarefa `manus/onda-1-seguranca`): `pnpm check`, `pnpm build`, check e export Android; suíte com MySQL 8 local (74 testes); smoke no servidor compilado (health 200; `topics.list` e `folders.list` 401 sem sessão; CSRF 403; JSON acima de 1 MB 413) passaram. A CI do GitHub para `0d620be` também ficou verde.
+- Opção 8 (commit `f4e57b7`, incluído no branch-base do PR #2): revisão isolada passou em `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android`. Isso valida tipos e bundles, não a reprodução real em navegador/dispositivo.
 - Correção de Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram após permitir seleção de imagens/vídeos e acrescentar reprodução com `expo-video`. Ainda falta validar a exibição de fotos por outra conta; o Preview abriu sem sessão autenticada nesta rodada.
 
 ## Migrations e backups locais
@@ -71,7 +72,7 @@ Os backups pertencem ao ambiente de trabalho e não são anexados a commits. Man
 
 ## Próximas ações imediatas
 
-1. A divisão foi alinhada no PR #2: a outra tarefa assume as opções 8–11 e o bug de foto escura em Story; não iniciar essas implementações neste branch.
-2. No momento da última conferência, o head do PR #2 permanecia em `3fd743b`; revisar commits e testes dessa tarefa assim que forem publicados.
-3. Para a foto escura, exigir evidências de `chat.storyMedia`, GET final e comparação com anexo, sem URLs assinadas ou credenciais; a causa ainda não está confirmada.
-4. Seguir a ordem aprovada até a opção 12, fazer revisão cruzada das opções atribuídas e manter este arquivo atualizado. Não fazer merge de PR sem autorização explícita.
+1. A opção 8 está concluída no branch-base do PR #2; não fazer cherry-pick nem duplicar a implementação.
+2. A outra tarefa informou que seguirá com as opções 9–11; acompanhar os commits e fazer revisão cruzada antes de aprovar integração.
+3. A foto escura em Story continua sem causa confirmada e está separada/sem alteração nesta rodada; diagnóstico autenticado deve registrar `chat.storyMedia`, GET final e comparação com anexo, sem URLs assinadas ou credenciais.
+4. Seguir a ordem aprovada até a opção 12, manter este arquivo atualizado e não fazer merge de PR sem autorização explícita.

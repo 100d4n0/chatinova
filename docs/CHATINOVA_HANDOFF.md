@@ -10,13 +10,13 @@
 
 ## Contrato de colaboração
 
-O alinhamento foi registrado no [comentário de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295). A outra tarefa assume as opções 8–11 e o diagnóstico do Story de foto escura. Esta branch já concluiu as opções 6 e 7 (web, servidor e Android); não duplicar o escopo atribuído. Na última conferência, o PR #2 ainda estava no head `3fd743b`; revisar os próximos commits e testes publicados antes de aprovar a integração.
+O alinhamento foi registrado nos [comentários de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295). A opção 8 está concluída em web e Android no commit `f4e57b7`, ancestral do head `3fd743b` do PR #2; a revisão cruzada passou em typecheck, testes, build web e export Android. A outra tarefa segue com as opções 9–11. A foto escura de Story permanece sem causa confirmada e foi deixada separada/sem alteração nesta rodada. Esta branch concluiu as opções 6 e 7 (web, servidor e Android); não duplicar escopos atribuídos.
 
 O PR #2 está em modo draft e reúne o trabalho-base anterior. O PR #1 contém a Onda 1 desta tarefa e está aberto para revisão. Não fazer merge de nenhum PR sem autorização explícita do proprietário.
 
 ## Situação do projeto
 
-As opções 1–5 foram concluídas antes ou durante o trabalho anterior. As opções 6 e 7 estão concluídas neste branch em web, servidor e Android. A outra tarefa está encarregada das opções 8–11 e do bug de foto escura do Story; nenhuma implementação nova desse escopo havia sido publicada no PR #2 na última conferência. A opção 12 permanece um projeto separado.
+As opções 1–7 estão concluídas. A opção 8 (velocidade de áudio) também está implementada em web e Android no branch-base do PR #2, com checks de tipo, testes automatizados, builds e export Android aprovados; falta validação funcional de reprodução em navegador/dispositivo. A outra tarefa informou que seguirá com as opções 9–11. O bug de foto escura do Story continua sem diagnóstico autenticado e está sem alteração nesta rodada. A opção 12 permanece um projeto separado.
 
 `b5f3a0b` corrige o seletor Android de Stories para fotos e vídeos, preserva o MIME no upload e acrescenta player `expo-video`; typecheck e export Android passaram. **Isso não resolve nem confirma o relato separado de foto cross-account escura.**
 

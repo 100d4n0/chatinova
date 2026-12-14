@@ -26,8 +26,8 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 | 3 | Enquetes em grupos e canais, voto único identificado; criador/admin pode encerrar | Já existia, foi preservada e retestada; sem commit novo. |
 | 4 | Agendamento de mensagens de texto, cancelável, até 30 dias | Concluída; commit `5dcc465`. Worker persistente com trava transacional, recuperação no reinício, revalidação de permissões/bloqueios e TTL da conversa. |
 | 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painéis web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commits `e899496` e `38e229c` enviados; PR draft #2 aberto para revisão/handoff. |
-| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Pendente. |
-| 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Pendente. |
+| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Concluída em web + servidor; commit `950d132`; migration `0019_happy_mephistopheles.sql`. Android pendente. |
+| 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Concluída em web + servidor; commit `1e57fd0`; migration `0020_first_wasp.sql`. Android pendente. |
 | 8 | Reprodução de áudio em 1×, 1,5× e 2× | Pendente. Transcrição fica para depois, sem escolher provedor externo nesta etapa. |
 | 9 | Figurinhas e GIFs enviados como arquivos | Pendente. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
 | 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |
@@ -49,6 +49,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Opção 3: smoke test no banco passou para grupos e canais; fixtures removidas.
 - Opção 4: typechecks web/Android, 48 testes automatizados (2 integração ignorados), `build`, export Android e `drizzle-kit check` passaram. Smoke test confirmou privacidade, prazo de 30 dias, cancelamento, entrega única, TTL, notificações e worker real. Preview/health HTTP 200.
 - Opção 5: typechecks web/Android, 48 testes automatizados (2 de integração ignorados), builds web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview e health responderam HTTP 200; fixtures foram removidas.
+- Opções 6 e 7 (tarefa `manus/onda-1-seguranca`): `pnpm check`, `pnpm test` (66 passam, 2 integrações ignoradas), `pnpm build` e smoke no servidor compilado (health 200; `topics.list` e `folders.list` 401 sem sessão; CSRF 403) passaram.
 - Correção de Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram após permitir seleção de imagens/vídeos e acrescentar reprodução com `expo-video`. Ainda falta validar a exibição de fotos por outra conta; o Preview abriu sem sessão autenticada nesta rodada.
 
 ## Migrations e backups locais

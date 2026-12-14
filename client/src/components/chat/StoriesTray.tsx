@@ -3,6 +3,25 @@ import { getSessionToken } from "@/lib/session";
 import { useEffect, useMemo, useState } from "react";
 
 const MAX_STORY_FILE_BYTES = 25 * 1024 * 1024;
+const STORY_DURATIONS = [
+  { hours: 1, label: "1 hora" },
+  { hours: 6, label: "6 horas" },
+  { hours: 12, label: "12 horas" },
+  { hours: 24, label: "1 dia" },
+  { hours: 168, label: "7 dias" },
+  { hours: 720, label: "30 dias" },
+] as const;
+
+function storyExpiryLabel(expiresAt: string | Date): string {
+  const remainingMs = new Date(expiresAt).getTime() - Date.now();
+  if (remainingMs <= 0) return "Story expirado";
+  const minutes = Math.ceil(remainingMs / 60_000);
+  if (minutes < 60) return `Expira em ${minutes} min`;
+  const hours = Math.ceil(minutes / 60);
+  if (hours < 24) return `Expira em ${hours} h`;
+  const days = Math.ceil(hours / 24);
+  return `Expira em ${days} ${days === 1 ? "dia" : "dias"}`;
+}
 
 export function StoriesTray() {
   const utils = trpc.useUtils();
@@ -14,6 +33,7 @@ export function StoriesTray() {
     onSuccess: () => {
       setBody("");
       setFile(null);
+      setDurationHours(24);
       setComposerOpen(false);
       void utils.chat.stories.invalidate();
     },
@@ -27,9 +47,10 @@ export function StoriesTray() {
   const [composerOpen, setComposerOpen] = useState(false);
   const [body, setBody] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [durationHours, setDurationHours] = useState(24);
   const [error, setError] = useState("");
   const [active, setActive] = useState<{ ownerId: number; index: number } | null>(null);
-  const groups = data as Array<{ user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Array<{ id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: Date; expiresAt: Date }> }>;
+  const groups = data as Array<{ user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Array<{ id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: Date; expiresAt: Date; durationHours: number }> }>;
   const activeGroup = active ? groups.find(group => group.user.id === active.ownerId) : null;
   const activeStory = activeGroup?.stories[active?.index ?? 0];
   const media = trpc.chat.storyMedia.useQuery(
@@ -106,7 +127,7 @@ export function StoriesTray() {
         attachmentMime = signed.mimeType;
       }
       if (!body.trim() && !attachmentKey) throw new Error("Escreva uma mensagem ou escolha uma foto/vídeo.");
-      await create.mutateAsync({ body: body.trim() || undefined, attachmentKey, attachmentMime });
+      await create.mutateAsync({ body: body.trim() || undefined, attachmentKey, attachmentMime, durationHours });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Não foi possível publicar o Story.");
     }
@@ -142,12 +163,17 @@ export function StoriesTray() {
       </section>
 
       {composerOpen ? <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Criar Story">
-        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0c2038] p-5 text-white">
+        <div className="chat-scroll max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#0c2038] p-5 text-white">
           <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">Novo Story</h2><button type="button" onClick={() => setComposerOpen(false)} aria-label="Fechar">✕</button></div>
-          <p className="mb-3 text-xs text-slate-300">Visível por 24 horas para pessoas com quem você já tem uma conversa direta.</p>
+          <p className="mb-3 text-xs text-slate-300">Fica publicado pelo período escolhido para pessoas com quem você já tem uma conversa direta.</p>
           <textarea value={body} onChange={event => setBody(event.target.value)} maxLength={500} placeholder="Escreva algo…" className="min-h-28 w-full resize-y rounded-xl border border-white/10 bg-[#071629] p-3 text-sm outline-none focus:border-cyan-300/50" />
           <label className="mt-3 block text-sm text-cyan-100">Adicionar foto ou vídeo (até 25 MB)<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" onChange={event => setFile(event.target.files?.[0] ?? null)} className="mt-2 block w-full text-xs text-slate-300" /></label>
           {file ? <p className="mt-1 truncate text-xs text-slate-400">{file.name}</p> : null}
+          <label className="mt-3 block text-sm text-cyan-100" htmlFor="story-duration">Fica publicado por
+            <select id="story-duration" value={durationHours} onChange={event => setDurationHours(Number(event.target.value))} className="mt-2 block w-full rounded-xl border border-white/10 bg-[#071629] p-3 text-sm text-white outline-none focus:border-cyan-300/50">
+              {STORY_DURATIONS.map(option => <option key={option.hours} value={option.hours} className="bg-[#071629] text-white">{option.label}</option>)}
+            </select>
+          </label>
           {error ? <p role="alert" className="mt-3 text-sm text-red-300">{error}</p> : null}
           <button type="button" disabled={create.isPending || presign.isPending} onClick={() => void publish()} className="mt-4 w-full rounded-xl bg-cyan-300 px-4 py-2.5 font-semibold text-slate-950 disabled:opacity-50">{create.isPending || presign.isPending ? "Publicando…" : "Publicar Story"}</button>
         </div>
@@ -158,7 +184,7 @@ export function StoriesTray() {
           <div className="absolute left-4 right-4 top-4 flex items-center justify-between"><span className="text-sm font-semibold">{activeGroup.user.name}</span><button type="button" onClick={() => setActive(null)} aria-label="Fechar Story">✕</button></div>
           {activeStory.kind === "text" ? <p className="whitespace-pre-wrap break-words text-2xl">{activeStory.body}</p> : media.isError ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 1: não foi possível obter o endereço da mídia do Story pela API.</p> : mediaFailed ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 2: o endereço chegou, mas o navegador não conseguiu abrir a imagem.</p> : mediaSource ? activeStory.kind === "video" ? <video src={mediaSource} controls autoPlay playsInline onError={() => setMediaFailed(true)} className="max-h-full max-w-full" /> : <img src={mediaSource} alt="Mídia do Story" onError={() => setMediaFailed(true)} className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-slate-300">Carregando mídia…</p>}
           {activeStory.body && activeStory.kind !== "text" ? <p className="mt-3 whitespace-pre-wrap">{activeStory.body}</p> : null}
-          <p className="absolute bottom-4 text-xs text-slate-400">Expira em 24 horas após a publicação</p>
+          <p className="absolute bottom-4 text-xs text-slate-400">{storyExpiryLabel(activeStory.expiresAt)}</p>
           {activeGroup.user.isOwn ? <button type="button" onClick={() => remove.mutate({ storyId: activeStory.id })} className="absolute bottom-4 right-4 text-xs text-red-300">Excluir</button> : null}
           <button type="button" onClick={advance} className="absolute inset-y-16 right-0 w-1/4" aria-label="Próximo Story" />
         </div>

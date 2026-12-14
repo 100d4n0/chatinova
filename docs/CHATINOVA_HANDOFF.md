@@ -43,3 +43,13 @@ Com contas A e B que compartilham conversa direta, após o fallback: A publica u
 ## Restrições aprovadas
 
 Seguir a ordem 1 → 12; manter enquetes; atualizar web e Android quando aplicável. Fazer backup reversível antes de cada nova migration no Preview. Não usar Codespaces, não gerar APK e não retomar OTA. Não versionar backups, credenciais ou dados pessoais. A opção 12 (E2E) é projeto separado; sem criptografia caseira.
+
+## Integrações em `fix/security-and-upload-limits`
+
+O branch `origin/manus/onda-1-seguranca` foi integrado localmente com as correções de segurança, pastas (opção 6) e tópicos (opção 7), migrations `0018`–`0020`. A integração de `origin/manus/audio-speed` reúne stickers/GIFs, exportação JSON e validade configurável de Stories (1 hora a 30 dias, mantendo 24 horas como padrão legado). A suíte combinada passou; as migrations foram revisadas, mas **não aplicadas ao Preview**.
+
+Correções locais adicionais: o web não escolhe uma conversa automaticamente; o Android consome/deduplica a resposta de notificação; a duração do áudio Android é calculada após `recorder.stop()`; API e serviço recusam duração ausente ou inferior a 1 segundo; localização, mensagens temporárias e agendamento ficam no menu de ações do web e Android. No Android, o menu integrado recebe foto/GIF; envio de documentos e vídeos não está presente neste fluxo.
+
+Validação do branch combinado: `pnpm check` e `pnpm --dir mobile check` passaram; `pnpm test` passou com 89 testes aprovados e 6 ignorados (3 arquivos de integração); `pnpm build`, `pnpm --dir mobile export:android` (bundle, não APK), `pnpm exec drizzle-kit check` e `git diff --check` passaram. O build web emitiu os avisos existentes de script sem `type="module"` e chunks acima de 500 kB. **Visualização única para mídia segue não implementada**, e exige consumo/autorização por destinatário e expiração no servidor antes de ser anunciada.
+
+O merge local foi validado; commit de merge/push e atualização do Preview ainda não ocorreram. O PR #2 permanece aberto e não deve ser mesclado sem autorização explícita. Antes de qualquer migration no Preview, obter backup reversível local e não versioná-lo.

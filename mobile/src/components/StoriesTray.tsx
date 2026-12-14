@@ -6,9 +6,28 @@ import * as SecureStore from "expo-secure-store";
 import { colors } from "./ui";
 import { API_BASE_URL, TOKEN_KEY, trpc } from "../lib/api";
 
-type Story = { id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: string; expiresAt: string };
+type Story = { id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: string; expiresAt: string; durationHours: number };
 type StoryGroup = { user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Story[] };
 const MAX_BYTES = 25 * 1024 * 1024;
+const STORY_DURATIONS = [
+  { hours: 1, label: "1 hora" },
+  { hours: 6, label: "6 horas" },
+  { hours: 12, label: "12 horas" },
+  { hours: 24, label: "1 dia" },
+  { hours: 168, label: "7 dias" },
+  { hours: 720, label: "30 dias" },
+] as const;
+
+function storyExpiryLabel(expiresAt: string): string {
+  const remainingMs = new Date(expiresAt).getTime() - Date.now();
+  if (remainingMs <= 0) return "Story expirado";
+  const minutes = Math.ceil(remainingMs / 60_000);
+  if (minutes < 60) return `Expira em ${minutes} min`;
+  const hours = Math.ceil(minutes / 60);
+  if (hours < 24) return `Expira em ${hours} h`;
+  const days = Math.ceil(hours / 24);
+  return `Expira em ${days} ${days === 1 ? "dia" : "dias"}`;
+}
 
 function StoryVideo({ source }: { source: VideoSource }) {
   const player = useVideoPlayer(source, videoPlayer => {
@@ -22,6 +41,7 @@ export function StoriesTray() {
   const [composer, setComposer] = useState(false);
   const [body, setBody] = useState("");
   const [mediaAsset, setMediaAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [durationHours, setDurationHours] = useState(24);
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<{ group: number; index: number } | null>(null);
   const [mediaUrl, setMediaUrl] = useState("");
@@ -105,9 +125,10 @@ export function StoriesTray() {
         attachmentKey = signed.key;
         attachmentMime = signed.mimeType;
       }
-      await trpc.chat.createStory.mutate({ body: body.trim() || undefined, attachmentKey, attachmentMime });
+      await trpc.chat.createStory.mutate({ body: body.trim() || undefined, attachmentKey, attachmentMime, durationHours });
       setBody("");
       setMediaAsset(null);
+      setDurationHours(24);
       setComposer(false);
       await load();
     } catch (error: any) {
@@ -139,16 +160,25 @@ export function StoriesTray() {
 
     <Modal visible={composer} transparent animationType="fade" onRequestClose={() => setComposer(false)}>
       <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,.78)", justifyContent: "center", padding: 20 }}>
-        <View style={{ backgroundColor: colors.panel, borderRadius: 18, padding: 18, borderWidth: 1, borderColor: colors.line }}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.panel, borderRadius: 18, maxHeight: "88%", borderWidth: 1, borderColor: colors.line }} contentContainerStyle={{ padding: 18 }}>
           <Text style={{ color: colors.text, fontSize: 20, fontWeight: "800", marginBottom: 6 }}>Novo Story</Text>
-          <Text style={{ color: colors.muted, marginBottom: 14 }}>Visível por 24 horas para pessoas com quem você já tem conversa direta.</Text>
+          <Text style={{ color: colors.muted, marginBottom: 14 }}>Fica publicado pelo período escolhido para pessoas com quem você já tem conversa direta.</Text>
           <TextInput value={body} onChangeText={setBody} maxLength={500} multiline placeholder="Escreva algo…" placeholderTextColor={colors.muted} style={{ minHeight: 100, color: colors.text, backgroundColor: "#071629", borderRadius: 12, padding: 12, textAlignVertical: "top" }} />
+          <Text style={{ color: colors.muted, marginTop: 14, marginBottom: 8 }}>Fica publicado por</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
+            {STORY_DURATIONS.map(option => {
+              const selected = durationHours === option.hours;
+              return <Pressable key={option.hours} onPress={() => setDurationHours(option.hours)} disabled={busy} accessibilityRole="radio" accessibilityState={{ selected }} style={{ borderWidth: 1, borderColor: selected ? colors.cyan : colors.line, backgroundColor: selected ? "rgba(76,201,240,.14)" : "transparent", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7 }}>
+                <Text style={{ color: selected ? colors.cyan : colors.muted, fontSize: 12, fontWeight: selected ? "700" : "400" }}>{option.label}</Text>
+              </Pressable>;
+            })}
+          </View>
           <Pressable disabled={busy} onPress={() => void chooseMedia()} style={{ padding: 12, opacity: busy ? 0.5 : 1 }}>
             <Text style={{ color: colors.cyan }}>{mediaAsset ? `${mediaAsset.type === "video" ? "Vídeo" : "Foto"}: ${mediaAsset.fileName || "selecionada"}` : "＋ Adicionar foto ou vídeo (até 25 MB)"}</Text>
           </Pressable>
           <Pressable disabled={busy} onPress={() => void publish()} style={{ backgroundColor: colors.cyan, borderRadius: 12, padding: 13, alignItems: "center", opacity: busy ? 0.6 : 1 }}><Text style={{ color: "#04121f", fontWeight: "800" }}>{busy ? "Publicando…" : "Publicar"}</Text></Pressable>
           <Pressable disabled={busy} onPress={() => setComposer(false)} style={{ padding: 12, alignItems: "center" }}><Text style={{ color: colors.muted }}>Cancelar</Text></Pressable>
-        </View>
+        </ScrollView>
       </View>
     </Modal>
 
@@ -169,7 +199,7 @@ export function StoriesTray() {
           <Image source={{ uri: mediaUrl, headers: mediaHeaders }} onError={() => setMediaFailed(true)} resizeMode="contain" style={{ width: "100%", height: "72%" }} />
         )}
         {currentStory?.body && currentStory.kind !== "text" ? <Text style={{ color: "white", marginTop: 10 }}>{currentStory.body}</Text> : null}
-        <Text style={{ color: "#aaa", marginTop: 18, fontSize: 12 }}>Expira em 24 horas</Text>
+        <Text style={{ color: "#aaa", marginTop: 18, fontSize: 12 }}>{currentStory ? storyExpiryLabel(currentStory.expiresAt) : ""}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 22, marginTop: 12 }}>
           {currentGroup?.user.isOwn && currentStory ? <Pressable onPress={() => trpc.chat.deleteStory.mutate({ storyId: currentStory.id }).then(() => load()).finally(() => setActive(null))} accessibilityRole="button"><Text style={{ color: "#ffaaaa" }}>Excluir Story</Text></Pressable> : null}
           {currentStory ? <Pressable onPress={advance} accessibilityRole="button" style={{ padding: 8 }}><Text style={{ color: colors.cyan, fontWeight: "800" }}>Avançar ›</Text></Pressable> : null}

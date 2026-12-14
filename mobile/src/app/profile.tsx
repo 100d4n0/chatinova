@@ -3,6 +3,7 @@ import {
   Alert,
   Image,
   Pressable,
+  Platform,
   ScrollView,
   Switch,
   Text,
@@ -10,6 +11,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import * as ImagePicker from "expo-image-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import { Button, ErrorText, Field, Page, colors } from "../components/ui";
 import { API_BASE_URL, trpc, uploadWithToken } from "../lib/api";
 
@@ -44,6 +46,7 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [revokingSessions, setRevokingSessions] = useState(false);
   const [error, setError] = useState("");
 
@@ -163,6 +166,64 @@ export default function ProfileScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const exportData = async () => {
+    setExporting(true);
+    let fileUri: string | null = null;
+    try {
+      const permission =
+        await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+      if (!permission.granted || !permission.directoryUri) {
+        Alert.alert(
+          "Exportação cancelada",
+          "Nenhuma pasta foi escolhida; seus dados não foram solicitados nem exportados."
+        );
+        return;
+      }
+
+      const data = await trpc.auth.exportData.mutate();
+      const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const filename = `chatinova-exportacao-${timestamp}.json`;
+      fileUri = await FileSystem.StorageAccessFramework.createFileAsync(
+        permission.directoryUri,
+        filename,
+        "application/json"
+      );
+      await FileSystem.writeAsStringAsync(fileUri, JSON.stringify(data, null, 2), {
+        encoding: FileSystem.EncodingType.UTF8,
+      });
+      Alert.alert(
+        "Exportação concluída",
+        "O arquivo JSON foi salvo na pasta escolhida."
+      );
+    } catch (e: any) {
+      if (fileUri) {
+        await FileSystem.deleteAsync(fileUri, { idempotent: true }).catch(
+          () => undefined
+        );
+      }
+      Alert.alert(
+        "Não foi possível exportar",
+        e?.message || "Ocorreu um erro ao solicitar ou salvar seus dados."
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const confirmDataExport = () => {
+    Alert.alert(
+      "Exportar seus dados?",
+      "Esta é uma exportação pontual dos dados disponíveis, sem anexos. Ela não serve como backup nem permite restaurar sua conta. Você escolherá uma pasta; só depois disso os dados serão solicitados ao servidor.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: "Escolher pasta",
+          onPress: () => void exportData(),
+        },
+      ]
+    );
   };
 
   const endOtherSessions = () => {
@@ -424,6 +485,23 @@ export default function ProfileScreen() {
           />
         </View>
 
+        {Platform.OS === "android" ? (
+          <View style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 14, marginTop: 4, marginBottom: 12 }}>
+            <Text style={{ color: colors.text, fontWeight: "700", fontSize: 15, marginBottom: 5 }}>
+              Exportar dados
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17, marginBottom: 10 }}>
+              Salve uma exportação pontual da sua conta em JSON. Não inclui mensagens ocultas, apagadas, expiradas, eventos de sistema nem anexos; não é um backup restaurável.
+            </Text>
+            <Button
+              title={exporting ? "Exportando…" : "Exportar meus dados"}
+              onPress={confirmDataExport}
+              disabled={loading || saving || exporting}
+              quiet
+            />
+          </View>
+        ) : null}
+
         <ErrorText>{error}</ErrorText>
         <Button
           title={
@@ -434,7 +512,7 @@ export default function ProfileScreen() {
                 : "Salvar perfil"
           }
           onPress={() => void saveProfile()}
-          disabled={loading || saving}
+          disabled={loading || saving || exporting}
         />
       </ScrollView>
     </Page>

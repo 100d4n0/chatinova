@@ -4,6 +4,7 @@ import { z } from "zod";
 import { users } from "../../drizzle/schema";
 import { getDb, withMySqlAdvisoryLock } from "../db";
 import { formatLastSeen, isOnline } from "../chat/presence";
+import { exportAccountData } from "../chat/data-export";
 import {
   avatarKey,
   MAX_AVATAR_BYTES,
@@ -281,6 +282,17 @@ export const authRouter = router({
         .limit(1);
       return account(updated);
     }),
+  exportData: protectedProcedure.mutation(async ({ ctx }) => {
+    const limit = await registerAttempt(`data-export:user:${ctx.user.id}`);
+    if (!limit.allowed)
+      fail(
+        `Muitas exportações. Tente novamente em ${limit.retryAfterSec}s.`,
+        "FORBIDDEN"
+      );
+    ctx.res.setHeader("Cache-Control", "private, no-store, max-age=0");
+    ctx.res.setHeader("Pragma", "no-cache");
+    return exportAccountData(ctx.user.id);
+  }),
   presignAvatar: protectedProcedure
     .input(
       z.object({

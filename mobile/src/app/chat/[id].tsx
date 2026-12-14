@@ -17,9 +17,11 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button, Field, colors } from "../../components/ui";
 import { Avatar } from "../../components/Avatar";
 import { AudioMessage } from "../../components/AudioMessage";
+import { ImageMessage } from "../../components/ImageMessage";
 import { LiveLocationControls } from "../../components/LiveLocationControls";
 import { trpc } from "../../lib/api";
 import { calculateAudioDurationSeconds } from "../../lib/audio-duration";
+import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
 
@@ -29,6 +31,9 @@ type MessageView = {
   mine: boolean;
   deleted: boolean;
   kind: string;
+  attachmentName?: string | null;
+  attachmentMime?: string | null;
+  attachmentSize?: number | null;
   readByPeer?: boolean | null;
   createdAt?: string;
   durationSec?: number | null;
@@ -46,6 +51,18 @@ function defaultScheduleTime() {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+const IMAGE_MIME_BY_EXTENSION: Record<string, string> = {
+  avif: "image/avif", bmp: "image/bmp", gif: "image/gif", heic: "image/heic",
+  heif: "image/heif", jpeg: "image/jpeg", jpg: "image/jpeg", png: "image/png",
+  webp: "image/webp",
+};
+const IMAGE_EXTENSION_BY_MIME: Record<string, string> = {
+  "image/avif": "avif", "image/bmp": "bmp", "image/gif": "gif",
+  "image/heic": "heic", "image/heif": "heif", "image/jpeg": "jpg",
+  "image/png": "png", "image/webp": "webp",
+};
 
 export default function ChatScreen() {
   const params = useLocalSearchParams<{ id: string }>();
@@ -78,6 +95,7 @@ export default function ChatScreen() {
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const [uploadingAudio, setUploadingAudio] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
   const [showPollModal, setShowPollModal] = useState(false);
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState(["", ""]);
@@ -359,6 +377,75 @@ export default function ChatScreen() {
     }
   };
 
+  const chooseAndSendImage = async () => {
+    if (uploadingImage || editingMessageId) return;
+    setError("");
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setError("Permita acesso às fotos para escolher uma imagem ou GIF.");
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"] });
+      if (result.canceled || !result.assets[0]) return;
+
+      const asset = result.assets[0];
+      const uriName = decodeURIComponent(asset.uri.split(/[?#]/)[0].split("/").pop() || "");
+      const rawName = (asset.fileName?.trim() || uriName).replace(/[\\/]/g, "_");
+      const extension = /\.([a-z0-9]{1,8})$/i.exec(rawName)?.[1]?.toLowerCase();
+      const mimeType = (asset.mimeType?.trim().toLowerCase() || IMAGE_MIME_BY_EXTENSION[extension || ""] || "image/jpeg");
+      if (!mimeType.startsWith("image/")) {
+        throw new Error("Escolha um arquivo de imagem ou GIF compatível.");
+      }
+
+      setUploadingImage(true);
+      const fileResponse = await fetch(asset.uri);
+      const fileBlob = await fileResponse.blob();
+      const size = Math.floor(fileBlob.size || asset.fileSize || 0);
+      if (size <= 0) throw new Error("Não foi possível ler o arquivo escolhido.");
+      if (size > MAX_IMAGE_BYTES) throw new Error("A imagem ou GIF pode ter até 25 MB.");
+
+      const suffix = IMAGE_EXTENSION_BY_MIME[mimeType] || "img";
+      let fileName = rawName || `imagem-${Date.now()}.${suffix}`;
+      if (!/\.[a-z0-9]{1,8}$/i.test(fileName)) fileName += `.${extension || suffix}`;
+      if (fileName.length > 200) {
+        const ext = /\.[a-z0-9]{1,8}$/i.exec(fileName)?.[0] || `.${suffix}`;
+        fileName = `${fileName.slice(0, 200 - ext.length)}${ext}`;
+      }
+
+      const upload = await trpc.files.presign.mutate({ conversationId, fileName, mimeType, size });
+      const form = new FormData();
+      for (const [key, value] of Object.entries(upload.uploadFields as Record<string, string>)) {
+        form.append(key, value);
+      }
+      form.append("file", { uri: asset.uri, name: fileName, type: mimeType } as any);
+      const response = await fetch(upload.uploadUrl, { method: "POST", body: form });
+      if (!response.ok) {
+        const responseBody = await response.text().catch(() => "");
+        const detail = /<Message>([^<]+)<\/Message>/i.exec(responseBody)?.[1];
+        throw new Error(detail || `Falha ao enviar imagem (HTTP ${response.status}).`);
+      }
+
+      await trpc.chat.send.mutate({
+        conversationId,
+        body: body.trim() || undefined,
+        kind: "image",
+        attachmentKey: upload.key,
+        attachmentName: fileName,
+        attachmentMime: mimeType,
+        attachmentSize: size,
+        replyToId: replyTo?.id ?? null,
+      });
+      setBody("");
+      setReplyTo(null);
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Não foi possível enviar a imagem ou GIF.");
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const toggleBlock = () => {
     if (!peerId) return;
     Alert.alert(blockedByMe ? "Desbloquear pessoa" : "Bloquear pessoa", blockedByMe ? "Esta pessoa poderá voltar a falar com você." : "Esta pessoa não poderá continuar falando com você nesta conversa.", [
@@ -407,10 +494,12 @@ export default function ChatScreen() {
   };
 
   const openAttachmentActions = () => {
+    const canPost = conversationKind !== "channel" || memberRole !== "member";
     Alert.alert("Anexos e ações", "Escolha uma ação para esta conversa.", [
-      { text: "Localização ao vivo", onPress: () => setShowLocationModal(true) },
+      ...(canPost ? [{ text: uploadingImage ? "Enviando imagem/GIF…" : "Foto ou GIF (até 25 MB)", onPress: () => void chooseAndSendImage() }] : []),
+      ...(conversationKind === "direct" ? [{ text: "Localização ao vivo", onPress: () => setShowLocationModal(true) }] : []),
       { text: "Mensagens temporárias", onPress: chooseDisappearing },
-      { text: `Agendar mensagem (${scheduledMessages.length})`, onPress: () => { setError(""); setScheduledAtInput(defaultScheduleTime()); setShowScheduleModal(true); } },
+      ...(canPost ? [{ text: `Agendar mensagem (${scheduledMessages.length})`, onPress: () => { setError(""); setScheduledAtInput(defaultScheduleTime()); setShowScheduleModal(true); } }] : []),
       { text: "Cancelar", style: "cancel" },
     ]);
   };
@@ -727,6 +816,11 @@ export default function ChatScreen() {
                   </View>
                 ) : item.kind === "audio" && !item.deleted ? (
                   <AudioMessage messageId={item.id} durationSec={item.durationSec} />
+                ) : item.kind === "image" && !item.deleted ? (
+                  <View>
+                    <ImageMessage messageId={item.id} fileName={item.attachmentName} />
+                    {item.body ? <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21, marginTop: 7 }}>{item.body}</Text> : null}
+                  </View>
                 ) : (
                   <Text style={{ color: colors.text, fontSize: 15, lineHeight: 21 }}>{text}{item.edited && !item.deleted ? <Text style={{ color: colors.muted, fontSize: 10 }}>  (editada)</Text> : null}</Text>
                 )}
@@ -802,7 +896,7 @@ export default function ChatScreen() {
           />
           <Pressable
             onPress={() => recorderState.isRecording ? void stopAndSendRecording() : void startRecording()}
-            disabled={uploadingAudio}
+            disabled={uploadingAudio || uploadingImage}
             accessibilityRole="button"
             accessibilityLabel={recorderState.isRecording ? "Parar e enviar gravação" : "Gravar áudio"}
             style={{ paddingHorizontal: 10, paddingVertical: 11, borderRadius: 12, backgroundColor: recorderState.isRecording ? "#7F2638" : "#164D68", opacity: uploadingAudio ? 0.5 : 1 }}
@@ -812,7 +906,7 @@ export default function ChatScreen() {
           <Button
             title={sending ? "…" : editingMessageId ? "Salvar" : "Enviar"}
             onPress={send}
-            disabled={!body.trim() || sending}
+            disabled={!body.trim() || sending || uploadingImage}
           />
         </View>
       </View>

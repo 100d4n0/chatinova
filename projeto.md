@@ -22,16 +22,16 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 
 | Nº | Função | Estado |
 |---:|---|---|
-| 1 | Stories com duração de 24 horas, visíveis a quem já tem conversa direta existente | Implementada em web e Android; commits anteriores `d269847` e `b5f3a0b`. Causa do Preview confirmada: URL assinada para chave fictícia retornou `200 text/html` porque o Preview não tem o encaminhamento Caddy → MinIO presente no deployment. Fallback autenticado local foi implementado exclusivamente em `NODE_ENV=development`; S3/Caddy de produção permanece ativo e tem teste de regressão. Falta validação visual cross-account pelo proprietário no Preview. |
+| 1 | Stories com validade escolhida entre 1 hora e 30 dias, visíveis a quem já tem conversa direta existente | Implementada em web e Android; padrão de 24 horas preservado para clientes antigos. Inclui limpeza física da mídia após expiração. Fallback autenticado local somente em desenvolvimento; produção mantém S3/Caddy. Falta validação visual cross-account no Preview. |
 | 2 | Mensagens temporárias por conversa (24 h, 7 dias ou 90 dias), apenas para novas mensagens | Concluída; commit `2b614fa`. Leituras, buscas, notificações, anexos e ações respeitam a expiração; cópias e backups podem sobreviver. |
 | 3 | Enquetes em grupos e canais, voto único identificado; criador/admin pode encerrar | Já existia, foi preservada e retestada; sem commit novo. |
 | 4 | Agendamento de mensagens de texto, cancelável, até 30 dias | Concluída; commit `5dcc465`. Worker persistente com trava transacional, recuperação no reinício, revalidação de permissões/bloqueios e TTL da conversa. |
 | 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painéis web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commits `e899496` e `38e229c` enviados; PR draft #2 aberto para revisão/handoff. |
-| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Em andamento na [tarefa isolada de pastas pessoais](https://manus.im/app/BYrWA4g5bjhuZSfwHogbA4); branch/PR separados. Não iniciar a opção 7 antes de testar e documentar a 6. |
-| 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Pendente. |
+| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Integrada de `origin/manus/onda-1-seguranca`; typecheck e suíte combinada passaram. |
+| 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Integrada de `origin/manus/onda-1-seguranca`; mensagens antigas ficam em “Geral”; suíte combinada passou. |
 | 8 | Reprodução de áudio em 1×, 1,5× e 2× | Implementada em web e Android no commit existente `f4e57b7`; confirmados seletor cíclico 1× → 1,5× → 2× e ausência de transcrição. Typechecks, testes e builds passaram nesta validação; reprodução interativa em aparelho ainda não foi verificada. |
-| 9 | Figurinhas e GIFs enviados como arquivos | Pendente. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
-| 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |
+| 9 | Figurinhas e GIFs enviados como arquivos | Integrada de `origin/manus/audio-speed`: seleção de arquivo local, envio privado e GIF animado no Android. Sem catálogo/serviço externo. Typecheck, testes e export Android passaram; Android ainda não oferece envio de documentos nem vídeos neste fluxo. |
+| 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Integrada de `origin/manus/audio-speed` para web e Android; pontual, sem anexos e não restaurável. Typecheck e testes passaram. |
 | 11 | Controles administrativos adicionais, reversíveis | Pendente. Não incluir exportação de conversas de usuários. |
 | 12 | Criptografia ponta a ponta (E2E) | Projeto separado. Não implementar criptografia caseira nem alegar proteção antes de protocolo auditado, gestão de chaves e compatibilidade; o histórico atual não fica protegido retroativamente. |
 
@@ -53,6 +53,8 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Correção de Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram após permitir seleção de imagens/vídeos e acrescentar reprodução com `expo-video`. Ainda falta validar a exibição de fotos por outra conta; o Preview abriu sem sessão autenticada nesta rodada.
 - Diagnóstico/correção de Stories: `pnpm check`, `pnpm --dir mobile check`, `pnpm build`, export Android e `pnpm test` (52 passaram, 2 testes de integração ignorados) passaram. Testes novos cobrem round-trip local, limites MIME/tamanho/chave e a preservação de S3 em produção. Preview health respondeu HTTP 200; GET de mídia e POST de upload sem sessão responderam 401, sem dados gravados no banco. O GET assinado fictício anterior retornou `200 text/html`, confirmando o fallback SPA. Não houve conexão de navegador nem teste visual com duas contas; o armazenamento do Preview é temporário e Stories antigos talvez precisem ser publicados novamente.
 - Opção 8: inspeção confirmou controles nos componentes web `MessageBubble.tsx` e Android `AudioMessage.tsx`; `pnpm check`, `pnpm --dir mobile check`, `pnpm test` (52 aprovados, 2 testes de integração ignorados), `pnpm build` e `pnpm --dir mobile export:android` passaram. O build web mantém os avisos preexistentes de script sem `type="module"` e bundle acima de 500 KB. Não houve teste interativo com mensagem de áudio real em navegador/aparelho.
+- Integração local validada: correções de seleção automática, áudio com duração zero e menu de ações; branches `manus/onda-1-seguranca` e `manus/audio-speed` resolvidas no branch aprovado. `pnpm check`, `pnpm --dir mobile check`, `pnpm test` (89 passaram, 6 ignorados; 18 arquivos passaram, 3 integrações ignoradas), `pnpm build`, export Android, `drizzle-kit check` e `git diff --check` passaram. Build web mantém avisos de script sem `type="module"` e chunk >500 kB. Export Android gera bundle, não APK. Nenhuma migration foi aplicada ao Preview.
+- Visualização única para foto/vídeo não foi implementada; segue pendente e exige controles server-side de consumo/autorização por destinatário, expiração/retensão e teste. Não apresentar a funcionalidade como disponível.
 
 ## Migrations e backups locais
 
@@ -73,7 +75,7 @@ Os backups pertencem ao ambiente de trabalho e não são anexados a commits. Man
 
 ## Próximas ações imediatas
 
-1. A opção 6 foi delegada à [tarefa paralela de pastas pessoais](https://manus.im/app/BYrWA4g5bjhuZSfwHogbA4), em sandbox isolado, branch e PR separados; não iniciar a opção 7 antes de a 6 estar testada e documentada.
-2. Esta tarefa mantém o Story como escopo exclusivo. Fallback de upload/leitura local autenticado foi implementado somente em desenvolvimento; o fluxo de produção S3/Caddy/MinIO foi mantido.
-3. O teste visual com duas contas ainda precisa ser feito pelo proprietário no Preview: publicar um Story novo e abrir por uma conta com conversa direta. Mídia local é efêmera; Stories antigos sem objeto local precisam ser republicados. Não expor URL assinada, credenciais ou dados pessoais.
-4. Seguir a ordem aprovada, testar cada alteração e manter este arquivo atualizado; a opção 5 está implementada e testada.
+1. Fechar o merge e publicar somente no branch autorizado `fix/security-and-upload-limits`; não mesclar PR #2.
+2. Não aplicar migrations `0018`–`0020` ao Preview sem backup reversível local. Elas criam audit log, pastas/conversa e tópicos, além de índice/coluna; foram apenas revisadas nesta integração.
+3. Teste visual de Story com duas contas ainda depende do proprietário no Preview; armazenamento local é efêmero. Não expor URL assinada, credenciais ou dados pessoais.
+4. A visualização única permanece pendente; continuar seguindo a ordem aprovada e registrar resultados de cada alteração.

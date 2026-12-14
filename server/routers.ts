@@ -120,6 +120,7 @@ const chatRouter = router({
       body: z.string().max(500).optional(),
       attachmentKey: z.string().max(512).optional(),
       attachmentMime: z.string().max(120).optional(),
+      durationHours: z.number().int().min(1).max(720).optional(),
     }))
     .mutation(({ input, ctx }) => createStory(ctx.user.id, input)),
   storyMedia: protectedProcedure

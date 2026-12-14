@@ -5,6 +5,9 @@ const STORAGE_KEY = "nexo.session.token";
  * can be treated as a third-party context and have cookies blocked. Keeping the
  * token in localStorage and sending it as a header makes the session survive
  * that case without weakening the cookie for normal browsing.
+ *
+ * First-party deployments (own domain, COOKIE_SAME_SITE=lax) do not need the
+ * localStorage fallback; removing it is tracked as the next hardening step.
  */
 export function getSessionToken(): string | null {
   try {
@@ -27,9 +30,12 @@ export function clearSessionToken(): void {
   setSessionToken(null);
 }
 
-export function withSessionToken(url: string): string {
-  const token = getSessionToken();
-  if (!token) return url;
-  const separator = url.includes("?") ? "&" : "?";
-  return `${url}${separator}t=${encodeURIComponent(token)}`;
+/**
+ * Attachment URLs carry a short-lived, per-viewer file token (`?ft=`), never
+ * the session token. The server still accepts the session cookie for direct
+ * navigation in first-party deployments.
+ */
+export function attachmentUrl(message: { id: number; fileToken?: string | null }): string {
+  const base = `/api/files/${message.id}`;
+  return message.fileToken ? `${base}?ft=${encodeURIComponent(message.fileToken)}` : base;
 }

@@ -10,12 +10,14 @@ export const SESSION_COOKIE = "nexo_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function sessionCookieOptions() {
-  // Preview is public HTTPS inside a cross-site frame even when the upstream
-  // request is plain HTTP, so the cookie must be SameSite=None; Secure.
+  // First-party deployments (own domain behind Caddy) should use Lax. Only
+  // embedded cross-site previews need SameSite=None, opted in via env.
+  const sameSite = process.env.COOKIE_SAME_SITE?.trim().toLowerCase() === "none" ? "none" : "lax";
+  const secure = process.env.COOKIE_INSECURE?.trim() !== "true";
   return {
     httpOnly: true,
-    sameSite: "none" as const,
-    secure: true,
+    sameSite: sameSite as "none" | "lax",
+    secure,
     path: "/",
     maxAge: SESSION_TTL_MS,
   };
@@ -77,10 +79,9 @@ export const SESSION_HEADER = "x-nexo-token";
 
 /**
  * Resolves the session token from, in order: the explicit header used by the
- * SPA, an Authorization bearer token, a `t` query parameter (file downloads
- * opened directly in the browser) and finally the cookie. The header and query
- * fallbacks keep the app usable when the embedded Preview frame blocks
- * third-party cookies.
+ * SPA, an Authorization bearer token and finally the cookie. Query strings are
+ * deliberately ignored: attachment downloads use short-lived file tokens
+ * (`server/auth/file-token.ts`), so the session never appears in a URL.
  */
 export function getRequestToken(req: Request): string | undefined {
   const headerToken = req.headers[SESSION_HEADER];
@@ -92,9 +93,6 @@ export function getRequestToken(req: Request): string | undefined {
     if (bearer) return bearer;
   }
 
-  const queryToken = typeof req.query?.t === "string" ? req.query.t.trim() : "";
-  if (queryToken) return queryToken;
-
   const header = req.headers.cookie;
   if (!header) return undefined;
   try {
@@ -102,6 +100,14 @@ export function getRequestToken(req: Request): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+export async function findUserById(userId: number): Promise<User | null> {
+  if (!Number.isSafeInteger(userId) || userId <= 0) return null;
+  const db = await getDb();
+  if (!db) return null;
+  const rows = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  return rows[0] ? { ...rows[0], phone: null } : null;
 }
 
 export async function getUserFromRequest(req: Request): Promise<User | null> {

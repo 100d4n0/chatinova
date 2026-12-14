@@ -4,21 +4,26 @@ import { createServer } from "http";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
-import { getUserFromRequest } from "../auth/session";
+import { verifyFileToken } from "../auth/file-token";
+import { findUserById, getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
 import { presignDownload } from "../chat/storage";
 import { getDb } from "../db";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { csrfGuard, securityHeaders } from "./security";
 import { serveStatic, setupVite } from "./vite";
 
 async function startServer() {
   const app = express();
   const server = createServer(app);
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
+  // Attachments go straight to object storage with presigned URLs, so the JSON
+  // body only carries text and metadata.
+  app.use(express.json({ limit: "1mb" }));
+  app.use(express.urlencoded({ limit: "1mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
@@ -27,14 +32,18 @@ async function startServer() {
   // Private attachments: only conversation members receive a short-lived URL.
   app.get("/api/files/:id", async (req, res) => {
     try {
-      const user = await getUserFromRequest(req);
-      if (!user) {
-        res.status(401).json({ error: "Faça login para baixar o arquivo" });
-        return;
-      }
       const messageId = Number(req.params.id);
       if (!Number.isInteger(messageId) || messageId <= 0) {
         res.status(400).json({ error: "Arquivo inválido" });
+        return;
+      }
+      // Preferred path: short-lived file token issued per viewer. Header or
+      // cookie sessions still work for first-party direct navigation.
+      const fileToken = typeof req.query.ft === "string" ? req.query.ft : undefined;
+      const fromToken = verifyFileToken(fileToken, messageId);
+      const user = fromToken ? await findUserById(fromToken.userId) : await getUserFromRequest(req);
+      if (!user) {
+        res.status(401).json({ error: "Faça login para baixar o arquivo" });
         return;
       }
       const db = await getDb();
@@ -64,6 +73,7 @@ async function startServer() {
   // tRPC API
   app.use(
     "/api/trpc",
+    csrfGuard,
     createExpressMiddleware({
       router: appRouter,
       createContext,

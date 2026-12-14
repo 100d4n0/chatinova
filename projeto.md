@@ -70,7 +70,7 @@ Os backups pertencem ao ambiente de trabalho e não são anexados a commits. Man
 
 ## Próximas ações imediatas
 
-1. Manter o PR draft #2 como contrato de revisão entre tarefas; o roteiro está em `docs/CHATINOVA_HANDOFF.md`.
-2. Reproduzir e corrigir em commit separado o relato de foto escura em Story para outra conta; seleção e reprodução Android de vídeos passam no typecheck e no export, mas a imagem cross-account ainda não foi validada.
-3. Atualizar PR e handoff com evidências (status `storyMedia`, GET final e comparação com anexo), sem registrar URLs assinadas ou credenciais.
-4. Com a opção 5 fechada, iniciar a opção 6 e seguir em ordem até a opção 12, mantendo este arquivo atualizado.
+1. Aguardar a outra tarefa listar no PR #2 quais opções já está implementando/testando e o que falta; não iniciar trabalho sobreposto. A pergunta está em [comentário de coordenação](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295).
+2. Depois de alinhar a responsabilidade, fechar a falha de foto escura em Story ou assumir a próxima opção ainda não atribuída, sem duplicar alterações.
+3. Para a foto escura, registrar no PR status de `chat.storyMedia`, GET final e comparação com anexo, sem URLs assinadas ou credenciais.
+4. Seguir a ordem aprovada até a opção 12 e manter este arquivo atualizado; a opção 5 já está implementada e testada.

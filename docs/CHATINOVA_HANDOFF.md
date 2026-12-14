@@ -11,7 +11,9 @@
 
 ## Estado e coordenação
 
-O proprietário pediu para resolver a opção 7 e delegou escolher o caminho mais seguro. A opção 7 já está implementada e testada neste branch, junto com a opção 6 e as mudanças de segurança/operação. O PR #1 está aberto, mas a base avançou: o head do PR #2 é `05f0f4d` (correção de mídia de Stories no Preview). A base foi incorporada ao PR #1, os conflitos foram resolvidos e o workspace combinado passou typecheck, testes unitários, build web e export Android. A publicação da sincronização e a CI com MySQL estão pendentes; ainda não houve merge à `main`.
+O proprietário pediu para resolver a opção 7 e delegou escolher o caminho mais seguro. A opção 7 já está implementada e testada neste branch, junto com a opção 6 e as mudanças de segurança/operação. O PR #1 está aberto. O head do PR #2 (`05f0f4d`, correção de mídia de Stories no Preview) foi incorporado ao PR #1 pelo merge commit `c783b69`, publicado em `manus/onda-1-seguranca`. O workspace passou typecheck, testes unitários, build web e export Android; a CI manual também passou em qualidade/build, integração MySQL e Docker. Ainda não houve merge à `main`.
+
+Atenção: a API do GitHub continua reportando o PR #1 como `dirty` e não mostra checks no PR, embora o commit-base `05f0f4d` seja ancestral do head e `git merge-tree` local tenha retornado uma árvore sem conflitos. A execução manual de CI (`49193336174`) terminou verde, mas não substitui o status/mergeabilidade do PR. Investigar essa inconsistência antes de considerar o PR mergeável.
 
 A opção 8 (velocidade de áudio) está no histórico-base do PR #2, commit `f4e57b7`, em web e Android. Revisão cruzada, typechecks, testes automatizados, build web e export Android passaram; falta reprodução real em navegador/dispositivo.
 
@@ -29,7 +31,7 @@ Ainda falta a validação visual do proprietário no Preview com duas contas: A 
 
 ## Verificações registradas
 
-- Opções 6 e 7: a validação anterior com MySQL 8 local (74 testes) e smoke do servidor (health 200, endpoints sem sessão 401, CSRF 403 e JSON >1 MB 413) passou; no workspace sincronizado, `pnpm check`, `pnpm test` (72 passaram, 6 integrações ignoradas por não haver banco configurado), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android` passaram. A CI pós-push deve revalidar as integrações MySQL.
+- Opções 6 e 7: a validação anterior com MySQL 8 local (74 testes) e smoke do servidor (health 200, endpoints sem sessão 401, CSRF 403 e JSON >1 MB 413) passou; no workspace sincronizado, `pnpm check`, `pnpm test` (72 passaram, 6 integrações ignoradas por não haver banco configurado), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android` passaram. A CI manual [49193336174](https://github.com/100d4n0/chatinova/actions/runs/49193336174) também passou nos jobs de qualidade/build, MySQL (migrations e testes) e Docker.
 - Opção 8: no commit `f4e57b7`, `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android` passaram em revisão cruzada. Isso valida tipos/bundles, não a interação real do player.
 - Opção 9: a outra tarefa reportou `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, check e export Android no PR #4; não houve teste manual em aparelho físico. Revisão independente ainda pendente.
 - Correção de Stories (`05f0f4d`): foram reportados typechecks web/Android, `pnpm test` (52 passaram, 2 integrações ignoradas), build e export Android; testes cobrem rotas privadas e storage. A validação visual com duas contas continua pendente.

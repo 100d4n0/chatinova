@@ -237,7 +237,7 @@ export default function ChatScreen() {
               .filter(Boolean)
               .join(" · ");
             return (
-              <View
+              <Pressable
                 accessible
                 accessibilityLabel={`${sender}: ${text}. ${meta}`}
                 onLongPress={() => setReactionMessageId(item.id)}
@@ -294,7 +294,7 @@ export default function ChatScreen() {
                     ))}
                   </View>
                 ) : null}
-              </View>
+              </Pressable>
             );
           }}
         />

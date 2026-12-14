@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, PermissionsAndroid, Platform, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { WebView, type WebViewNavigation } from "react-native-webview";
 import { apiHost, getApiConfig } from "../lib/config";
@@ -38,6 +38,30 @@ export default function WebAppScreen() {
   }, []);
 
   React.useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const permissions: string[] = [
+      PermissionsAndroid.PERMISSIONS.CAMERA,
+      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+      PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+      PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+    ];
+    if (Number(Platform.Version) >= 33) {
+      permissions.push(
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+      );
+    } else {
+      permissions.push(
+        PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
+        PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+      );
+    }
+    void PermissionsAndroid.requestMultiple(permissions as Parameters<typeof PermissionsAndroid.requestMultiple>[0]).catch(() => undefined);
+  }, []);
+
+  React.useEffect(() => {
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
       router.back();
       return true;
@@ -65,6 +89,8 @@ export default function WebAppScreen() {
         thirdPartyCookiesEnabled
         javaScriptEnabled
         domStorageEnabled
+        geolocationEnabled
+        mediaPlaybackRequiresUserAction={false}
         allowsBackForwardNavigationGestures
         setSupportMultipleWindows={false}
         injectedJavaScriptBeforeContentLoaded={injectedJavaScriptBeforeContentLoaded}
@@ -82,6 +108,6 @@ export default function WebAppScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   webview: { flex: 1, backgroundColor: colors.bg },
-  loading: { ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg, zIndex: 2 },
+  loading: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg, zIndex: 2 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.bg },
 });

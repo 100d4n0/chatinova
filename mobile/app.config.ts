@@ -53,10 +53,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       },
       softwareKeyboardLayoutMode: "resize",
       predictiveBackGestureEnabled: false,
-      permissions: ["INTERNET", "ACCESS_NETWORK_STATE"],
-      blockedPermissions: [
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
+      permissions: [
+        "INTERNET",
+        "ACCESS_NETWORK_STATE",
+        "CAMERA",
+        "RECORD_AUDIO",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
+        "READ_MEDIA_IMAGES",
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_AUDIO",
+        "READ_MEDIA_VISUAL_USER_SELECTED",
       ],
     },
     experiments: {

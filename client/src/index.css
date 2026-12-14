@@ -375,6 +375,18 @@
     padding-top: max(0.5rem, env(safe-area-inset-top));
   }
 
+  .nexo-list-header {
+    padding-top: max(1rem, env(safe-area-inset-top));
+  }
+
+  .nexo-details-panel {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .nexo-details-footer {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  }
+
   .nexo-composer {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }

@@ -9,7 +9,7 @@ Stack do template `web-db-user`:
 - **Frontend**: React 19 + Vite + Tailwind CSS 4, componentes Radix/shadcn em `client/src/components/ui`, roteamento com `wouter`, estado de servidor com React Query via tRPC.
 - **Backend**: Express + tRPC v11 (`server/routers.ts`), contexto por requisição com sessão de aplicação.
 - **Banco**: MySQL gerenciado + Drizzle ORM (`drizzle/schema.ts`, consultas em `server/db.ts` e módulos `server/chat/*`).
-- **Arquivos**: MinIO auto-hospedado, compatível com S3, integrado pelo AWS SDK v3 e URLs assinadas. O serviço usa volume Docker persistente e não publica sua porta na Internet; o Caddy encaminha o bucket em path-style no domínio do chat. Anexos ficam em `private/chat/...` e continuam privados, com upload autorizado por membership e download via endpoint autenticado que verifica membership antes de emitir URL curta; só `public/avatars/...` permite leitura anônima. Uploads/downloads não dependem da Manus.
+- **Arquivos**: MinIO auto-hospedado, compatível com S3, integrado pelo AWS SDK v3 e URLs assinadas. O serviço usa volume Docker persistente e não publica sua porta na Internet; o Caddy encaminha o bucket em path-style no domínio do chat. Anexos ficam em `private/chat/...`; Stories em `private/stories/...`, com leitura restrita ao autor ou a contatos diretos. No deployment normal, uploads/downloads usam S3/MinIO e Caddy; somente `NODE_ENV=development` usa `/tmp` e rotas autenticadas no backend para contornar a ausência desse proxy no Preview. O storage local do Preview é efêmero e não é caminho de produção. Só `public/avatars/...` permite leitura anônima. Uploads/downloads não dependem de serviços externos.
 - **IA**: `invokeLLM` da plataforma (`server/_core/llm.ts`) para resumo de conversas e sugestões de resposta.
 - **PWA**: manifest da plataforma (`platform_default`) + service worker próprio para shell offline e cache leve.
 - **Android nativo**: app independente em `mobile/`, com Expo/React Native, TypeScript e Expo Router. Usa `expo-secure-store` para o token de sessão e chama o backend existente em `/api/trpc` com `x-nexo-token`; polling serializado atualiza conversas e mensagens. A interface usa componentes nativos, sem WebView; esta etapa cobre cadastro/login, lista de conversas, busca explícita por username/telefone e mensagens de texto. Chamadas nativas e anexos ainda precisam de integração específica.
@@ -73,7 +73,7 @@ server/chat/*.ts             conversas, mensagens, presença, permissões, arqui
 server/chat/group-calls.ts   autorização, estado da sala e tokens temporários LiveKit
 server/auth/router.ts        procedimentos tRPC de autenticação, perfil e avatar
 server/routers.ts            composição tRPC: auth, chat, files, assistant e admin
-server/_core/index.ts        Express, health, /api/files/:id, estáticos
+server/_core/index.ts        Express, health, rotas autenticadas de arquivos/Stories, estáticos
 client/src/pages/Login.tsx   login/cadastro por telefone e código SMS
 client/src/pages/Chat.tsx    app principal (lista + conversa + detalhes)
 client/src/pages/Admin.tsx   painel da empresa

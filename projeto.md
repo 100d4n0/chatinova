@@ -12,6 +12,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 
 - Implementar e testar na ordem aprovada: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12. Não pular etapas.
 - Fazer um commit por etapa e enviar ao branch `fix/security-and-upload-limits`; não alterar os branches de backup.
+- Regra de ouro do proprietário: testar cada alteração; após cada mudança funcional, executar os testes direcionados antes de avançar e registrar resultados antes de considerar a etapa concluída.
 - Testar no Preview e executar verificações web, Android e migrations pertinentes.
 - Antes de aplicar cada migration ao Preview, gerar backup reversível do banco. Não publicar backups nem credenciais no GitHub.
 - Não usar Codespaces. Não gerar APK. A configuração OTA foi dispensada e não será retomada.
@@ -21,12 +22,12 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 
 | Nº | Função | Estado |
 |---:|---|---|
-| 1 | Stories com duração de 24 horas, visíveis a quem já tem conversa direta existente | Implementada em web e Android; commit `d269847`. Correção do seletor e player Android em `b5f3a0b`; falha de foto escura para outra conta ainda precisa de diagnóstico autenticado. Handoff: `docs/CHATINOVA_HANDOFF.md`. |
+| 1 | Stories com duração de 24 horas, visíveis a quem já tem conversa direta existente | Implementada em web e Android; commits anteriores `d269847` e `b5f3a0b`. Causa do Preview confirmada: URL assinada para chave fictícia retornou `200 text/html` porque o Preview não tem o encaminhamento Caddy → MinIO presente no deployment. Fallback autenticado local foi implementado exclusivamente em `NODE_ENV=development`; S3/Caddy de produção permanece ativo e tem teste de regressão. Falta validação visual cross-account pelo proprietário no Preview. |
 | 2 | Mensagens temporárias por conversa (24 h, 7 dias ou 90 dias), apenas para novas mensagens | Concluída; commit `2b614fa`. Leituras, buscas, notificações, anexos e ações respeitam a expiração; cópias e backups podem sobreviver. |
 | 3 | Enquetes em grupos e canais, voto único identificado; criador/admin pode encerrar | Já existia, foi preservada e retestada; sem commit novo. |
 | 4 | Agendamento de mensagens de texto, cancelável, até 30 dias | Concluída; commit `5dcc465`. Worker persistente com trava transacional, recuperação no reinício, revalidação de permissões/bloqueios e TTL da conversa. |
 | 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painéis web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commits `e899496` e `38e229c` enviados; PR draft #2 aberto para revisão/handoff. |
-| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Pendente. |
+| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Em andamento na [tarefa isolada de pastas pessoais](https://manus.im/app/BYrWA4g5bjhuZSfwHogbA4); branch/PR separados. Não iniciar a opção 7 antes de testar e documentar a 6. |
 | 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Pendente. |
 | 8 | Reprodução de áudio em 1×, 1,5× e 2× | Pendente. Transcrição fica para depois, sem escolher provedor externo nesta etapa. |
 | 9 | Figurinhas e GIFs enviados como arquivos | Pendente. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
@@ -50,6 +51,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Opção 4: typechecks web/Android, 48 testes automatizados (2 integração ignorados), `build`, export Android e `drizzle-kit check` passaram. Smoke test confirmou privacidade, prazo de 30 dias, cancelamento, entrega única, TTL, notificações e worker real. Preview/health HTTP 200.
 - Opção 5: typechecks web/Android, 48 testes automatizados (2 de integração ignorados), builds web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview e health responderam HTTP 200; fixtures foram removidas.
 - Correção de Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram após permitir seleção de imagens/vídeos e acrescentar reprodução com `expo-video`. Ainda falta validar a exibição de fotos por outra conta; o Preview abriu sem sessão autenticada nesta rodada.
+- Diagnóstico/correção de Stories: `pnpm check`, `pnpm --dir mobile check`, `pnpm build`, export Android e `pnpm test` (52 passaram, 2 testes de integração ignorados) passaram. Testes novos cobrem round-trip local, limites MIME/tamanho/chave e a preservação de S3 em produção. Preview health respondeu HTTP 200; GET de mídia e POST de upload sem sessão responderam 401, sem dados gravados no banco. O GET assinado fictício anterior retornou `200 text/html`, confirmando o fallback SPA. Não houve conexão de navegador nem teste visual com duas contas; o armazenamento do Preview é temporário e Stories antigos talvez precisem ser publicados novamente.
 
 ## Migrations e backups locais
 
@@ -70,7 +72,7 @@ Os backups pertencem ao ambiente de trabalho e não são anexados a commits. Man
 
 ## Próximas ações imediatas
 
-1. Aguardar a outra tarefa listar no PR #2 quais opções já está implementando/testando e o que falta; não iniciar trabalho sobreposto. A pergunta está em [comentário de coordenação](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295).
-2. Depois de alinhar a responsabilidade, fechar a falha de foto escura em Story ou assumir a próxima opção ainda não atribuída, sem duplicar alterações.
-3. Para a foto escura, registrar no PR status de `chat.storyMedia`, GET final e comparação com anexo, sem URLs assinadas ou credenciais.
-4. Seguir a ordem aprovada até a opção 12 e manter este arquivo atualizado; a opção 5 já está implementada e testada.
+1. A opção 6 foi delegada à [tarefa paralela de pastas pessoais](https://manus.im/app/BYrWA4g5bjhuZSfwHogbA4), em sandbox isolado, branch e PR separados; não iniciar a opção 7 antes de a 6 estar testada e documentada.
+2. Esta tarefa mantém o Story como escopo exclusivo. Fallback de upload/leitura local autenticado foi implementado somente em desenvolvimento; o fluxo de produção S3/Caddy/MinIO foi mantido.
+3. O teste visual com duas contas ainda precisa ser feito pelo proprietário no Preview: publicar um Story novo e abrir por uma conta com conversa direta. Mídia local é efêmera; Stories antigos sem objeto local precisam ser republicados. Não expor URL assinada, credenciais ou dados pessoais.
+4. Seguir a ordem aprovada, testar cada alteração e manter este arquivo atualizado; a opção 5 está implementada e testada.

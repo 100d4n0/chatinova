@@ -116,9 +116,15 @@ export async function createStory(
   return { id: Number(result.insertId), createdAt, expiresAt };
 }
 
-export async function storyMediaUrl(viewerId: number, storyId: number) {
+export async function getStoryMediaForUser(viewerId: number, storyId: number) {
   const d = await db();
-  const [row] = await d.select().from(stories).where(and(
+  const [row] = await d.select({
+    id: stories.id,
+    userId: stories.userId,
+    expiresAt: stories.expiresAt,
+    attachmentKey: stories.attachmentKey,
+    attachmentMime: stories.attachmentMime,
+  }).from(stories).where(and(
     eq(stories.id, storyId),
     gt(stories.expiresAt, new Date()),
     isNull(stories.deletedAt),
@@ -131,11 +137,20 @@ export async function storyMediaUrl(viewerId: number, storyId: number) {
   if (!row.attachmentKey.startsWith(`${STORY_MEDIA_PREFIX}${row.userId}/`)) {
     throw new Error("Arquivo de Story inválido");
   }
-  const remainingSeconds = Math.floor((row.expiresAt.getTime() - Date.now()) / 1000);
+  return { key: row.attachmentKey, mimeType: row.attachmentMime, expiresAt: row.expiresAt };
+}
+
+export async function storyMediaUrl(viewerId: number, storyId: number) {
+  const media = await getStoryMediaForUser(viewerId, storyId);
+  const remainingSeconds = Math.floor((media.expiresAt.getTime() - Date.now()) / 1000);
   if (remainingSeconds < 1) fail("Story expirado", "NOT_FOUND");
+  if (process.env.NODE_ENV === "development") {
+    return { url: `/api/stories/${storyId}/media`, mimeType: media.mimeType, requiresAuth: true };
+  }
   return {
-    url: await presignDownload(row.attachmentKey, Math.min(300, remainingSeconds)),
-    mimeType: row.attachmentMime,
+    url: await presignDownload(media.key, Math.min(300, remainingSeconds)),
+    mimeType: media.mimeType,
+    requiresAuth: false,
   };
 }
 
@@ -161,6 +176,9 @@ export async function storyUpload(userId: number, fileName: string, mimeType: st
     throw new Error("Stories aceitam apenas fotos e vídeos");
   }
   const key = storyAttachmentKey(userId, fileName, mime);
+  if (process.env.NODE_ENV === "development") {
+    return { key, mimeType: mime, uploadUrl: "/api/stories/upload", uploadFields: {}, uploadMode: "local" as const };
+  }
   const upload = await presignUpload(key, mime, MAX_ATTACHMENT_BYTES);
-  return { key, mimeType: mime, uploadUrl: upload.url, uploadFields: upload.fields };
+  return { key, mimeType: mime, uploadUrl: upload.url, uploadFields: upload.fields, uploadMode: "s3" as const };
 }

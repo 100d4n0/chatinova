@@ -6,11 +6,15 @@ import {
   assertStorageKey,
   avatarKey,
   chatAttachmentKey,
+  getPreviewStoryObject,
   getPublicAvatarObject,
+  MAX_ATTACHMENT_BYTES,
   presignUpload,
   presignDownload,
   publicAvatarUrl,
+  putPreviewStoryObject,
   putPublicAvatarObject,
+  storyAttachmentKey,
 } from "./storage";
 
 const envNames = ["S3_ENDPOINT", "S3_INTERNAL_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "APP_DOMAIN"];
@@ -92,6 +96,38 @@ describe("S3 storage keys and authorization boundaries", () => {
         rm(`${filePath}.mime`, { force: true }),
       ]);
     }
+  });
+
+  it("stores and reads private Story media locally in development", async () => {
+    process.env.NODE_ENV = "development";
+    const key = storyAttachmentKey(7, "story.jpg", "image/jpeg");
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    const filePath = join(tmpdir(), "chatinova-preview-stories", "7", basename(key));
+    try {
+      await putPreviewStoryObject(key, bytes, "image/jpeg");
+      const object = await getPreviewStoryObject(key);
+      expect(object.ContentType).toBe("image/jpeg");
+      expect(object.ContentLength).toBe(bytes.length);
+      if (!object.Body) throw new Error("Story body ausente");
+      const chunks: Buffer[] = [];
+      for await (const chunk of object.Body) chunks.push(Buffer.from(chunk));
+      expect(Buffer.concat(chunks)).toEqual(bytes);
+    } finally {
+      await Promise.all([
+        rm(filePath, { force: true }),
+        rm(`${filePath}.mime`, { force: true }),
+      ]);
+    }
+  });
+
+  it("rejects invalid, public, SVG and oversized local Story objects", async () => {
+    process.env.NODE_ENV = "development";
+    const valid = storyAttachmentKey(7, "story.png", "image/png");
+    await expect(putPreviewStoryObject("private/stories/7/../outside.png", Buffer.from("x"), "image/png")).rejects.toThrow();
+    await expect(putPreviewStoryObject("public/avatars/7.png", Buffer.from("x"), "image/png")).rejects.toThrow();
+    await expect(putPreviewStoryObject(valid, Buffer.from("x"), "image/svg+xml")).rejects.toThrow("Formato de mídia de Story inválido");
+    await expect(putPreviewStoryObject(valid, Buffer.alloc(MAX_ATTACHMENT_BYTES + 1), "image/png")).rejects.toThrow("Tamanho de mídia de Story inválido");
+    await expect(getPreviewStoryObject("private/stories/7/../outside.png")).rejects.toThrow();
   });
 
   it("constructs an absolute public avatar URL only for the avatar prefix", () => {

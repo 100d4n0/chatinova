@@ -98,5 +98,7 @@ export const api = {
   send: (conversationId: number, body: string) =>
     call(trpc => trpc.chat.send.mutate({ conversationId, body, kind: "text" })),
 
+  react: (messageId: number, emoji: string) => call(trpc => trpc.chat.react.mutate({ messageId, emoji })),
+
   markRead: (conversationId: number) => call(trpc => trpc.chat.markRead.mutate({ conversationId })),
 };

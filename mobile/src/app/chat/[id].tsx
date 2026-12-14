@@ -18,6 +18,7 @@ import { formatTime } from "../../lib/format";
 import { usePolling } from "../../lib/use-polling";
 
 const POLL_INTERVAL = 4_000;
+const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🔥", "🎉", "🙏"];
 
 const ATTACHMENT_LABEL: Record<MessageView["kind"], string> = {
   text: "",
@@ -58,6 +59,8 @@ export default function ChatScreen() {
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [reactionMessageId, setReactionMessageId] = useState<number | null>(null);
 
   const inFlight = useRef(false);
   const lastReadMessageId = useRef(0);
@@ -123,6 +126,17 @@ export default function ChatScreen() {
       setError(toAppError(e).message);
     } finally {
       setSending(false);
+    }
+  };
+
+  const react = async (messageId: number, emoji: string) => {
+    try {
+      await api.react(messageId, emoji);
+      const refreshed = await api.messages(conversationId);
+      setMessages(refreshed.messages);
+      setReactionMessageId(null);
+    } catch (e) {
+      setError(toAppError(e).message);
     }
   };
 
@@ -226,6 +240,7 @@ export default function ChatScreen() {
               <View
                 accessible
                 accessibilityLabel={`${sender}: ${text}. ${meta}`}
+                onLongPress={() => setReactionMessageId(item.id)}
                 style={{
                   alignSelf: item.mine ? "flex-end" : "flex-start",
                   backgroundColor: item.mine ? "#164D68" : colors.panel,
@@ -270,6 +285,15 @@ export default function ChatScreen() {
                   {text}
                 </Text>
                 <Text style={{ color: colors.muted, fontSize: 11, marginTop: 4, textAlign: "right" }}>{meta}</Text>
+                {item.reactions.length ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", marginTop: 5 }}>
+                    {item.reactions.map(reaction => (
+                      <Pressable key={reaction.emoji} onPress={() => void react(item.id, reaction.emoji)} style={{ backgroundColor: reaction.mine ? "#1E638B" : colors.raised, borderRadius: 12, paddingHorizontal: 7, paddingVertical: 3, marginRight: 4, marginTop: 2 }}>
+                        <Text style={{ color: colors.text, fontSize: 12 }}>{reaction.emoji} {reaction.count}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
               </View>
             );
           }}
@@ -286,7 +310,19 @@ export default function ChatScreen() {
           }}
         >
           <ErrorText>{error}</ErrorText>
+          {reactionMessageId ? (
+            <View style={{ backgroundColor: colors.panel, borderRadius: 18, paddingHorizontal: 8, paddingVertical: 7, marginBottom: 8, flexDirection: "row", justifyContent: "space-around" }}>
+              {QUICK_EMOJIS.map(emoji => (
+                <Pressable key={emoji} onPress={() => void react(reactionMessageId, emoji)} accessibilityLabel={`Reagir com ${emoji}`} hitSlop={8}>
+                  <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
           <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+            <Pressable onPress={() => setEmojiOpen(value => !value)} accessibilityRole="button" accessibilityLabel="Inserir emoji" style={{ width: 40, height: 48, alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 23 }}>☺</Text>
+            </Pressable>
             <Field
               placeholder="Escreva uma mensagem"
               accessibilityLabel="Mensagem"
@@ -306,6 +342,15 @@ export default function ChatScreen() {
               style={{ marginTop: 0, marginLeft: 8, minHeight: 48, paddingHorizontal: 16, borderRadius: 24 }}
             />
           </View>
+          {emojiOpen ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", backgroundColor: colors.panel, borderRadius: 14, padding: 10, marginTop: 8 }}>
+              {QUICK_EMOJIS.concat(["✅", "✨", "💙", "👏", "🤝", "💡", "🚀", "😎"]).map(emoji => (
+                <Pressable key={emoji} onPress={() => { setBody(value => `${value}${emoji}`); setEmojiOpen(false); }} style={{ width: "12.5%", alignItems: "center", paddingVertical: 7 }}>
+                  <Text style={{ fontSize: 22 }}>{emoji}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
         </View>
       ) : null}
     </KeyboardAvoidingView>

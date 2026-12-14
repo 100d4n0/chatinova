@@ -178,6 +178,10 @@ export const mobileContract = t.router({
       }),
       message
     ),
+    react: mutation(
+      z.object({ messageId: z.number().int().positive(), emoji: z.string().min(1).max(8) }),
+      z.object({ active: z.boolean() })
+    ),
     markRead: mutation(z.object({ conversationId }), z.object({ ok: z.literal(true) })),
   }),
 });

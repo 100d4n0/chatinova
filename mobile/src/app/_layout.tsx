@@ -127,8 +127,8 @@ function Navigator() {
     const current = segments[0];
     const publicRoute = current !== undefined && PUBLIC_ROUTES.has(current);
     if (!token && !publicRoute) router.replace("/login");
-    else if (token && (current === "login" || current === "register" || current === undefined)) {
-      router.replace("/conversations");
+    else if (token && (current === "login" || current === "register" || current === "conversations" || current === undefined)) {
+      router.replace("/web");
     }
   }, [ready, configured, token, segments, navigationState?.key]);
 

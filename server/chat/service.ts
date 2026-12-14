@@ -6,6 +6,8 @@ import {
   hiddenMessages,
   messages,
   notifications,
+  personalConversationFolders,
+  personalFolders,
   pollOptions,
   polls,
   pollVotes,
@@ -106,6 +108,8 @@ export type ConversationSummary = {
   pinnedCount: number;
   inviteCode: string | null;
   disappearingTtlSeconds: number | null;
+  folderId: number | null;
+  folderName: string | null;
   lastMessageAt: string;
   peer: PublicUser | null;
   lastMessage: {
@@ -136,6 +140,18 @@ export async function listConversations(userId: number): Promise<ConversationSum
   if (rows.length === 0) return [];
 
   const ids = rows.map(row => row.conversation.id);
+  const personalFolderRows = await d
+    .select({ conversationId: personalConversationFolders.conversationId, folderId: personalFolders.id, folderName: personalFolders.name })
+    .from(personalConversationFolders)
+    .innerJoin(personalFolders, and(
+      eq(personalFolders.id, personalConversationFolders.folderId),
+      eq(personalFolders.userId, userId)
+    ))
+    .where(and(
+      eq(personalConversationFolders.userId, userId),
+      inArray(personalConversationFolders.conversationId, ids)
+    ));
+  const personalFolderByConversation = new Map(personalFolderRows.map(row => [row.conversationId, row]));
   const directIds = rows.filter(row => row.conversation.kind === "direct").map(row => row.conversation.id);
 
   const lastRows = await d
@@ -235,6 +251,8 @@ export async function listConversations(userId: number): Promise<ConversationSum
         pinnedCount: pinnedByConversation.get(conversation.id) ?? 0,
         inviteCode: conversation.kind === "direct" ? null : conversation.inviteCode,
         disappearingTtlSeconds: conversation.disappearingTtlSeconds,
+        folderId: personalFolderByConversation.get(conversation.id)?.folderId ?? null,
+        folderName: personalFolderByConversation.get(conversation.id)?.folderName ?? null,
         lastMessageAt: new Date(conversation.lastMessageAt).toISOString(),
         peer,
         lastMessage: last

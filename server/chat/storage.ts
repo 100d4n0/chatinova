@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { S3Client, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { audioFileExtension, normalizeAudioMimeType } from "../../shared/audio";
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 const ALLOWED_MIME_PREFIXES = ["image/", "video/", "audio/"];
@@ -18,12 +19,12 @@ export function isAllowedMime(mime: string): boolean {
 export function safeExtension(fileName: string, mime: string): string {
   const fromName = /\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1]?.toLowerCase();
   if (fromName) return fromName;
+  const normalizedMime = normalizeAudioMimeType(mime);
   const map: Record<string, string> = {
     "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
-    "video/mp4": "mp4", "video/webm": "webm", "audio/webm": "webm", "audio/mpeg": "mp3",
-    "audio/ogg": "ogg", "audio/wav": "wav", "application/pdf": "pdf",
+    "video/mp4": "mp4", "video/webm": "webm", "application/pdf": "pdf",
   };
-  return map[mime.toLowerCase()] ?? "bin";
+  return map[normalizedMime] ?? (normalizedMime.startsWith("audio/") ? audioFileExtension(normalizedMime) : "bin");
 }
 
 function setting(name: string): string {

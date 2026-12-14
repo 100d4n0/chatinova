@@ -6,6 +6,7 @@ import {
   presignUpload,
   presignDownload,
   publicAvatarUrl,
+  safeExtension,
 } from "./storage";
 
 const envNames = ["S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "APP_DOMAIN"];
@@ -33,6 +34,11 @@ describe("S3 storage keys and authorization boundaries", () => {
     expect(avatarKey(9, "face.jpg", "image/jpeg")).toMatch(/^public\/avatars\/9-/);
     expect(() => assertStorageKey("private/chat/42/a.png")).not.toThrow();
     expect(() => assertStorageKey("public/avatars/a.png")).not.toThrow();
+  });
+
+  it("maps audio codec MIME types to matching storage extensions", () => {
+    expect(safeExtension("recording", "audio/webm;codecs=opus")).toBe("webm");
+    expect(safeExtension("recording", "audio/mp4;codecs=mp4a.40.2")).toBe("m4a");
   });
 
   it.each(["../../outside", "/private/chat/x", "private/chat/../outside", "private/chat//x", "private/other/x", "public/elsewhere/x"])(

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NextFunction, Request, Response } from "express";
 import { signFileToken, verifyFileToken } from "../auth/file-token";
-import { consume } from "../auth/rate-limit";
+import { clearAttempts, consume } from "../auth/rate-limit";
 import { csrfGuard } from "../_core/security";
 import { attachmentKindMatches, chatAttachmentKey, isChatAttachmentKeyFor } from "./storage";
 
@@ -53,20 +53,28 @@ describe("attachment keys", () => {
 });
 
 describe("rate limit", () => {
-  it("blocks after the configured number of requests", () => {
+  it("blocks after the configured number of requests", async () => {
     const key = `test:${Math.random()}`;
     for (let i = 0; i < 3; i += 1) {
-      expect(consume(key, 3, 60_000).allowed).toBe(true);
+      expect((await consume(key, 3, 60_000)).allowed).toBe(true);
     }
-    const blocked = consume(key, 3, 60_000);
+    const blocked = await consume(key, 3, 60_000);
     expect(blocked.allowed).toBe(false);
     expect(blocked.retryAfterSec).toBeGreaterThan(0);
   });
 
-  it("starts a fresh window after expiry", () => {
+  it("starts a fresh window after expiry", async () => {
     const key = `test:${Math.random()}`;
-    expect(consume(key, 1, -1).allowed).toBe(true);
-    expect(consume(key, 1, 60_000).allowed).toBe(true);
+    expect((await consume(key, 1, -1)).allowed).toBe(true);
+    expect((await consume(key, 1, 60_000)).allowed).toBe(true);
+  });
+
+  it("clears a key on demand", async () => {
+    const key = `test:${Math.random()}`;
+    expect((await consume(key, 1, 60_000)).allowed).toBe(true);
+    expect((await consume(key, 1, 60_000)).allowed).toBe(false);
+    await clearAttempts(key);
+    expect((await consume(key, 1, 60_000)).allowed).toBe(true);
   });
 });
 

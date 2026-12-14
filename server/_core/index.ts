@@ -1,32 +1,155 @@
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
+import { Readable } from "node:stream";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
+import { getUserFromRequest } from "../auth/session";
 import { verifyFileToken } from "../auth/file-token";
-import { findUserById, getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
-import { presignDownload } from "../chat/storage";
+import { purgeExpiredMessages } from "../chat/expiry";
+import { startScheduledMessageWorker } from "../chat/scheduled";
+import { startLiveLocationCleanup } from "../chat/live-location";
+import {
+  avatarKey,
+  getPublicAvatarObject,
+  MAX_AVATAR_BYTES,
+  presignDownload,
+  publicAvatarUrl,
+  putPublicAvatarObject,
+  safeExtension,
+} from "../chat/storage";
 import { getDb } from "../db";
+import { csrfGuard, securityHeaders } from "./security";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { csrfGuard, securityHeaders } from "./security";
 import { serveStatic, setupVite } from "./vite";
 
 async function startServer() {
   const app = express();
-  const server = createServer(app);
   app.disable("x-powered-by");
   app.use(securityHeaders);
-  // Attachments go straight to object storage with presigned URLs, so the JSON
-  // body only carries text and metadata.
+  app.use(csrfGuard);
+  const server = createServer(app);
+  let expirySweepRunning = false;
+  const sweepExpiredMessages = async () => {
+    if (expirySweepRunning) return;
+    expirySweepRunning = true;
+    try {
+      const purged = await purgeExpiredMessages();
+      if (purged > 0) console.info(`[Expiry] Purged ${purged} expired message(s)`);
+    } catch (error) {
+      console.error("[Expiry] Message cleanup failed:", error);
+    } finally {
+      expirySweepRunning = false;
+    }
+  };
+  void sweepExpiredMessages();
+  const expirySweepTimer = setInterval(() => void sweepExpiredMessages(), 60_000);
+  expirySweepTimer.unref();
+  startScheduledMessageWorker();
+  startLiveLocationCleanup();
+  // Uploads go straight to object storage; JSON bodies stay small on purpose.
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ limit: "1mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
+  });
+
+  const avatarMimeTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+  app.post(
+    "/api/avatars/upload",
+    express.raw({ type: avatarMimeTypes, limit: MAX_AVATAR_BYTES }),
+    async (req, res) => {
+      try {
+        const user = await getUserFromRequest(req);
+        if (!user) {
+          res.status(401).json({ error: "Faça login para enviar a foto" });
+          return;
+        }
+        const incomingMime = (req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        if (!avatarMimeTypes.includes(incomingMime)) {
+          res.status(415).json({ error: "Formato de foto não suportado" });
+          return;
+        }
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+          res.status(400).json({ error: "O arquivo da foto está vazio" });
+          return;
+        }
+        if (req.body.length > MAX_AVATAR_BYTES) {
+          res.status(413).json({ error: "A foto pode ter até 4 MB" });
+          return;
+        }
+
+        const mimeType = incomingMime === "image/jpg" ? "image/jpeg" : incomingMime;
+        const key = avatarKey(user.id, `avatar.${safeExtension("avatar", mimeType)}`, mimeType);
+        await putPublicAvatarObject(key, req.body, mimeType);
+        res.status(201).json({ publicUrl: publicAvatarUrl(key) });
+      } catch (error) {
+        console.error("[Avatar] upload failed:", error);
+        res.status(502).json({ error: "Não foi possível enviar a foto. Tente novamente." });
+      }
+    },
+  );
+
+  // Avatar URLs already stored in profiles use /<bucket>/public/avatars/<key>.
+  // Serve those objects before the Vite/SPA fallback can return index.html.
+  app.use(async (req, res, next) => {
+    if (req.method !== "GET") return next();
+    const bucket = process.env.S3_BUCKET?.trim();
+    let segments: string[];
+    try {
+      segments = req.path.split("/").filter(Boolean).map(decodeURIComponent);
+    } catch {
+      return next();
+    }
+    if (
+      !bucket ||
+      segments.length !== 4 ||
+      segments[0] !== bucket ||
+      segments[1] !== "public" ||
+      segments[2] !== "avatars"
+    ) return next();
+    const key = segments.slice(1).join("/");
+    if (!key.startsWith("public/avatars/")) {
+      res.status(404).send("Not Found");
+      return;
+    }
+
+    try {
+      const object = await getPublicAvatarObject(key);
+      const body = object.Body as Readable | undefined;
+      if (
+        !body ||
+        typeof body.pipe !== "function" ||
+        !object.ContentType?.startsWith("image/") ||
+        object.ContentType.toLowerCase() === "image/svg+xml"
+      ) {
+        res.status(404).send("Not Found");
+        return;
+      }
+      res.set("Content-Type", object.ContentType);
+      res.set("Cache-Control", "public, max-age=300");
+      res.set("X-Content-Type-Options", "nosniff");
+      if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
+      body.once("error", (error) => {
+        console.error("[Avatar] stream failed:", error);
+        if (!res.headersSent) res.status(502);
+        res.end();
+      });
+      body.pipe(res);
+    } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+      if (status === 404 || (error as { name?: string })?.name === "NoSuchKey") {
+        res.status(404).send("Not Found");
+        return;
+      }
+      console.error("[Avatar] public read failed:", error);
+      res.status(502).send("Não foi possível abrir a foto");
+    }
   });
 
   // Private attachments: only conversation members receive a short-lived URL.
@@ -37,11 +160,11 @@ async function startServer() {
         res.status(400).json({ error: "Arquivo inválido" });
         return;
       }
-      // Preferred path: short-lived file token issued per viewer. Header or
-      // cookie sessions still work for first-party direct navigation.
+      // Short-lived signed links work without cookies (e.g. inside <img> in a
+      // third-party frame); otherwise fall back to the session.
       const fileToken = typeof req.query.ft === "string" ? req.query.ft : undefined;
-      const fromToken = verifyFileToken(fileToken, messageId);
-      const user = fromToken ? await findUserById(fromToken.userId) : await getUserFromRequest(req);
+      const tokenPayload = fileToken ? verifyFileToken(fileToken, messageId) : null;
+      const user = tokenPayload ? { id: tokenPayload.userId } : await getUserFromRequest(req);
       if (!user) {
         res.status(401).json({ error: "Faça login para baixar o arquivo" });
         return;
@@ -52,7 +175,7 @@ async function startServer() {
         return;
       }
       const [message] = await db.select().from(messages).where(eq(messages.id, messageId)).limit(1);
-      if (!message || message.deletedAt || !message.attachmentKey) {
+      if (!message || message.deletedAt || !message.attachmentKey || (message.expiresAt && message.expiresAt <= new Date())) {
         res.status(404).json({ error: "Arquivo não encontrado" });
         return;
       }
@@ -61,8 +184,19 @@ async function startServer() {
         res.status(403).json({ error: "Sem acesso a este arquivo" });
         return;
       }
-      const url = await presignDownload(message.attachmentKey, 300);
+      const remainingSeconds = message.expiresAt
+        ? Math.floor((message.expiresAt.getTime() - Date.now()) / 1000)
+        : 300;
+      if (remainingSeconds < 1) {
+        res.status(404).json({ error: "Arquivo expirado" });
+        return;
+      }
+      const url = await presignDownload(message.attachmentKey, Math.min(300, remainingSeconds));
       res.set("Cache-Control", "no-store");
+      if (req.query.url === "1") {
+        res.json({ url });
+        return;
+      }
       res.redirect(302, url);
     } catch (error) {
       console.error("[Files] download failed:", error);
@@ -73,7 +207,6 @@ async function startServer() {
   // tRPC API
   app.use(
     "/api/trpc",
-    csrfGuard,
     createExpressMiddleware({
       router: appRouter,
       createContext,

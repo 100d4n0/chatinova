@@ -1,30 +1,19 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import { FlatList, Pressable, Text, View, RefreshControl } from "react-native";
 import { router, useFocusEffect } from "expo-router";
-import { Field, Page, colors } from "../components/ui";
+import { Page, colors } from "../components/ui";
+import { Avatar } from "../components/Avatar";
+import { StoriesTray } from "../components/StoriesTray";
 import { trpc } from "../lib/api";
 import { useSession } from "./_layout";
-
-type Person = {
-  id: number;
-  name: string | null;
-  username: string;
-  bio: string | null;
-};
 
 export default function ConversationsScreen() {
   const { setToken } = useSession();
   const [items, setItems] = useState<any[]>([]);
-  const [people, setPeople] = useState<Person[]>([]);
-  const [search, setSearch] = useState("");
-  const [screenFocused, setScreenFocused] = useState(false);
-  const [searching, setSearching] = useState(false);
-  const [openingId, setOpeningId] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const focused = useRef(false);
   const inFlight = useRef(false);
-  const searchGeneration = useRef(0);
 
   const load = useCallback(async () => {
     if (!focused.current || inFlight.current) return;
@@ -47,40 +36,14 @@ export default function ConversationsScreen() {
   useFocusEffect(
     useCallback(() => {
       focused.current = true;
-      setScreenFocused(true);
       void load();
       const id = setInterval(() => void load(), 5000);
       return () => {
         focused.current = false;
-        setScreenFocused(false);
         clearInterval(id);
       };
     }, [load])
   );
-
-  useEffect(() => {
-    const generation = ++searchGeneration.current;
-    const query = search.trim();
-    if (!screenFocused || !query) {
-      setPeople([]);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
-    const timer = setTimeout(async () => {
-      try {
-        const matches = await trpc.chat.searchUsers.query({ query });
-        if (searchGeneration.current === generation)
-          setPeople(matches as Person[]);
-      } catch (e: any) {
-        if (searchGeneration.current === generation)
-          setError(e.message || "Não foi possível buscar pessoas.");
-      } finally {
-        if (searchGeneration.current === generation) setSearching(false);
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [search, screenFocused]);
 
   const logout = async () => {
     try {
@@ -88,23 +51,6 @@ export default function ConversationsScreen() {
     } catch {}
     await setToken(null);
     router.replace("/login");
-  };
-
-  const startChat = async (person: Person) => {
-    if (openingId !== null) return;
-    setOpeningId(person.id);
-    setError("");
-    try {
-      const result = await trpc.chat.startDirect.mutate({ peerId: person.id });
-      router.push({
-        pathname: "/chat/[id]",
-        params: { id: String(result.conversationId) },
-      });
-    } catch (e: any) {
-      setError(e.message || "Não foi possível iniciar a conversa.");
-    } finally {
-      setOpeningId(null);
-    }
   };
 
   return (
@@ -139,65 +85,39 @@ export default function ConversationsScreen() {
             Conversas
           </Text>
         </View>
-        <Pressable onPress={() => void logout()} accessibilityRole="button">
-          <Text style={{ color: colors.cyan, fontWeight: "700" }}>Sair</Text>
-        </Pressable>
-      </View>
-      <Field
-        placeholder="Buscar por @usuário ou telefone"
-        value={search}
-        onChangeText={setSearch}
-        autoCapitalize="none"
-        accessibilityLabel="Buscar pessoas por nome de usuário ou telefone"
-      />
-      {search.trim() ? (
-        <View style={{ marginBottom: 12 }}>
-          <Text
-            style={{ color: colors.cyan, fontWeight: "700", marginBottom: 8 }}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+          <Pressable
+            onPress={() => router.push("/profile")}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir meu perfil"
           >
-            Pessoas encontradas
-          </Text>
-          {searching ? (
-            <Text style={{ color: colors.muted, paddingVertical: 8 }}>
-              Buscando…
+            <Text style={{ color: colors.cyan, fontWeight: "700" }}>
+              Meu perfil
             </Text>
-          ) : people.length ? (
-            people.map(person => (
-              <Pressable
-                key={person.id}
-                onPress={() => void startChat(person)}
-                disabled={openingId !== null}
-                accessibilityRole="button"
-                style={{
-                  backgroundColor: colors.panel,
-                  borderColor: "#193553",
-                  borderWidth: 1,
-                  borderRadius: 14,
-                  padding: 13,
-                  marginBottom: 7,
-                  opacity: openingId === person.id ? 0.6 : 1,
-                }}
-              >
-                <Text style={{ color: colors.text, fontWeight: "700" }}>
-                  {person.name || person.username}
-                </Text>
-                <Text style={{ color: colors.muted, marginTop: 3 }}>
-                  @{person.username}
-                  {person.bio ? ` · ${person.bio}` : ""}
-                </Text>
-              </Pressable>
-            ))
-          ) : (
-            <Text style={{ color: colors.muted, paddingVertical: 8 }}>
-              Nenhuma pessoa encontrada. Digite um username completo ou pelo
-              menos 8 dígitos do telefone.
-            </Text>
-          )}
+          </Pressable>
+          <Pressable onPress={() => void logout()} accessibilityRole="button">
+            <Text style={{ color: colors.cyan, fontWeight: "700" }}>Sair</Text>
+          </Pressable>
         </View>
-      ) : null}
+      </View>
       {error ? (
         <Text style={{ color: "#FF8A8A", marginBottom: 12 }}>{error}</Text>
       ) : null}
+      <Pressable
+        onPress={() => router.push("/new-chat")}
+        accessibilityRole="button"
+        style={{ backgroundColor: "#164D68", borderRadius: 13, padding: 14, marginBottom: 14, alignItems: "center" }}
+      >
+        <Text style={{ color: colors.text, fontWeight: "700" }}>＋ Nova conversa por telefone ou @</Text>
+      </Pressable>
+      <Pressable
+        onPress={() => router.push("/new-group")}
+        accessibilityRole="button"
+        style={{ backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 13, padding: 13, marginBottom: 14, alignItems: "center" }}
+      >
+        <Text style={{ color: colors.cyan, fontWeight: "700" }}>Criar grupo/canal ou entrar com convite</Text>
+      </Pressable>
+      <StoriesTray />
       <FlatList
         data={items}
         keyExtractor={(item, index) =>
@@ -243,17 +163,25 @@ export default function ConversationsScreen() {
                 marginBottom: 11,
               }}
             >
-              <Text
-                style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}
-              >
-                {title}
-              </Text>
-              <Text
-                numberOfLines={1}
-                style={{ color: colors.muted, marginTop: 5 }}
-              >
-                {preview}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <Avatar
+                  name={item.peer?.name ?? title}
+                  username={item.peer?.username}
+                  avatarUrl={item.avatarUrl ?? item.peer?.avatarUrl}
+                  size={48}
+                />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>
+                    {title}
+                  </Text>
+                  <Text numberOfLines={1} style={{ color: item.peer?.online ? "#62D6A4" : colors.muted, marginTop: 5 }}>
+                    {item.kind === "direct" && item.peer?.online ? "online" : item.kind === "direct" ? item.peer?.lastSeenLabel || preview : preview}
+                  </Text>
+                  {item.kind === "direct" && item.peer?.online && preview ? (
+                    <Text numberOfLines={1} style={{ color: colors.muted, marginTop: 2, fontSize: 12 }}>{preview}</Text>
+                  ) : null}
+                </View>
+              </View>
             </Pressable>
           );
         }}

@@ -109,7 +109,9 @@ describe("user discovery privacy", () => {
 
   it("accepts only a username-shaped search term", () => {
     expect(normalizeUsernameSearch("@Breno.suporte")).toBe("breno.suporte");
-    expect(normalizeUsernameSearch("%%%")).toBeNull();
+    expect(normalizeUsernameSearch("@+5511999991234")).toBe("+5511999991234");
+    expect(normalizeUsernameSearch("@+551199")).toBeNull();
+    expect(normalizeUsernameSearch("%%%" )).toBeNull();
     expect(normalizeUsernameSearch("ab")).toBeNull();
   });
 
@@ -120,15 +122,16 @@ describe("user discovery privacy", () => {
 });
 
 describe("login rate limit", () => {
-  it("blocks after too many attempts and resets on success", () => {
+  it("blocks after too many attempts and resets on success", async () => {
     const key = `test-${Date.now()}`;
     for (let i = 0; i < 8; i++) {
-      expect(registerAttempt(key).allowed).toBe(true);
+      expect((await registerAttempt(key)).allowed).toBe(true);
     }
-    const blocked = registerAttempt(key);
+    const blocked = await registerAttempt(key);
     expect(blocked.allowed).toBe(false);
     expect(blocked.retryAfterSec).toBeGreaterThan(0);
-    clearAttempts(key);
-    expect(registerAttempt(key).allowed).toBe(true);
+    await clearAttempts(key);
+    expect((await registerAttempt(key)).allowed).toBe(true);
+    await clearAttempts(key);
   });
 });

@@ -7,8 +7,38 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
-    "plugins": ["expo-router", "expo-secure-store"],
-    "android": { "package": "com.nexochat.mobile" },
-    "experiments": { "typedRoutes": true }
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O Chatinova acessa suas fotos e vídeos somente quando você escolhe mídia de perfil ou de um Story."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "O Chatinova usa o microfone quando você grava uma mensagem de voz."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Compartilhe sua localização ao vivo enquanto usa o Chatinova em uma conversa direta."
+        }
+      ],
+      "expo-notifications",
+      "expo-video"
+    ],
+    "android": {
+      "package": "com.nexochat.mobile",
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS"
+      ]
+    },
+    "experiments": {
+      "typedRoutes": true
+    }
   }
 }

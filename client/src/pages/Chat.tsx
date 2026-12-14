@@ -50,6 +50,15 @@ export default function Chat() {
   const lastUnreadRef = useRef(0);
   const readTimerRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    const generatedName = user ? `Usuário ${user.username.slice(1, 7)}` : "";
+    if (
+      user?.phone &&
+      (!user.name || user.name === user.phone || user.name === generatedName)
+    )
+      setProfileOpen(true);
+  }, [user?.id, user?.name, user?.phone]);
+
   const conversationsQuery = trpc.chat.conversations.useQuery(undefined, {
     enabled: Boolean(user),
     refetchInterval: 4000,
@@ -59,9 +68,21 @@ export default function Chat() {
     { conversationId: activeId ?? 0 },
     { enabled: Boolean(user && activeId), refetchInterval: 6000 }
   );
+  const blockStatusQuery = trpc.chat.blockStatus.useQuery(
+    { targetUserId: headerQuery.data?.peer?.id ?? 0 },
+    { enabled: Boolean(user && activeId && headerQuery.data?.peer?.id) }
+  );
   const messagesQuery = trpc.chat.messages.useQuery(
     { conversationId: activeId ?? 0, limit: 60 },
     { enabled: Boolean(user && activeId), refetchInterval: 2200, refetchIntervalInBackground: false }
+  );
+  const scheduledMessagesQuery = trpc.chat.scheduledMessages.useQuery(
+    { conversationId: activeId ?? 0 },
+    { enabled: Boolean(user && activeId), refetchInterval: 15000, refetchIntervalInBackground: false }
+  );
+  const messageSearchQuery = trpc.chat.searchMessages.useQuery(
+    { conversationId: activeId ?? 0, query: searchTerm.trim() },
+    { enabled: Boolean(user && activeId && searchOpen && searchTerm.trim().length >= 2), staleTime: 10_000 }
   );
   const membersQuery = trpc.chat.members.useQuery(
     { conversationId: activeId ?? 0 },
@@ -78,6 +99,9 @@ export default function Chat() {
   const unreadQuery = trpc.chat.unreadTotal.useQuery(undefined, { enabled: Boolean(user), refetchInterval: 6000 });
 
   const send = trpc.chat.send.useMutation();
+  const createPollMutation = trpc.chat.pollCreate.useMutation();
+  const votePollMutation = trpc.chat.pollVote.useMutation();
+  const closePollMutation = trpc.chat.pollClose.useMutation();
   const markRead = trpc.chat.markRead.useMutation();
   const ping = trpc.chat.ping.useMutation();
   const conversations = conversationsQuery.data ?? [];
@@ -136,13 +160,20 @@ export default function Chat() {
   const pin = trpc.chat.pin.useMutation();
   const edit = trpc.chat.edit.useMutation();
   const remove = trpc.chat.remove.useMutation();
+  const removeForMe = trpc.chat.removeForMe.useMutation();
   const leave = trpc.chat.leave.useMutation();
   const flags = trpc.chat.setFlags.useMutation();
+  const setDisappearing = trpc.chat.setDisappearing.useMutation();
+  const scheduleMessage = trpc.chat.scheduleMessage.useMutation();
+  const cancelScheduled = trpc.chat.cancelScheduledMessage.useMutation();
   const updateConversation = trpc.chat.update.useMutation();
   const addMembers = trpc.chat.addMembers.useMutation();
   const removeMember = trpc.chat.removeMember.useMutation();
   const setRole = trpc.chat.setMemberRole.useMutation();
   const startDirect = trpc.chat.startDirect.useMutation();
+  const blockUser = trpc.chat.blockUser.useMutation();
+  const unblockUser = trpc.chat.unblockUser.useMutation();
+  const reportUser = trpc.chat.reportUser.useMutation();
   const presign = trpc.files.presign.useMutation();
   const markNotifications = trpc.chat.markNotificationsRead.useMutation();
 
@@ -160,6 +191,20 @@ export default function Chat() {
     refreshChat();
   };
 
+  const scheduleText = async (text: string, scheduledAt: string) => {
+    if (!activeId) return;
+    await scheduleMessage.mutateAsync({ conversationId: activeId, body: text, scheduledAt });
+    await utils.chat.scheduledMessages.invalidate({ conversationId: activeId });
+    setReplyTo(null);
+  };
+
+  const cancelScheduledText = async (scheduledId: number) => {
+    if (!activeId) return;
+    await cancelScheduled.mutateAsync({ scheduledId });
+    await utils.chat.scheduledMessages.invalidate({ conversationId: activeId });
+    toast.success("Agendamento cancelado");
+  };
+
   const uploadAndSend = async (file: Blob, kind: "image" | "video" | "file" | "audio", name: string, mime: string, durationSec?: number) => {
     if (!activeId) return;
     const presigned = await presign.mutateAsync({
@@ -168,12 +213,15 @@ export default function Chat() {
       mimeType: mime,
       size: file.size,
     });
-    const response = await fetch(presigned.uploadUrl, {
-      method: "PUT",
-      headers: { "Content-Type": mime },
-      body: file,
-    });
-    if (!response.ok) throw new Error("Falha no upload do arquivo");
+    const form = new FormData();
+    for (const [key, value] of Object.entries(presigned.uploadFields)) form.append(key, value);
+    form.append("file", file, name);
+    const response = await fetch(presigned.uploadUrl, { method: "POST", body: form });
+    if (!response.ok) {
+      const responseBody = await response.text().catch(() => "");
+      const detail = /<Message>([^<]+)<\/Message>/i.exec(responseBody)?.[1];
+      throw new Error(detail || `Falha no upload do arquivo (HTTP ${response.status})`);
+    }
     await send.mutateAsync({
       conversationId: activeId,
       kind,
@@ -191,8 +239,11 @@ export default function Chat() {
   const sendAttachment = (file: File, kind: "image" | "video" | "file") =>
     uploadAndSend(file, kind, file.name, file.type || "application/octet-stream");
 
-  const sendAudio = (blob: Blob, durationSec: number) =>
-    uploadAndSend(blob, "audio", `audio-${Date.now()}.webm`, "audio/webm", durationSec);
+  const sendAudio = (blob: Blob, durationSec: number) => {
+    const mime = (blob.type || "audio/webm").split(";")[0].trim().toLowerCase();
+    const extension = mime === "audio/mp4" ? "m4a" : mime === "audio/ogg" ? "ogg" : mime === "audio/mpeg" ? "mp3" : mime === "audio/wav" ? "wav" : "webm";
+    return uploadAndSend(blob, "audio", `audio-${Date.now()}.${extension}`, mime, durationSec);
+  };
 
   const openConversation = (id: number) => {
     setActiveId(id);
@@ -206,6 +257,30 @@ export default function Chat() {
       utils.chat.messages.invalidate();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível reagir");
+    }
+  };
+
+  const createPollInChat = async (question: string, options: string[]) => {
+    if (!activeId) return;
+    await createPollMutation.mutateAsync({ conversationId: activeId, question, options });
+    refreshChat();
+  };
+
+  const handlePollVote = async (message: MessageView, optionId: number) => {
+    try {
+      await votePollMutation.mutateAsync({ messageId: message.id, optionId });
+      await utils.chat.messages.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível registrar o voto");
+    }
+  };
+
+  const handlePollClose = async (message: MessageView) => {
+    try {
+      await closePollMutation.mutateAsync({ messageId: message.id });
+      await utils.chat.messages.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível encerrar a enquete");
     }
   };
 
@@ -231,6 +306,17 @@ export default function Chat() {
     }
   };
 
+  const handleDeleteForMe = async (message: MessageView) => {
+    if (!window.confirm("Esta mensagem será ocultada apenas para você. Continuará visível para as outras pessoas. Continuar?")) return;
+    try {
+      await removeForMe.mutateAsync({ messageId: message.id });
+      toast.success("Mensagem apagada para você");
+      refreshChat();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível apagar para você");
+    }
+  };
+
   const handleLeave = async () => {
     if (!activeId) return;
     if (!window.confirm(activeConversation?.kind === "direct" ? "Apagar esta conversa?" : "Sair desta conversa?")) return;
@@ -241,6 +327,34 @@ export default function Chat() {
       refreshChat();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível sair");
+    }
+  };
+
+  const handleBlockToggle = async () => {
+    const targetUserId = headerQuery.data?.peer?.id;
+    if (!targetUserId) return;
+    const isBlocked = blockStatusQuery.data?.blockedByMe ?? false;
+    if (!window.confirm(isBlocked ? "Desbloquear esta pessoa?" : "Bloquear esta pessoa? Ela não poderá continuar falando com você nesta conversa.")) return;
+    try {
+      if (isBlocked) await unblockUser.mutateAsync({ targetUserId });
+      else await blockUser.mutateAsync({ targetUserId });
+      await blockStatusQuery.refetch();
+      toast.success(isBlocked ? "Pessoa desbloqueada" : "Pessoa bloqueada");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar o bloqueio");
+    }
+  };
+
+  const handleReport = async () => {
+    const targetUserId = headerQuery.data?.peer?.id;
+    if (!targetUserId || !activeId) return;
+    const details = window.prompt("Conte brevemente por que você está denunciando esta pessoa (opcional):");
+    if (details === null) return;
+    try {
+      await reportUser.mutateAsync({ targetUserId, conversationId: activeId, reason: "other", details });
+      toast.success("Denúncia enviada para análise");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a denúncia");
     }
   };
 
@@ -327,6 +441,8 @@ export default function Chat() {
             }}
             searchTerm={searchTerm}
             onSearchTerm={setSearchTerm}
+            searchResults={messageSearchQuery.data ?? []}
+            searchingMessages={messageSearchQuery.isFetching}
             draft={draft}
             onDraftChange={setDraft}
             replyTo={replyTo}
@@ -335,6 +451,11 @@ export default function Chat() {
             onSendText={sendText}
             onSendAttachment={sendAttachment}
             onSendAudio={sendAudio}
+            allowPolls={activeConversation?.kind === "group" || activeConversation?.kind === "channel"}
+            onCreatePoll={createPollInChat}
+            scheduledMessages={scheduledMessagesQuery.data ?? []}
+            onScheduleText={scheduleText}
+            onCancelScheduled={cancelScheduledText}
             onTyping={() => {
               if (!activeId) return;
               ping.mutateAsync({ conversationId: activeId }).catch(() => undefined);
@@ -344,6 +465,9 @@ export default function Chat() {
             onForward={setForwardTarget}
             onEdit={setEditTarget}
             onDelete={handleDelete}
+            onDeleteForMe={handleDeleteForMe}
+            onVotePoll={handlePollVote}
+            onClosePoll={handlePollClose}
             onJumpToPinned={() => {
               const pinned = headerQuery.data?.pinned[0];
               if (!pinned) return;
@@ -423,6 +547,19 @@ export default function Chat() {
                 }
               );
             }}
+            onSetDisappearing={ttlSeconds => {
+              if (!activeId) return;
+              setDisappearing.mutate(
+                { conversationId: activeId, ttlSeconds: ttlSeconds as 86_400 | 604_800 | 7_776_000 | null },
+                {
+                  onSuccess: () => {
+                    refreshChat();
+                    toast.success(ttlSeconds ? "Mensagens temporárias atualizadas" : "Mensagens temporárias desativadas");
+                  },
+                  onError: error => toast.error(error.message),
+                }
+              );
+            }}
             onOpenDirect={member => {
               startDirect.mutate(
                 { peerId: member.id },
@@ -435,6 +572,9 @@ export default function Chat() {
                 }
               );
             }}
+            blockedByMe={blockStatusQuery.data?.blockedByMe ?? false}
+            onBlockToggle={() => void handleBlockToggle()}
+            onReport={() => void handleReport()}
           />
         </div>
       ) : null}
@@ -460,7 +600,10 @@ export default function Chat() {
         open={profileOpen}
         onOpenChange={setProfileOpen}
         account={user}
-        onSaved={() => utils.auth.me.invalidate()}
+        onSaved={() => {
+          setProfileOpen(false);
+          void utils.auth.me.invalidate();
+        }}
         onLogout={async () => {
           await logout();
           setProfileOpen(false);

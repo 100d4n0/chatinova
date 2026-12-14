@@ -1,25 +1,34 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import {
   assertStorageKey,
   avatarKey,
   chatAttachmentKey,
+  getPublicAvatarObject,
   presignUpload,
   presignDownload,
   publicAvatarUrl,
+  putPublicAvatarObject,
 } from "./storage";
 
-const envNames = ["S3_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "APP_DOMAIN"];
+const envNames = ["S3_ENDPOINT", "S3_INTERNAL_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "APP_DOMAIN"];
 const saved = Object.fromEntries(envNames.map(name => [name, process.env[name]]));
+const savedNodeEnv = process.env.NODE_ENV;
 
 afterEach(() => {
   for (const name of envNames) {
     if (saved[name] === undefined) delete process.env[name];
     else process.env[name] = saved[name];
   }
+  if (savedNodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = savedNodeEnv;
 });
 
 function configureS3() {
   process.env.S3_ENDPOINT = "https://chat.example.test";
+  process.env.S3_INTERNAL_ENDPOINT = "http://minio.internal:9000";
   process.env.S3_REGION = "us-east-1";
   process.env.S3_BUCKET = "nexochat-files";
   process.env.S3_ACCESS_KEY_ID = "unit-test-access";
@@ -40,16 +49,49 @@ describe("S3 storage keys and authorization boundaries", () => {
     key => expect(() => assertStorageKey(key)).toThrow()
   );
 
-  it("signs path-style PUT and GET URLs without making a network request", async () => {
+  it("signs upload policies with size and MIME limits and signs GET URLs without network access", async () => {
     configureS3();
-    const upload = new URL(await presignUpload("private/chat/42/doc.txt", "text/plain"));
-    expect(upload.origin).toBe("https://chat.example.test");
-    expect(upload.pathname).toBe("/nexochat-files/private/chat/42/doc.txt");
-    expect(upload.searchParams.get("X-Amz-SignedHeaders")).toContain("content-type");
+    const upload = await presignUpload("private/chat/42/doc.txt", "text/plain", 25 * 1024 * 1024);
+    const uploadUrl = new URL(upload.url);
+    expect(uploadUrl.origin).toBe("https://chat.example.test");
+    expect(uploadUrl.pathname).toBe("/nexochat-files");
+    expect(upload.fields.key).toBe("private/chat/42/doc.txt");
+    const policy = JSON.parse(Buffer.from(upload.fields.Policy, "base64").toString("utf8")) as {
+      conditions: Array<unknown>;
+    };
+    expect(policy.conditions).toContainEqual(["content-length-range", 1, 25 * 1024 * 1024]);
+    expect(policy.conditions).toContainEqual(["eq", "$Content-Type", "text/plain"]);
 
     const download = new URL(await presignDownload("private/chat/42/doc.txt", 90));
     expect(download.pathname).toBe("/nexochat-files/private/chat/42/doc.txt");
     expect(download.searchParams.get("X-Amz-Expires")).toBe("90");
+  });
+
+  it("rejects invalid upload limits before signing", async () => {
+    configureS3();
+    await expect(presignUpload("private/chat/42/doc.txt", "text/plain", 0)).rejects.toThrow("Limite de upload inválido");
+  });
+
+  it("stores and reads preview avatars locally in development", async () => {
+    process.env.NODE_ENV = "development";
+    const key = avatarKey(7, "face.png", "image/png");
+    const bytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    const filePath = join(tmpdir(), "chatinova-preview-avatars", basename(key));
+    try {
+      await putPublicAvatarObject(key, bytes, "image/png");
+      const object = await getPublicAvatarObject(key);
+      expect(object.ContentType).toBe("image/png");
+      expect(object.ContentLength).toBe(bytes.length);
+      if (!object.Body) throw new Error("Avatar body ausente");
+      const chunks: Buffer[] = [];
+      for await (const chunk of object.Body) chunks.push(Buffer.from(chunk));
+      expect(Buffer.concat(chunks)).toEqual(bytes);
+    } finally {
+      await Promise.all([
+        rm(filePath, { force: true }),
+        rm(`${filePath}.mime`, { force: true }),
+      ]);
+    }
   });
 
   it("constructs an absolute public avatar URL only for the avatar prefix", () => {

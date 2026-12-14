@@ -1,16 +1,17 @@
 import type { CreateExpressContextOptions } from "@trpc/server/adapters/express";
-import type { User } from "../../drizzle/schema";
-import { getUserFromRequest } from "../auth/session";
+import { getUserFromRequest, type SessionUser } from "../auth/session";
 import { touchPresence } from "../chat/presence";
 
 export type TrpcContext = {
   req: CreateExpressContextOptions["req"];
   res: CreateExpressContextOptions["res"];
-  user: User | null;
+  user: SessionUser | null;
 };
 
-export async function createContext(opts: CreateExpressContextOptions): Promise<TrpcContext> {
-  let user: User | null = null;
+export async function createContext(
+  opts: CreateExpressContextOptions
+): Promise<TrpcContext> {
+  let user: SessionUser | null = null;
 
   try {
     user = await getUserFromRequest(opts.req);

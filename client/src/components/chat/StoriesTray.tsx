@@ -1,0 +1,122 @@
+import { trpc } from "@/lib/trpc";
+import { useEffect, useMemo, useState } from "react";
+
+const MAX_STORY_FILE_BYTES = 25 * 1024 * 1024;
+
+export function StoriesTray() {
+  const utils = trpc.useUtils();
+  const { data = [], isLoading } = trpc.chat.stories.useQuery(undefined, {
+    refetchInterval: 60_000,
+  });
+  const presign = trpc.files.presignStory.useMutation();
+  const create = trpc.chat.createStory.useMutation({
+    onSuccess: () => {
+      setBody("");
+      setFile(null);
+      setComposerOpen(false);
+      void utils.chat.stories.invalidate();
+    },
+  });
+  const remove = trpc.chat.deleteStory.useMutation({
+    onSuccess: () => {
+      setActive(null);
+      void utils.chat.stories.invalidate();
+    },
+  });
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [body, setBody] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
+  const [active, setActive] = useState<{ ownerId: number; index: number } | null>(null);
+  const groups = data as Array<{ user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Array<{ id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: Date; expiresAt: Date }> }>;
+  const activeGroup = active ? groups.find(group => group.user.id === active.ownerId) : null;
+  const activeStory = activeGroup?.stories[active?.index ?? 0];
+  const media = trpc.chat.storyMedia.useQuery(
+    { storyId: activeStory?.id ?? 0 },
+    { enabled: Boolean(activeStory && activeStory.kind !== "text"), retry: false }
+  );
+  const orderedGroups = useMemo(() => groups, [groups]);
+
+  useEffect(() => {
+    if (!activeGroup || !active || active.index >= activeGroup.stories.length) setActive(null);
+  }, [active, activeGroup]);
+
+  const publish = async () => {
+    setError("");
+    try {
+      let attachmentKey: string | undefined;
+      let attachmentMime: string | undefined;
+      if (file) {
+        if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) throw new Error("Escolha uma foto ou vídeo.");
+        if (file.type === "image/svg+xml") throw new Error("Esse formato de imagem não é permitido.");
+        if (file.size <= 0 || file.size > MAX_STORY_FILE_BYTES) throw new Error("A foto ou vídeo pode ter até 25 MB.");
+        const signed = await presign.mutateAsync({ fileName: file.name, mimeType: file.type, size: file.size });
+        const form = new FormData();
+        Object.entries(signed.uploadFields).forEach(([key, value]) => form.append(key, value));
+        form.append("file", file);
+        const response = await fetch(signed.uploadUrl, { method: "POST", body: form });
+        if (!response.ok) throw new Error("Não foi possível enviar a mídia do Story.");
+        attachmentKey = signed.key;
+        attachmentMime = signed.mimeType;
+      }
+      if (!body.trim() && !attachmentKey) throw new Error("Escreva uma mensagem ou escolha uma foto/vídeo.");
+      await create.mutateAsync({ body: body.trim() || undefined, attachmentKey, attachmentMime });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Não foi possível publicar o Story.");
+    }
+  };
+
+  const advance = () => {
+    if (!active || !activeGroup) return;
+    if (active.index + 1 < activeGroup.stories.length) setActive({ ...active, index: active.index + 1 });
+    else {
+      const next = orderedGroups[orderedGroups.findIndex(group => group.user.id === active.ownerId) + 1];
+      setActive(next ? { ownerId: next.user.id, index: 0 } : null);
+    }
+  };
+
+  return (
+    <>
+      <section aria-label="Stories" className="chat-scroll flex gap-3 overflow-x-auto px-4 py-3">
+        <button type="button" onClick={() => { setError(""); setComposerOpen(true); }} className="flex w-16 shrink-0 flex-col items-center gap-1 text-[11px] text-muted-foreground">
+          <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-dashed border-cyan-300/60 text-xl text-cyan-200">＋</span>
+          Seu Story
+        </button>
+        {isLoading ? <span className="self-center text-xs text-muted-foreground">Carregando Stories…</span> : null}
+        {orderedGroups.map(group => (
+          <button key={group.user.id} type="button" onClick={() => setActive({ ownerId: group.user.id, index: 0 })} className="flex w-16 shrink-0 flex-col items-center gap-1 text-[11px] text-muted-foreground">
+            <span className="h-12 w-12 rounded-full bg-gradient-to-br from-cyan-300 to-violet-500 p-[2px]">
+              <span className="grid h-full w-full place-items-center overflow-hidden rounded-full bg-[#0b1b30] text-sm font-semibold text-white">
+                {group.user.avatarUrl ? <img src={group.user.avatarUrl} alt="" className="h-full w-full object-cover" /> : group.user.name.slice(0, 1).toUpperCase()}
+              </span>
+            </span>
+            <span className="max-w-16 truncate">{group.user.name}</span>
+          </button>
+        ))}
+      </section>
+
+      {composerOpen ? <div className="fixed inset-0 z-[80] grid place-items-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-label="Criar Story">
+        <div className="w-full max-w-md rounded-2xl border border-white/10 bg-[#0c2038] p-5 text-white">
+          <div className="mb-3 flex items-center justify-between"><h2 className="text-lg font-semibold">Novo Story</h2><button type="button" onClick={() => setComposerOpen(false)} aria-label="Fechar">✕</button></div>
+          <p className="mb-3 text-xs text-slate-300">Visível por 24 horas para pessoas com quem você já tem uma conversa direta.</p>
+          <textarea value={body} onChange={event => setBody(event.target.value)} maxLength={500} placeholder="Escreva algo…" className="min-h-28 w-full resize-y rounded-xl border border-white/10 bg-[#071629] p-3 text-sm outline-none focus:border-cyan-300/50" />
+          <label className="mt-3 block text-sm text-cyan-100">Adicionar foto ou vídeo (até 25 MB)<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm" onChange={event => setFile(event.target.files?.[0] ?? null)} className="mt-2 block w-full text-xs text-slate-300" /></label>
+          {file ? <p className="mt-1 truncate text-xs text-slate-400">{file.name}</p> : null}
+          {error ? <p role="alert" className="mt-3 text-sm text-red-300">{error}</p> : null}
+          <button type="button" disabled={create.isPending || presign.isPending} onClick={() => void publish()} className="mt-4 w-full rounded-xl bg-cyan-300 px-4 py-2.5 font-semibold text-slate-950 disabled:opacity-50">{create.isPending || presign.isPending ? "Publicando…" : "Publicar Story"}</button>
+        </div>
+      </div> : null}
+
+      {active && activeGroup && activeStory ? <div className="fixed inset-0 z-[90] grid place-items-center bg-black/90 p-4" role="dialog" aria-modal="true" aria-label={`Story de ${activeGroup.user.name}`} onClick={advance}>
+        <div className="relative flex h-[min(80vh,720px)] w-full max-w-md flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#101923] p-5 text-center text-white" onClick={event => event.stopPropagation()}>
+          <div className="absolute left-4 right-4 top-4 flex items-center justify-between"><span className="text-sm font-semibold">{activeGroup.user.name}</span><button type="button" onClick={() => setActive(null)} aria-label="Fechar Story">✕</button></div>
+          {activeStory.kind === "text" ? <p className="whitespace-pre-wrap break-words text-2xl">{activeStory.body}</p> : media.data?.url ? activeStory.kind === "video" ? <video src={media.data.url} controls autoPlay playsInline className="max-h-full max-w-full" /> : <img src={media.data.url} alt="Mídia do Story" className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-slate-300">Carregando mídia…</p>}
+          {activeStory.body && activeStory.kind !== "text" ? <p className="mt-3 whitespace-pre-wrap">{activeStory.body}</p> : null}
+          <p className="absolute bottom-4 text-xs text-slate-400">Expira em 24 horas após a publicação</p>
+          {activeGroup.user.isOwn ? <button type="button" onClick={() => remove.mutate({ storyId: activeStory.id })} className="absolute bottom-4 right-4 text-xs text-red-300">Excluir</button> : null}
+          <button type="button" onClick={advance} className="absolute inset-y-16 right-0 w-1/4" aria-label="Próximo Story" />
+        </div>
+      </div> : null}
+    </>
+  );
+}

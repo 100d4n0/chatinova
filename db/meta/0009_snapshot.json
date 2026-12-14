@@ -1,11 +1,11 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "2788b229-b195-45cb-b425-08e3fab77701",
+  "id": "94894790-4b36-43dd-8a2a-1375dfc32dfe",
   "prevId": "f51a144c-3f14-4080-991e-c85250997d2e",
   "tables": {
-    "admin_audit_log": {
-      "name": "admin_audit_log",
+    "abuse_reports": {
+      "name": "abuse_reports",
       "columns": {
         "id": {
           "name": "id",
@@ -14,16 +14,9 @@
           "notNull": true,
           "autoincrement": true
         },
-        "actorId": {
-          "name": "actorId",
+        "reporterId": {
+          "name": "reporterId",
           "type": "int",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "action": {
-          "name": "action",
-          "type": "varchar(64)",
           "primaryKey": false,
           "notNull": true,
           "autoincrement": false
@@ -32,12 +25,48 @@
           "name": "targetUserId",
           "type": "int",
           "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "conversationId": {
+          "name": "conversationId",
+          "type": "int",
+          "primaryKey": false,
           "notNull": false,
           "autoincrement": false
         },
-        "detail": {
-          "name": "detail",
-          "type": "varchar(500)",
+        "messageId": {
+          "name": "messageId",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reason": {
+          "name": "reason",
+          "type": "enum('spam','harassment','inappropriate','impersonation','other')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "details": {
+          "name": "details",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "enum('open','reviewing','resolved','dismissed')",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'open'"
+        },
+        "reviewedBy": {
+          "name": "reviewedBy",
+          "type": "int",
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
@@ -49,13 +78,30 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(now())"
+        },
+        "updatedAt": {
+          "name": "updatedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "onUpdate": true,
+          "default": "(now())"
         }
       },
       "indexes": {
-        "admin_audit_actor_idx": {
-          "name": "admin_audit_actor_idx",
+        "abuse_reports_status_idx": {
+          "name": "abuse_reports_status_idx",
           "columns": [
-            "actorId",
+            "status",
+            "createdAt"
+          ],
+          "isUnique": false
+        },
+        "abuse_reports_target_idx": {
+          "name": "abuse_reports_target_idx",
+          "columns": [
+            "targetUserId",
             "createdAt"
           ],
           "isUnique": false
@@ -63,8 +109,8 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {
-        "admin_audit_log_id": {
-          "name": "admin_audit_log_id",
+        "abuse_reports_id": {
+          "name": "abuse_reports_id",
           "columns": [
             "id"
           ]
@@ -681,13 +727,6 @@
             "createdAt"
           ],
           "isUnique": false
-        },
-        "messages_reply_idx": {
-          "name": "messages_reply_idx",
-          "columns": [
-            "replyToId"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -779,14 +818,6 @@
             "createdAt"
           ],
           "isUnique": false
-        },
-        "notifications_unread_idx": {
-          "name": "notifications_unread_idx",
-          "columns": [
-            "userId",
-            "readAt"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -795,6 +826,75 @@
           "name": "notifications_id",
           "columns": [
             "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "otp_challenges": {
+      "name": "otp_challenges",
+      "columns": {
+        "phone": {
+          "name": "phone",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "codeHash": {
+          "name": "codeHash",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expiresAt": {
+          "name": "expiresAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "consumedAt": {
+          "name": "consumedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        }
+      },
+      "indexes": {
+        "otp_challenges_expiry_idx": {
+          "name": "otp_challenges_expiry_idx",
+          "columns": [
+            "expiresAt"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "otp_challenges_phone": {
+          "name": "otp_challenges_phone",
+          "columns": [
+            "phone"
           ]
         }
       },
@@ -918,13 +1018,6 @@
             "userId"
           ],
           "isUnique": false
-        },
-        "sessions_expires_idx": {
-          "name": "sessions_expires_idx",
-          "columns": [
-            "expiresAt"
-          ],
-          "isUnique": false
         }
       },
       "foreignKeys": {},
@@ -944,6 +1037,69 @@
           ]
         }
       },
+      "checkConstraint": {}
+    },
+    "user_blocks": {
+      "name": "user_blocks",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "userId": {
+          "name": "userId",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "blockedUserId": {
+          "name": "blockedUserId",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "createdAt": {
+          "name": "createdAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        }
+      },
+      "indexes": {
+        "user_blocks_pair_idx": {
+          "name": "user_blocks_pair_idx",
+          "columns": [
+            "userId",
+            "blockedUserId"
+          ],
+          "isUnique": true
+        },
+        "user_blocks_blocked_idx": {
+          "name": "user_blocks_blocked_idx",
+          "columns": [
+            "blockedUserId",
+            "userId"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "user_blocks_id": {
+          "name": "user_blocks_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
       "checkConstraint": {}
     },
     "users": {
@@ -977,6 +1133,13 @@
           "notNull": false,
           "autoincrement": false
         },
+        "phoneVerifiedAt": {
+          "name": "phoneVerifiedAt",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "name": {
           "name": "name",
           "type": "text",
@@ -988,14 +1151,14 @@
           "name": "email",
           "type": "varchar(320)",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "passwordHash": {
           "name": "passwordHash",
           "type": "varchar(255)",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "autoincrement": false
         },
         "recoveryCodeHash": {
@@ -1018,6 +1181,14 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "hidePhoneFromNonContacts": {
+          "name": "hidePhoneFromNonContacts",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "loginMethod": {
           "name": "loginMethod",

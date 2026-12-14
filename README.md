@@ -143,3 +143,7 @@ Chamadas diretas 1:1 continuam sendo chamadas entre navegadores e precisam de HT
 - [Implantação auto-hospedada do LiveKit](https://docs.livekit.io/transport/self-hosting/deployment/)
 - [Portas e firewall do LiveKit](https://docs.livekit.io/transport/self-hosting/ports-firewall/)
 - [Configuração de ambiente no Caddyfile](https://caddyserver.com/docs/caddyfile/concepts#environment-variables)
+
+## Autenticação por telefone (OTP)
+
+A autenticação usa OTP local de 6 dígitos com validade de 5 minutos. Configure no ambiente **somente do servidor** `SMS_GATEWAY_URL`, `SMS_GATEWAY_API_KEY` e `OTP_CODE_SECRET` (segredo aleatório com pelo menos 32 caracteres). O gateway recebe `POST /api/v1/messages`; HTTP 202 significa apenas que a mensagem foi enfileirada, não que foi entregue. Sem gateway/segredo configurado, a operação falha sem simular sucesso nem expor o código. Os limites separados de solicitação e verificação são por IP e telefone e usam Redis compartilhado quando `REDIS_URL` está configurado.

@@ -21,11 +21,11 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 
 | Nº | Função | Estado |
 |---:|---|---|
-| 1 | Stories com duração de 24 horas, visíveis a quem já tem conversa direta existente | Implementada em web e Android; commit `d269847`. A correção do seletor Android para vídeos está em validação; há relato pendente de que outra pessoa não vê a foto do Story. |
+| 1 | Stories com duração de 24 horas, visíveis a quem já tem conversa direta existente | Implementada em web e Android; commit `d269847`. Correção do seletor Android para vídeos em revisão; falha de foto escura para outra conta ainda precisa de diagnóstico autenticado. Handoff: `docs/CHATINOVA_HANDOFF.md`. |
 | 2 | Mensagens temporárias por conversa (24 h, 7 dias ou 90 dias), apenas para novas mensagens | Concluída; commit `2b614fa`. Leituras, buscas, notificações, anexos e ações respeitam a expiração; cópias e backups podem sobreviver. |
 | 3 | Enquetes em grupos e canais, voto único identificado; criador/admin pode encerrar | Já existia, foi preservada e retestada; sem commit novo. |
 | 4 | Agendamento de mensagens de texto, cancelável, até 30 dias | Concluída; commit `5dcc465`. Worker persistente com trava transacional, recuperação no reinício, revalidação de permissões/bloqueios e TTL da conversa. |
-| 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painel web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commit/push pendentes. |
+| 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painel web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commit `e899496` enviado ao branch `fix/security-and-upload-limits`; PR de revisão/handoff em preparação. |
 | 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Pendente. |
 | 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Pendente. |
 | 8 | Reprodução de áudio em 1×, 1,5× e 2× | Pendente. Transcrição fica para depois, sem escolher provedor externo nesta etapa. |
@@ -70,7 +70,7 @@ Os backups pertencem ao ambiente de trabalho e não são anexados a commits. Man
 
 ## Próximas ações imediatas
 
-1. Revisar e enviar ao GitHub a opção 5 em commit próprio, sem incluir a correção de Stories.
-2. Reproduzir/corrigir a falha relatada em que outra pessoa não vê a foto do Story; a seleção e reprodução Android de vídeo já passam no typecheck e no export.
-3. Atualizar e enviar a correção de Stories em commit separado, após validar a causa e os testes possíveis.
-4. Só depois de fechar a opção 5, iniciar a opção 6 e seguir em ordem até a opção 12, mantendo este arquivo atualizado.
+1. Abrir PR draft de `fix/security-and-upload-limits` para `main`, usando `docs/CHATINOVA_HANDOFF.md` como contrato de revisão/sincronização.
+2. Reproduzir e corrigir em commit separado o relato de foto escura em Story para outra conta; seleção e reprodução Android de vídeos já passam no typecheck e no export, mas ainda exigem validação de mídia.
+3. Atualizar PR e handoff com evidências (status `storyMedia`, GET final e comparação com anexo), sem registrar URLs assinadas ou credenciais.
+4. Com a opção 5 fechada, iniciar a opção 6 e seguir em ordem até a opção 12, mantendo este arquivo atualizado.

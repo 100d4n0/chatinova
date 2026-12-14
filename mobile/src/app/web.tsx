@@ -6,8 +6,6 @@ import { apiHost, getApiConfig } from "../lib/config";
 import { readToken } from "../lib/api";
 import { colors } from "../components/ui";
 
-const DEFAULT_WEB_UI_URL = "https://100d4n0.github.io/chatinova/";
-
 /**
  * A interface principal vive em client/src e é servida como HTML pelo backend.
  * Assim, mudanças de layout, botões e estilos entram no aparelho quando o servidor
@@ -18,7 +16,10 @@ export default function WebAppScreen() {
   const [loaded, setLoaded] = useState(false);
   const config = getApiConfig();
   const origin = config.url ? `${config.url.replace(/\/api\/trpc$/, "")}` : "";
-  const webUiUrl = (process.env.EXPO_PUBLIC_WEB_UI_URL ?? "").trim() || DEFAULT_WEB_UI_URL;
+  // O servidor configurado já serve o cliente web completo em /. Assim, o APK
+  // não depende de GitHub Pages, que precisa de uma permissão administrativa
+  // separada e pode retornar 404 antes de ser habilitado.
+  const webUiUrl = (process.env.EXPO_PUBLIC_WEB_UI_URL ?? "").trim() || origin;
   const source = useMemo(() => ({ uri: webUiUrl }), [webUiUrl]);
   const injectedJavaScriptBeforeContentLoaded = useMemo(
     () => `

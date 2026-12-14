@@ -8,6 +8,7 @@ import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
 import { purgeExpiredMessages } from "../chat/expiry";
+import { purgeExpiredStories } from "../chat/stories";
 import { startScheduledMessageWorker } from "../chat/scheduled";
 import { startLiveLocationCleanup } from "../chat/live-location";
 import {
@@ -37,6 +38,12 @@ async function startServer() {
       if (purged > 0) console.info(`[Expiry] Purged ${purged} expired message(s)`);
     } catch (error) {
       console.error("[Expiry] Message cleanup failed:", error);
+    }
+    try {
+      const purgedStories = await purgeExpiredStories();
+      if (purgedStories > 0) console.info(`[Expiry] Purged ${purgedStories} expired Story(ies)`);
+    } catch (error) {
+      console.error("[Expiry] Story cleanup failed:", error);
     } finally {
       expirySweepRunning = false;
     }

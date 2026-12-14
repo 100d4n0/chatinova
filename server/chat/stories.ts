@@ -1,12 +1,40 @@
-import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import { stories, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { fail } from "../_core/errors";
 import { displayNameForViewer, findDirectContactIds } from "./privacy";
-import { presignDownload } from "./storage";
+import { deletePrivateObject, presignDownload } from "./storage";
 
-const STORY_TTL_MS = 24 * 60 * 60 * 1000;
 const STORY_MEDIA_PREFIX = "private/stories/";
+const STORY_URL_GRACE_MS = 5 * 60 * 1000;
+const STORY_PURGE_BATCH_SIZE = 200;
+
+export const DEFAULT_STORY_DURATION_HOURS = 24;
+export const MIN_STORY_DURATION_HOURS = 1;
+export const MAX_STORY_DURATION_HOURS = 30 * 24;
+
+export function resolveStoryDurationHours(value?: number): number {
+  const hours = value ?? DEFAULT_STORY_DURATION_HOURS;
+  if (
+    !Number.isSafeInteger(hours) ||
+    hours < MIN_STORY_DURATION_HOURS ||
+    hours > MAX_STORY_DURATION_HOURS
+  ) {
+    throw new Error("Escolha uma validade entre 1 hora e 30 dias para o Story");
+  }
+  return hours;
+}
+
+export function storyExpiresAt(createdAt: Date, durationHours: number): Date {
+  return new Date(createdAt.getTime() + durationHours * 60 * 60 * 1000);
+}
+
+function storyDurationHours(createdAt: Date, expiresAt: Date): number {
+  return Math.max(
+    MIN_STORY_DURATION_HOURS,
+    Math.round((expiresAt.getTime() - createdAt.getTime()) / (60 * 60 * 1000))
+  );
+}
 
 type StoryKind = "text" | "image" | "video";
 
@@ -44,7 +72,7 @@ export async function listStories(viewerId: number) {
   const allowed = rows.filter(row => row.userId === viewerId || contacts.has(row.userId));
   const grouped = new Map<number, {
     user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean };
-    stories: Array<{ id: number; kind: StoryKind; body: string | null; createdAt: Date; expiresAt: Date }>;
+    stories: Array<{ id: number; kind: StoryKind; body: string | null; createdAt: Date; expiresAt: Date; durationHours: number }>;
   }>();
 
   for (const row of allowed) {
@@ -74,6 +102,7 @@ export async function listStories(viewerId: number) {
       body: row.body,
       createdAt: row.createdAt,
       expiresAt: row.expiresAt,
+      durationHours: storyDurationHours(row.createdAt, row.expiresAt),
     });
   }
   return Array.from(grouped.values());
@@ -81,11 +110,12 @@ export async function listStories(viewerId: number) {
 
 export async function createStory(
   userId: number,
-  input: { body?: string; attachmentKey?: string; attachmentMime?: string }
+  input: { body?: string; attachmentKey?: string; attachmentMime?: string; durationHours?: number }
 ) {
   const body = input.body?.trim() || null;
   const key = input.attachmentKey || null;
   const mime = input.attachmentMime?.toLowerCase() || null;
+  const durationHours = resolveStoryDurationHours(input.durationHours);
   if (!body && !key) throw new Error("Escreva um texto ou escolha uma foto/vídeo");
   if (body && body.length > 500) throw new Error("O texto do Story pode ter até 500 caracteres");
 
@@ -103,7 +133,7 @@ export async function createStory(
 
   const d = await db();
   const createdAt = new Date();
-  const expiresAt = new Date(createdAt.getTime() + STORY_TTL_MS);
+  const expiresAt = storyExpiresAt(createdAt, durationHours);
   const [result] = await d.insert(stories).values({
     userId,
     kind,
@@ -113,7 +143,7 @@ export async function createStory(
     createdAt,
     expiresAt,
   });
-  return { id: Number(result.insertId), createdAt, expiresAt };
+  return { id: Number(result.insertId), createdAt, expiresAt, durationHours };
 }
 
 export async function storyMediaUrl(viewerId: number, storyId: number) {
@@ -149,6 +179,39 @@ export async function deleteStory(userId: number, storyId: number) {
   if (!row) fail("Story não encontrado", "NOT_FOUND");
   await d.update(stories).set({ deletedAt: new Date() }).where(eq(stories.id, storyId));
   return { success: true };
+}
+
+export async function purgeExpiredStories(): Promise<number> {
+  const d = await db();
+  const cutoff = new Date(Date.now() - STORY_URL_GRACE_MS);
+  const expired = await d
+    .select({ id: stories.id, attachmentKey: stories.attachmentKey })
+    .from(stories)
+    .where(
+      or(
+        lte(stories.expiresAt, cutoff),
+        and(isNotNull(stories.deletedAt), lte(stories.deletedAt, cutoff))
+      )
+    )
+    .limit(STORY_PURGE_BATCH_SIZE);
+  if (!expired.length) return 0;
+
+  const deletableIds: number[] = [];
+  for (const story of expired) {
+    if (story.attachmentKey) {
+      try {
+        await deletePrivateObject(story.attachmentKey);
+      } catch (error) {
+        console.error("[Stories] Could not delete expired Story media", error);
+        continue;
+      }
+    }
+    deletableIds.push(story.id);
+  }
+  if (!deletableIds.length) return 0;
+
+  await d.delete(stories).where(inArray(stories.id, deletableIds));
+  return deletableIds.length;
 }
 
 export async function storyUpload(userId: number, fileName: string, mimeType: string, size: number) {

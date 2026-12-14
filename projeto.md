@@ -21,7 +21,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 
 | Nº | Função | Estado |
 |---:|---|---|
-| 1 | Stories com duração de 24 horas, visíveis a quem já tem conversa direta existente | Implementada em web e Android; commit `d269847`. Correção do seletor e player Android em `b5f3a0b`; falha de foto escura para outra conta ainda precisa de diagnóstico autenticado. Handoff: `docs/CHATINOVA_HANDOFF.md`. |
+| 1 | Stories com validade escolhida entre 1 hora e 30 dias, visíveis a quem já tem conversa direta existente | Implementada em web e Android; base em `d269847`, correção Android em `b5f3a0b` e validade ajustável nesta rodada. Stories expirados ou excluídos são removidos fisicamente após 5 minutos, incluindo a mídia privada. A falha de foto escura para outra conta ainda precisa de diagnóstico autenticado. Handoff: `docs/CHATINOVA_HANDOFF.md`. |
 | 2 | Mensagens temporárias por conversa (24 h, 7 dias ou 90 dias), apenas para novas mensagens | Concluída; commit `2b614fa`. Leituras, buscas, notificações, anexos e ações respeitam a expiração; cópias e backups podem sobreviver. |
 | 3 | Enquetes em grupos e canais, voto único identificado; criador/admin pode encerrar | Já existia, foi preservada e retestada; sem commit novo. |
 | 4 | Agendamento de mensagens de texto, cancelável, até 30 dias | Concluída; commit `5dcc465`. Worker persistente com trava transacional, recuperação no reinício, revalidação de permissões/bloqueios e TTL da conversa. |
@@ -53,6 +53,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Opção 8: `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android` passaram. A build emitiu apenas avisos conhecidos sobre o script `/api/platform/config.js` e chunks maiores que 500 kB; não foi feito smoke test de reprodução autenticado.
 - Opção 9: `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Não foram necessárias migrations nem mudanças de backend/storage. A exportação valida o bundle, mas não substitui teste manual em dispositivo Android físico.
 - Opção 10: `pnpm check`, `pnpm test` (55 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Testes novos cobrem projeção sem anexos/IDs de terceiros, autenticação, escopo da identidade, `no-store` e rate limit. Sem migration; não foi feito smoke test autenticado no Preview nem teste manual em aparelho.
+- Ajuste de Stories: validade de 1 hora a 30 dias (padrão de 24 horas para clientes antigos), seletor web/Android, rótulo de expiração calculado e limpeza física após 5 minutos. `pnpm check`, `pnpm test` (59 passaram, 2 integrações ignoradas), builds web/Android e `git diff --check` passaram; sem migration. Ainda falta testar a publicação real de um Story de 30 dias e a remoção da mídia no Preview.
 
 ## Migrations e backups locais
 

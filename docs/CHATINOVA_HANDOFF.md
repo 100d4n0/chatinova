@@ -45,3 +45,9 @@ Seguir a ordem 1 → 12; manter enquetes; atualizar web e Android quando aplicá
 As opções 8 e 9 foram validadas e registradas em `projeto.md`; a opção 10 agora oferece exportação JSON iniciada pela própria pessoa no web e Android. O endpoint é protegido por sessão, limita a frequência e não persiste o arquivo. Inclui perfil próprio e conversas em que a pessoa ainda participa; mensagens ocultas por ela, apagadas, expiradas e eventos de sistema não entram. O JSON não contém anexos, bytes, chaves/URLs, nomes de arquivo, MIME, IDs internos de conversas/mensagens nem listas identificadas de votantes. Reações e votos aparecem apenas em totais agregados; a escolha própria em enquetes pode aparecer pelo rótulo.
 
 Verificações da opção 10: `pnpm check`, `pnpm test` (55 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Não houve migration, smoke test autenticado no Preview ou teste manual em dispositivo Android. Não fazer merge sem autorização explícita.
+
+## Ajuste de validade das Stories
+
+A Stories deixou de fixar 24 horas: web e Android oferecem 1 hora, 6 horas, 12 horas, 1 dia, 7 dias ou 30 dias; o servidor aceita qualquer inteiro de 1 a 720 horas e usa 24 horas quando o cliente antigo não envia a duração. O visualizador mostra o tempo restante calculado a partir de `expiresAt`. A publicação continua restrita a quem já tem conversa direta com a pessoa.
+
+O sweeper existente agora também remove Stories expirados ou excluídos depois de uma janela de 5 minutos para URLs já emitidas. Ele apaga a mídia privada antes da linha; se a exclusão do objeto falhar, mantém a linha para nova tentativa. Sem migration. `pnpm check`, `pnpm test` (59 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Falta validar publicação real de 30 dias e remoção da mídia no Preview.

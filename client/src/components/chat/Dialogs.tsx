@@ -20,15 +20,7 @@ import type {
   PublicUser,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import {
-  Check,
-  Copy,
-  Download,
-  Loader2,
-  Search,
-  Upload,
-  X,
-} from "lucide-react";
+import { Check, Copy, Download, Loader2, Search, Upload, Users, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -134,25 +126,64 @@ function PeoplePicker({
   );
 }
 
-export function NewChatDialog({
+function canSearchContactTerm(value: string): boolean {
+  const term = value.trim();
+  if (term.startsWith("@")) return term.slice(1).length >= 3;
+  if (/^[+\d\s().-]+$/.test(term)) return term.replace(/\D/g, "").length >= 8;
+  return term.length >= 3;
+}
+
+export function ContactsDialog({
   open,
   onOpenChange,
+  conversations,
   onStarted,
+  onOpenConversation,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  conversations: ConversationSummary[];
   onStarted: (conversationId: number) => void;
+  onOpenConversation: (conversationId: number) => void;
 }) {
   const [query, setQuery] = useState("");
-  const usersQuery = trpc.chat.searchUsers.useQuery(
-    { query },
-    { enabled: open, staleTime: 5_000 }
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  useEffect(() => {
+    if (!open) {
+      setQuery("");
+      setDebouncedQuery("");
+    }
+  }, [open]);
+
+  const directContacts = useMemo(
+    () => conversations.filter(conversation => conversation.kind === "direct" && conversation.peer),
+    [conversations]
   );
+  const visibleContacts = useMemo(() => {
+    const term = query.trim().replace(/^@/, "").toLocaleLowerCase("pt-BR");
+    if (!term) return directContacts;
+    return directContacts.filter(conversation =>
+      [conversation.title, conversation.peer?.name, conversation.peer?.username]
+        .some(value => value?.toLocaleLowerCase("pt-BR").includes(term))
+    );
+  }, [directContacts, query]);
+  const usersQuery = trpc.chat.searchUsers.useQuery(
+    { query: debouncedQuery },
+    { enabled: open && canSearchContactTerm(debouncedQuery), staleTime: 5_000 }
+  );
+  const searching = query.trim() !== debouncedQuery || usersQuery.isFetching;
+  const directContactIds = new Set(directContacts.map(conversation => conversation.peer?.id));
+  const discoveredUsers = (usersQuery.data ?? []).filter(user => !directContactIds.has(user.id));
   const start = trpc.chat.startDirect.useMutation({
     onSuccess: data => {
       onStarted(data.conversationId);
       onOpenChange(false);
       setQuery("");
+      setDebouncedQuery("");
     },
     onError: error => toast.error(error.message),
   });
@@ -161,9 +192,9 @@ export function NewChatDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="border-cyan-200/15 bg-[#0b1d33] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Nova conversa</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Users className="h-4 w-4 text-cyan-300" /> Contatos</DialogTitle>
           <DialogDescription>
-            Escolha uma pessoa do time para abrir um canal direto.
+            Suas conversas diretas e contas do Chatinova encontradas por @usuário ou telefone completo. A agenda do aparelho não é importada.
           </DialogDescription>
         </DialogHeader>
         <div className="relative">
@@ -172,44 +203,73 @@ export function NewChatDialog({
             autoFocus
             value={query}
             onChange={event => setQuery(event.target.value)}
-            placeholder="Buscar pessoa"
+            placeholder="@usuário ou telefone completo"
+            aria-label="Buscar contatos por usuário ou telefone"
             className="h-9 border-cyan-200/10 bg-[#0e2239]/70 pl-9 text-[12.5px]"
           />
         </div>
-        <div className="chat-scroll max-h-72 overflow-y-auto rounded-xl border border-white/8">
-          {(usersQuery.data ?? []).length === 0 ? (
-            <p className="px-3 py-8 text-center text-[12px] text-muted-foreground">
-              {usersQuery.isLoading
-                ? "Buscando…"
-                : "Nenhuma pessoa encontrada."}
-            </p>
+        <div className="chat-scroll max-h-[52vh] space-y-4 overflow-y-auto pr-1">
+          {canSearchContactTerm(query) ? (
+            <section>
+              <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Encontrar no Chatinova</h3>
+              <div className="overflow-hidden rounded-xl border border-white/8">
+                {searching ? (
+                  <div className="flex items-center justify-center py-5"><Loader2 className="h-4 w-4 animate-spin text-cyan-300" /></div>
+                ) : usersQuery.error ? (
+                  <p className="px-3 py-5 text-center text-[12px] text-rose-200">{usersQuery.error.message}</p>
+                ) : discoveredUsers.length === 0 ? (
+                  <p className="px-3 py-5 text-center text-[12px] text-muted-foreground">Nenhuma conta encontrada para esse @usuário ou telefone.</p>
+                ) : discoveredUsers.map(user => (
+                  <button
+                    key={user.id}
+                    type="button"
+                    disabled={start.isPending}
+                    onClick={() => start.mutate({ peerId: user.id })}
+                    className="flex w-full items-center gap-2.5 border-b border-white/5 px-3 py-2.5 text-left transition last:border-0 hover:bg-white/[0.04] disabled:opacity-50"
+                  >
+                    <ChatAvatar name={user.name ?? user.username} src={user.avatarUrl} size="sm" online={user.online} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px]">{user.name ?? user.username}</span>
+                      <span className="block truncate font-mono text-[10px] text-muted-foreground">@{user.username} · {user.online ? "online" : user.lastSeenLabel}</span>
+                    </span>
+                    <span className="text-[11px] font-medium text-cyan-200">Conversar</span>
+                  </button>
+                ))}
+              </div>
+            </section>
           ) : (
-            (usersQuery.data ?? []).map(user => (
-              <button
-                key={user.id}
-                type="button"
-                disabled={start.isPending}
-                onClick={() => start.mutate({ peerId: user.id })}
-                className="flex w-full items-center gap-2.5 px-3 py-2 text-left transition hover:bg-white/[0.04] disabled:opacity-50"
-              >
-                <ChatAvatar
-                  name={user.name ?? user.username}
-                  src={user.avatarUrl}
-                  size="sm"
-                  online={user.online}
-                />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[12.5px]">
-                    {user.name ?? user.username}
-                  </span>
-                  <span className="block truncate font-mono text-[10px] text-muted-foreground">
-                    @{user.username} ·{" "}
-                    {user.online ? "online" : user.lastSeenLabel}
-                  </span>
-                </span>
-              </button>
-            ))
+            <p className="px-1 text-[11px] text-muted-foreground">Digite pelo menos 3 caracteres de um @usuário ou o telefone completo com DDD.</p>
           )}
+          <section>
+            <h3 className="mb-1 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Seus contatos</h3>
+            <div className="overflow-hidden rounded-xl border border-white/8">
+              {visibleContacts.length === 0 ? (
+                <p className="px-3 py-5 text-center text-[12px] text-muted-foreground">{directContacts.length ? "Nenhum contato corresponde ao filtro." : "Suas conversas diretas aparecerão aqui."}</p>
+              ) : visibleContacts.map(conversation => {
+                const peer = conversation.peer!;
+                return (
+                  <button
+                    key={conversation.id}
+                    type="button"
+                    onClick={() => {
+                      onOpenConversation(conversation.id);
+                      onOpenChange(false);
+                      setQuery("");
+                      setDebouncedQuery("");
+                    }}
+                    className="flex w-full items-center gap-2.5 border-b border-white/5 px-3 py-2.5 text-left transition last:border-0 hover:bg-white/[0.04]"
+                  >
+                    <ChatAvatar name={peer.name ?? peer.username} src={peer.avatarUrl} size="sm" online={peer.online} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12.5px]">{conversation.title}</span>
+                      <span className="block truncate font-mono text-[10px] text-muted-foreground">@{peer.username} · {peer.online ? "online" : peer.lastSeenLabel}</span>
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">Abrir</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         </div>
       </DialogContent>
     </Dialog>

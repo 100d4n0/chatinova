@@ -186,6 +186,14 @@ export default function ConversationsScreen() {
         <Text style={{ color: colors.text, fontWeight: "700" }}>＋ Nova conversa por telefone ou @</Text>
       </Pressable>
       <Pressable
+        onPress={() => router.push("/contacts")}
+        accessibilityRole="button"
+        accessibilityLabel="Buscar contatos e contas do Chatinova"
+        style={{ backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 13, padding: 13, marginBottom: 14, alignItems: "center" }}
+      >
+        <Text style={{ color: colors.cyan, fontWeight: "700" }}>Buscar contatos e contas</Text>
+      </Pressable>
+      <Pressable
         onPress={() => router.push("/new-group")}
         accessibilityRole="button"
         style={{ backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 13, padding: 13, marginBottom: 14, alignItems: "center" }}

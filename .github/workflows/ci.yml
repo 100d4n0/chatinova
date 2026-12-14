@@ -56,9 +56,10 @@ jobs:
     name: Testes de integração (MySQL)
     runs-on: ubuntu-latest
     needs: quality
-    # Opt-in: define the repository variable NEXO_INTEGRATION_CI=true after
-    # validating the migrations against a throwaway database.
-    if: vars.NEXO_INTEGRATION_CI == 'true'
+    # Runs against a throwaway MySQL 8 service: migrations are applied from
+    # scratch and every integration test (calls, group calls, folders, topics)
+    # uses its own fixtures. Set NEXO_INTEGRATION_CI=false only to pause it.
+    if: vars.NEXO_INTEGRATION_CI != 'false'
     services:
       mysql:
         image: mysql:8.4

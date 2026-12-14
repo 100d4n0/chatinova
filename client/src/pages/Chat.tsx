@@ -22,7 +22,7 @@ import Login from "@/pages/Login";
 import { formatListTime, type MemberView, type MessageView } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
-import { Bell, Loader2, Users } from "lucide-react";
+import { Bell, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -63,7 +63,8 @@ export default function Chat() {
 
   const conversationsQuery = trpc.chat.conversations.useQuery(undefined, {
     enabled: Boolean(user),
-    refetchInterval: 4000,
+    retry: 1,
+    refetchInterval: query => query.state.status === "error" ? false : 4000,
     refetchIntervalInBackground: false,
   });
   const headerQuery = trpc.chat.header.useQuery(
@@ -466,7 +467,6 @@ export default function Chat() {
           loading={conversationsQuery.isLoading}
           loadError={conversationsQuery.isError}
           onSelect={openConversation}
-          onOpenContacts={() => setContactsOpen(true)}
           onRetry={() => { void conversationsQuery.refetch(); }}
           onNewGroup={() => setCreateMode("group")}
           onNewChannel={() => setCreateMode("channel")}
@@ -564,7 +564,7 @@ export default function Chat() {
             }}
           />
         ) : (
-          <EmptyState onOpenContacts={() => setContactsOpen(true)} onNewGroup={() => setCreateMode("group")} />
+          <EmptyState onNewGroup={() => setCreateMode("group")} />
         )}
       </main>
 
@@ -788,7 +788,7 @@ export default function Chat() {
   );
 }
 
-function EmptyState({ onOpenContacts, onNewGroup }: { onOpenContacts: () => void; onNewGroup: () => void }) {
+function EmptyState({ onNewGroup }: { onNewGroup: () => void }) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 text-center">
       <div className="relative mb-6 flex h-40 w-40 items-center justify-center">
@@ -803,9 +803,6 @@ function EmptyState({ onOpenContacts, onNewGroup }: { onOpenContacts: () => void
         direta.
       </p>
       <div className="mt-5 flex gap-2">
-        <Button onClick={onOpenContacts} className="h-9 rounded-full bg-cyan-400 text-[12.5px] text-[#04121f] hover:bg-cyan-300">
-          <Users className="mr-2 h-4 w-4" /> Contatos
-        </Button>
         <Button variant="outline" onClick={onNewGroup} className="h-9 rounded-full border-cyan-200/15 text-[12.5px]">
           Criar grupo
         </Button>

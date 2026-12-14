@@ -10,7 +10,7 @@
 
 ## Contrato de colaboração
 
-O alinhamento de escopos foi registrado no [comentário de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683779267). Esta tarefa é a única responsável pelo defeito de Story escuro e pelo fallback técnico no Preview. A opção 6 foi delegada à [tarefa isolada de pastas pessoais](https://manus.im/app/BYrWA4g5bjhuZSfwHogbA4): trabalhar somente a opção 6 em branch/PR separados; não alterar Stories nem iniciar a opção 7 antes de testar e documentar a opção 6.
+O alinhamento de escopos foi registrado no [comentário de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683779267). Esta tarefa corrigiu o defeito de Story escuro e, por pedido explícito posterior do proprietário, verificou também a opção 8, já presente no branch. A opção 6 continua delegada à [tarefa isolada de pastas pessoais](https://manus.im/app/BYrWA4g5bjhuZSfwHogbA4): trabalhar somente a opção 6 em branch/PR separados; não alterar Stories nem iniciar a opção 7 antes de testar e documentar a opção 6.
 
 O PR está em modo draft e reúne os commits do branch desde `main`, incluindo trabalho-base e as opções 1–5. Não fazer merge sem autorização explícita do proprietário.
 
@@ -19,6 +19,10 @@ O PR está em modo draft e reúne os commits do branch desde `main`, incluindo t
 As opções 1–4 foram concluídas antes deste trabalho. A opção 5, localização ao vivo, foi implementada e testada: `e899496` acrescenta serviço, endpoints, schema/migration e controles Android; `38e229c` inclui o painel web. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview após backup reversível, que permaneceu local e não foi versionado. A localização é opt-in, só em conversa direta, foreground, dura no máximo uma hora, permite parada manual, oculta pontos sem heartbeat recente e não cria histórico como mensagens. A opção 6 está em andamento na tarefa isolada indicada acima; não duplicar nem avançar para 7 antes da entrega testada.
 
 `b5f3a0b` corrige o seletor Android de Stories para fotos e vídeos, preserva o MIME no upload e acrescenta player `expo-video`; typecheck e export Android passaram. **Isso não resolve nem confirma o relato separado de foto cross-account escura.**
+
+## Opção 8 — velocidade de reprodução de áudio
+
+A funcionalidade já existia no branch, com origem no commit `f4e57b7`: o web em `client/src/components/chat/MessageBubble.tsx` ajusta `HTMLAudioElement.playbackRate`; o Android em `mobile/src/components/AudioMessage.tsx` usa `expo-audio` e `setPlaybackRate`. Ambos alternam entre 1×, 1,5× e 2×, sem transcrição. Validação em 2026-12-13: typechecks web/Android, 52 testes aprovados (2 integrações ignoradas), build web e export Android passaram. Isso valida tipos e bundles, mas não substitui reprodução interativa de áudio real em navegador/aparelho, que não foi feita.
 
 ## Story de foto escura
 

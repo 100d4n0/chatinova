@@ -10,7 +10,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 
 ## Regras de trabalho
 
-- Implementar e testar na ordem aprovada: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12. Não pular etapas.
+- Implementar e testar na ordem aprovada: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12, salvo pedido posterior explícito do proprietário. Por solicitação explícita, a opção 8 foi verificada antes de concluir 6 e 7; elas continuam pendentes.
 - Fazer um commit por etapa e enviar ao branch `fix/security-and-upload-limits`; não alterar os branches de backup.
 - Regra de ouro do proprietário: testar cada alteração; após cada mudança funcional, executar os testes direcionados antes de avançar e registrar resultados antes de considerar a etapa concluída.
 - Testar no Preview e executar verificações web, Android e migrations pertinentes.
@@ -29,7 +29,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 | 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painéis web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commits `e899496` e `38e229c` enviados; PR draft #2 aberto para revisão/handoff. |
 | 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Em andamento na [tarefa isolada de pastas pessoais](https://manus.im/app/BYrWA4g5bjhuZSfwHogbA4); branch/PR separados. Não iniciar a opção 7 antes de testar e documentar a 6. |
 | 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Pendente. |
-| 8 | Reprodução de áudio em 1×, 1,5× e 2× | Pendente. Transcrição fica para depois, sem escolher provedor externo nesta etapa. |
+| 8 | Reprodução de áudio em 1×, 1,5× e 2× | Implementada em web e Android no commit existente `f4e57b7`; confirmados seletor cíclico 1× → 1,5× → 2× e ausência de transcrição. Typechecks, testes e builds passaram nesta validação; reprodução interativa em aparelho ainda não foi verificada. |
 | 9 | Figurinhas e GIFs enviados como arquivos | Pendente. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
 | 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |
 | 11 | Controles administrativos adicionais, reversíveis | Pendente. Não incluir exportação de conversas de usuários. |
@@ -52,6 +52,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Opção 5: typechecks web/Android, 48 testes automatizados (2 de integração ignorados), builds web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview e health responderam HTTP 200; fixtures foram removidas.
 - Correção de Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram após permitir seleção de imagens/vídeos e acrescentar reprodução com `expo-video`. Ainda falta validar a exibição de fotos por outra conta; o Preview abriu sem sessão autenticada nesta rodada.
 - Diagnóstico/correção de Stories: `pnpm check`, `pnpm --dir mobile check`, `pnpm build`, export Android e `pnpm test` (52 passaram, 2 testes de integração ignorados) passaram. Testes novos cobrem round-trip local, limites MIME/tamanho/chave e a preservação de S3 em produção. Preview health respondeu HTTP 200; GET de mídia e POST de upload sem sessão responderam 401, sem dados gravados no banco. O GET assinado fictício anterior retornou `200 text/html`, confirmando o fallback SPA. Não houve conexão de navegador nem teste visual com duas contas; o armazenamento do Preview é temporário e Stories antigos talvez precisem ser publicados novamente.
+- Opção 8: inspeção confirmou controles nos componentes web `MessageBubble.tsx` e Android `AudioMessage.tsx`; `pnpm check`, `pnpm --dir mobile check`, `pnpm test` (52 aprovados, 2 testes de integração ignorados), `pnpm build` e `pnpm --dir mobile export:android` passaram. O build web mantém os avisos preexistentes de script sem `type="module"` e bundle acima de 500 KB. Não houve teste interativo com mensagem de áudio real em navegador/aparelho.
 
 ## Migrations e backups locais
 

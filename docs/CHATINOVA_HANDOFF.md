@@ -3,20 +3,20 @@
 | Campo | Valor |
 |---|---|
 | Repositório | `100d4n0/chatinova` |
-| Branch de trabalho | `fix/security-and-upload-limits` |
-| Base do PR | `main` |
-| PR draft | [#2 — revisão e sincronização](https://github.com/100d4n0/chatinova/pull/2) |
+| Branch desta implementação | `manus/onda-1-seguranca` |
+| PR desta implementação | [#1 — Onda 1: segurança, operação e CI](https://github.com/100d4n0/chatinova/pull/1), base `fix/security-and-upload-limits` |
+| Branch/PR da outra tarefa | `fix/security-and-upload-limits`, [PR #2 — revisão e sincronização](https://github.com/100d4n0/chatinova/pull/2), base `main` |
 | Registro geral | [`projeto.md`](../projeto.md) |
 
 ## Contrato de colaboração
 
-Antes de começar outra implantação no Chatinova, responda ao [comentário de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295) com: (1) números das opções já feitas/ativas; (2) o que foi testado e em qual plataforma; (3) implementações que faltam; (4) se você já está cuidando do Story de foto escura; e (5) qual escopo deve ficar com esta tarefa. A tarefa atual pausou novas mudanças no visualizador de Stories até esse alinhamento, para evitar duas implementações da mesma função.
+O alinhamento foi registrado no [comentário de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295). A outra tarefa assume as opções 8–11 e o diagnóstico do Story de foto escura. Esta branch já concluiu as opções 6 e 7 (web, servidor e Android); não duplicar o escopo atribuído. Na última conferência, o PR #2 ainda estava no head `3fd743b`; revisar os próximos commits e testes publicados antes de aprovar a integração.
 
-O PR está em modo draft e reúne os commits do branch desde `main`, incluindo trabalho-base e as opções 1–5. Não fazer merge sem autorização explícita do proprietário.
+O PR #2 está em modo draft e reúne o trabalho-base anterior. O PR #1 contém a Onda 1 desta tarefa e está aberto para revisão. Não fazer merge de nenhum PR sem autorização explícita do proprietário.
 
 ## Situação do projeto
 
-As opções 1–4 foram concluídas antes deste trabalho. A opção 5, localização ao vivo, foi implementada e testada: `e899496` acrescenta serviço, endpoints, schema/migration e controles Android; `38e229c` inclui o painel web. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview após backup reversível, que permaneceu local e não foi versionado. A localização é opt-in, só em conversa direta, foreground, dura no máximo uma hora, permite parada manual, oculta pontos sem heartbeat recente e não cria histórico como mensagens. A opção 6 ainda não começou.
+As opções 1–5 foram concluídas antes ou durante o trabalho anterior. As opções 6 e 7 estão concluídas neste branch em web, servidor e Android. A outra tarefa está encarregada das opções 8–11 e do bug de foto escura do Story; nenhuma implementação nova desse escopo havia sido publicada no PR #2 na última conferência. A opção 12 permanece um projeto separado.
 
 `b5f3a0b` corrige o seletor Android de Stories para fotos e vídeos, preserva o MIME no upload e acrescenta player `expo-video`; typecheck e export Android passaram. **Isso não resolve nem confirma o relato separado de foto cross-account escura.**
 

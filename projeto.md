@@ -4,14 +4,14 @@
 
 ## Projeto
 
-Chatinova é um aplicativo de mensagens para web e Android. O repositório principal é `100d4n0/chatinova`, no branch de trabalho `fix/security-and-upload-limits`. O Preview atual é [abrir Chatinova Preview](https://3000-iufd0v20nzl93srsjl0cf-2866da14.us5.manus.computer/); o [PR draft #2](https://github.com/100d4n0/chatinova/pull/2) serve como handoff de revisão.
+Chatinova é um aplicativo de mensagens para web e Android. O repositório principal é `100d4n0/chatinova`. Esta implementação está no branch `manus/onda-1-seguranca` ([PR #1](https://github.com/100d4n0/chatinova/pull/1)); a outra tarefa usa `fix/security-and-upload-limits` ([PR draft #2](https://github.com/100d4n0/chatinova/pull/2)). O Preview atual é [abrir Chatinova Preview](https://3000-iufd0v20nzl93srsjl0cf-2866da14.us5.manus.computer/).
 
 Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRPC no servidor, Drizzle ORM com MySQL e aplicativo Android feito em React Native/Expo. Há infraestrutura opcional relacionada a Redis, MinIO e LiveKit. O código web e Android deve ser atualizado quando a função se aplicar aos dois clientes.
 
 ## Regras de trabalho
 
 - Implementar e testar na ordem aprovada: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12. Não pular etapas.
-- Fazer um commit por etapa e enviar ao branch `fix/security-and-upload-limits`; não alterar os branches de backup.
+- Fazer um commit por etapa no branch/PR correspondente, conforme `docs/CHATINOVA_HANDOFF.md`; não alterar os branches de backup.
 - Testar no Preview e executar verificações web, Android e migrations pertinentes.
 - Antes de aplicar cada migration ao Preview, gerar backup reversível do banco. Não publicar backups nem credenciais no GitHub.
 - Não usar Codespaces. Não gerar APK. A configuração OTA foi dispensada e não será retomada.
@@ -28,10 +28,10 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 | 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painéis web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commits `e899496` e `38e229c` enviados; PR draft #2 aberto para revisão/handoff. |
 | 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Concluída em web, servidor e Android; commits `950d132` e `2822ed2`; migration `0019_happy_mephistopheles.sql`. |
 | 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Concluída em web, servidor e Android; commits `1e57fd0` e `2822ed2`; migration `0020_first_wasp.sql`. |
-| 8 | Reprodução de áudio em 1×, 1,5× e 2× | Pendente. Transcrição fica para depois, sem escolher provedor externo nesta etapa. |
-| 9 | Figurinhas e GIFs enviados como arquivos | Pendente. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
-| 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |
-| 11 | Controles administrativos adicionais, reversíveis | Pendente. Não incluir exportação de conversas de usuários. |
+| 8 | Reprodução de áudio em 1×, 1,5× e 2× | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. Transcrição fica para depois, sem escolher provedor externo nesta etapa. |
+| 9 | Figurinhas e GIFs enviados como arquivos | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
+| 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |
+| 11 | Controles administrativos adicionais, reversíveis | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. Não incluir exportação de conversas de usuários. |
 | 12 | Criptografia ponta a ponta (E2E) | Projeto separado. Não implementar criptografia caseira nem alegar proteção antes de protocolo auditado, gestão de chaves e compatibilidade; o histórico atual não fica protegido retroativamente. |
 
 ## Especificação da opção 5
@@ -49,7 +49,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Opção 3: smoke test no banco passou para grupos e canais; fixtures removidas.
 - Opção 4: typechecks web/Android, 48 testes automatizados (2 integração ignorados), `build`, export Android e `drizzle-kit check` passaram. Smoke test confirmou privacidade, prazo de 30 dias, cancelamento, entrega única, TTL, notificações e worker real. Preview/health HTTP 200.
 - Opção 5: typechecks web/Android, 48 testes automatizados (2 de integração ignorados), builds web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview e health responderam HTTP 200; fixtures foram removidas.
-- Opções 6 e 7 (tarefa `manus/onda-1-seguranca`): `pnpm check`, `pnpm test` (66 passam, 2 integrações ignoradas), `pnpm build` e smoke no servidor compilado (health 200; `topics.list` e `folders.list` 401 sem sessão; CSRF 403) passaram.
+- Opções 6 e 7 (tarefa `manus/onda-1-seguranca`): `pnpm check`, `pnpm build`, check e export Android; suíte com MySQL 8 local (74 testes); smoke no servidor compilado (health 200; `topics.list` e `folders.list` 401 sem sessão; CSRF 403; JSON acima de 1 MB 413) passaram. A CI do GitHub para `0d620be` também ficou verde.
 - Correção de Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram após permitir seleção de imagens/vídeos e acrescentar reprodução com `expo-video`. Ainda falta validar a exibição de fotos por outra conta; o Preview abriu sem sessão autenticada nesta rodada.
 
 ## Migrations e backups locais
@@ -71,7 +71,7 @@ Os backups pertencem ao ambiente de trabalho e não são anexados a commits. Man
 
 ## Próximas ações imediatas
 
-1. Aguardar a outra tarefa listar no PR #2 quais opções já está implementando/testando e o que falta; não iniciar trabalho sobreposto. A pergunta está em [comentário de coordenação](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295).
-2. Depois de alinhar a responsabilidade, fechar a falha de foto escura em Story ou assumir a próxima opção ainda não atribuída, sem duplicar alterações.
-3. Para a foto escura, registrar no PR status de `chat.storyMedia`, GET final e comparação com anexo, sem URLs assinadas ou credenciais.
-4. Seguir a ordem aprovada até a opção 12 e manter este arquivo atualizado; a opção 5 já está implementada e testada.
+1. A divisão foi alinhada no PR #2: a outra tarefa assume as opções 8–11 e o bug de foto escura em Story; não iniciar essas implementações neste branch.
+2. No momento da última conferência, o head do PR #2 permanecia em `3fd743b`; revisar commits e testes dessa tarefa assim que forem publicados.
+3. Para a foto escura, exigir evidências de `chat.storyMedia`, GET final e comparação com anexo, sem URLs assinadas ou credenciais; a causa ainda não está confirmada.
+4. Seguir a ordem aprovada até a opção 12, fazer revisão cruzada das opções atribuídas e manter este arquivo atualizado. Não fazer merge de PR sem autorização explícita.

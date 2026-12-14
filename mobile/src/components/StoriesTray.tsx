@@ -6,7 +6,7 @@ import * as SecureStore from "expo-secure-store";
 import { colors } from "./ui";
 import { API_BASE_URL, TOKEN_KEY, trpc } from "../lib/api";
 
-type Story = { id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: string; expiresAt: string; durationHours: number };
+type Story = { id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: string; expiresAt: string; durationHours: number; viewCount: number | null };
 type StoryGroup = { user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Story[] };
 const MAX_BYTES = 25 * 1024 * 1024;
 const STORY_DURATIONS = [
@@ -48,6 +48,7 @@ export function StoriesTray() {
   const [mediaHeaders, setMediaHeaders] = useState<Record<string, string>>({});
   const [mediaFailed, setMediaFailed] = useState(false);
   const [mediaApiFailed, setMediaApiFailed] = useState(false);
+  const [blockedByMe, setBlockedByMe] = useState(false);
 
   const load = useCallback(async () => {
     try { setGroups(await trpc.chat.stories.query()); } catch { /* keep prior data during transient network errors */ }
@@ -77,6 +78,21 @@ export function StoriesTray() {
     }
     return () => { alive = false; };
   }, [currentStory?.id]);
+  useEffect(() => {
+    if (!currentStory || currentGroup?.user.isOwn) return;
+    trpc.chat.viewStory.mutate({ storyId: currentStory.id }).catch(() => {});
+  }, [currentStory?.id, currentGroup?.user.isOwn]);
+  useEffect(() => {
+    let alive = true;
+    if (!currentGroup || currentGroup.user.isOwn) {
+      setBlockedByMe(false);
+      return;
+    }
+    trpc.chat.blockStatus.query({ targetUserId: currentGroup.user.id })
+      .then((status: any) => { if (alive) setBlockedByMe(Boolean(status?.blockedByMe)); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [currentGroup?.user.id, currentGroup?.user.isOwn]);
 
   const chooseMedia = async () => {
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -144,6 +160,34 @@ export function StoriesTray() {
     else setActive(active.group + 1 < groups.length ? { group: active.group + 1, index: 0 } : null);
   };
 
+  const toggleBlock = () => {
+    if (!currentGroup || currentGroup.user.isOwn) return;
+    const targetUserId = currentGroup.user.id;
+    Alert.alert(
+      blockedByMe ? "Desbloquear esta pessoa?" : "Bloquear esta pessoa?",
+      blockedByMe
+        ? "Vocês voltarão a poder ver os Stories um do outro, se ainda tiverem uma conversa direta."
+        : "Vocês deixarão de ver os Stories um do outro nesta conta.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: blockedByMe ? "Desbloquear" : "Bloquear",
+          style: blockedByMe ? "default" : "destructive",
+          onPress: () => {
+            const action = blockedByMe ? trpc.chat.unblockUser : trpc.chat.blockUser;
+            action.mutate({ targetUserId })
+              .then(() => {
+                setBlockedByMe(!blockedByMe);
+                if (!blockedByMe) setActive(null);
+                return load();
+              })
+              .catch((error: any) => Alert.alert("Não foi possível alterar o bloqueio", error?.message || "Tente novamente."));
+          },
+        },
+      ]
+    );
+  };
+
   return <View style={{ marginBottom: 12 }}>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingVertical: 4 }}>
       <Pressable onPress={() => setComposer(true)} style={{ alignItems: "center", width: 64 }}>
@@ -184,7 +228,10 @@ export function StoriesTray() {
 
     <Modal visible={Boolean(active && currentStory)} transparent animationType="fade" onRequestClose={() => setActive(null)}>
       <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,.94)", alignItems: "center", justifyContent: "center", padding: 20 }}>
-        {currentGroup && <Text style={{ color: "white", fontWeight: "700", marginBottom: 18 }}>{currentGroup.user.name}</Text>}
+        {currentGroup && <View style={{ alignItems: "center", marginBottom: 18 }}>
+          <Text style={{ color: "white", fontWeight: "700" }}>{currentGroup.user.name}</Text>
+          {currentGroup.user.isOwn && currentStory && currentStory.viewCount !== null ? <Text style={{ color: "#aaa", fontSize: 12, marginTop: 3 }}>{currentStory.viewCount} {currentStory.viewCount === 1 ? "pessoa visualizou" : "pessoas visualizaram"}</Text> : null}
+        </View>}
         {currentStory?.kind === "text" ? (
           <Text style={{ color: "white", fontSize: 25, textAlign: "center" }}>{currentStory.body}</Text>
         ) : mediaApiFailed ? (
@@ -202,6 +249,7 @@ export function StoriesTray() {
         <Text style={{ color: "#aaa", marginTop: 18, fontSize: 12 }}>{currentStory ? storyExpiryLabel(currentStory.expiresAt) : ""}</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 22, marginTop: 12 }}>
           {currentGroup?.user.isOwn && currentStory ? <Pressable onPress={() => trpc.chat.deleteStory.mutate({ storyId: currentStory.id }).then(() => load()).finally(() => setActive(null))} accessibilityRole="button"><Text style={{ color: "#ffaaaa" }}>Excluir Story</Text></Pressable> : null}
+          {currentGroup && !currentGroup.user.isOwn ? <Pressable onPress={toggleBlock} accessibilityRole="button" style={{ padding: 8 }}><Text style={{ color: "#ffaaaa", fontWeight: "700" }}>{blockedByMe ? "Desbloquear" : "Bloquear"}</Text></Pressable> : null}
           {currentStory ? <Pressable onPress={advance} accessibilityRole="button" style={{ padding: 8 }}><Text style={{ color: colors.cyan, fontWeight: "800" }}>Avançar ›</Text></Pressable> : null}
         </View>
         <Pressable onPress={() => setActive(null)} accessibilityRole="button" style={{ position: "absolute", top: 50, right: 24 }}><Text style={{ color: "white", fontSize: 22 }}>✕</Text></Pressable>

@@ -1,8 +1,9 @@
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
-import { stories, users } from "../../drizzle/schema";
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { stories, storyViews, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { fail } from "../_core/errors";
 import { displayNameForViewer, findDirectContactIds } from "./privacy";
+import { isBlockedBetween, listBlockedUserIds } from "./safety";
 import { deletePrivateObject, presignDownload } from "./storage";
 
 const STORY_MEDIA_PREFIX = "private/stories/";
@@ -69,10 +70,24 @@ export async function listStories(viewerId: number) {
 
   const authorIds = Array.from(new Set(rows.map(row => row.userId).filter(id => id !== viewerId)));
   const contacts = await findDirectContactIds(d, viewerId, authorIds);
-  const allowed = rows.filter(row => row.userId === viewerId || contacts.has(row.userId));
+  const blocked = await listBlockedUserIds(viewerId);
+  const allowed = rows.filter(
+    row => row.userId === viewerId || (contacts.has(row.userId) && !blocked.has(row.userId))
+  );
+  const ownStoryIds = allowed.filter(row => row.userId === viewerId).map(row => row.id);
+  const viewCountRows = ownStoryIds.length
+    ? await d
+        .select({ storyId: storyViews.storyId, count: sql<number>`count(*)` })
+        .from(storyViews)
+        .where(inArray(storyViews.storyId, ownStoryIds))
+        .groupBy(storyViews.storyId)
+    : [];
+  const viewCountByStory = new Map(
+    viewCountRows.map(row => [row.storyId, Number(row.count)])
+  );
   const grouped = new Map<number, {
     user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean };
-    stories: Array<{ id: number; kind: StoryKind; body: string | null; createdAt: Date; expiresAt: Date; durationHours: number }>;
+    stories: Array<{ id: number; kind: StoryKind; body: string | null; createdAt: Date; expiresAt: Date; durationHours: number; viewCount: number | null }>;
   }>();
 
   for (const row of allowed) {
@@ -103,6 +118,7 @@ export async function listStories(viewerId: number) {
       createdAt: row.createdAt,
       expiresAt: row.expiresAt,
       durationHours: storyDurationHours(row.createdAt, row.expiresAt),
+      viewCount: row.userId === viewerId ? (viewCountByStory.get(row.id) ?? 0) : null,
     });
   }
   return Array.from(grouped.values());
@@ -146,7 +162,7 @@ export async function createStory(
   return { id: Number(result.insertId), createdAt, expiresAt, durationHours };
 }
 
-export async function getStoryMediaForUser(viewerId: number, storyId: number) {
+async function findVisibleStory(viewerId: number, storyId: number) {
   const d = await db();
   const [row] = await d.select({
     id: stories.id,
@@ -159,11 +175,20 @@ export async function getStoryMediaForUser(viewerId: number, storyId: number) {
     gt(stories.expiresAt, new Date()),
     isNull(stories.deletedAt),
   )).limit(1);
-  if (!row?.attachmentKey) fail("Story não encontrado ou expirado", "NOT_FOUND");
+  if (!row) fail("Story não encontrado ou expirado", "NOT_FOUND");
   if (row.userId !== viewerId) {
+    if (await isBlockedBetween(viewerId, row.userId)) {
+      fail("Sem acesso a este Story", "FORBIDDEN");
+    }
     const contacts = await findDirectContactIds(d, viewerId, [row.userId]);
     if (!contacts.has(row.userId)) fail("Sem acesso a este Story", "FORBIDDEN");
   }
+  return { d, row };
+}
+
+export async function getStoryMediaForUser(viewerId: number, storyId: number) {
+  const { row } = await findVisibleStory(viewerId, storyId);
+  if (!row.attachmentKey) fail("Story não encontrado ou expirado", "NOT_FOUND");
   if (!row.attachmentKey.startsWith(`${STORY_MEDIA_PREFIX}${row.userId}/`)) {
     throw new Error("Arquivo de Story inválido");
   }
@@ -182,6 +207,16 @@ export async function storyMediaUrl(viewerId: number, storyId: number) {
     mimeType: media.mimeType,
     requiresAuth: false,
   };
+}
+
+export async function viewStory(viewerId: number, storyId: number) {
+  const { d, row } = await findVisibleStory(viewerId, storyId);
+  if (row.userId === viewerId) return { viewed: false } as const;
+  await d
+    .insert(storyViews)
+    .values({ storyId, viewerId })
+    .onDuplicateKeyUpdate({ set: { viewedAt: new Date() } });
+  return { viewed: true } as const;
 }
 
 export async function deleteStory(userId: number, storyId: number) {
@@ -225,7 +260,10 @@ export async function purgeExpiredStories(): Promise<number> {
   }
   if (!deletableIds.length) return 0;
 
-  await d.delete(stories).where(inArray(stories.id, deletableIds));
+  await d.transaction(async tx => {
+    await tx.delete(storyViews).where(inArray(storyViews.storyId, deletableIds));
+    await tx.delete(stories).where(inArray(stories.id, deletableIds));
+  });
   return deletableIds.length;
 }
 

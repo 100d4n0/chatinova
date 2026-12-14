@@ -25,7 +25,7 @@ import {
 } from "./chat/group-calls";
 import { suggestReplies, summarizeConversation } from "./chat/assistant";
 import { clearTyping, markTyping } from "./chat/presence";
-import { createStory, deleteStory, listStories, storyMediaUrl, storyUpload } from "./chat/stories";
+import { createStory, deleteStory, listStories, storyMediaUrl, storyUpload, viewStory } from "./chat/stories";
 import { getBlockStatus, setUserBlocked, submitAbuseReport } from "./chat/safety";
 import { notifyMessageRecipients, registerPushDevice, unregisterPushDevice } from "./chat/push";
 import { cancelScheduledMessage, createScheduledMessage, listScheduledMessages } from "./chat/scheduled";
@@ -126,6 +126,9 @@ const chatRouter = router({
   storyMedia: protectedProcedure
     .input(z.object({ storyId: z.number().int().positive() }))
     .query(({ input, ctx }) => storyMediaUrl(ctx.user.id, input.storyId)),
+  viewStory: protectedProcedure
+    .input(z.object({ storyId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => viewStory(ctx.user.id, input.storyId)),
   deleteStory: protectedProcedure
     .input(z.object({ storyId: z.number().int().positive() }))
     .mutation(({ input, ctx }) => deleteStory(ctx.user.id, input.storyId)),

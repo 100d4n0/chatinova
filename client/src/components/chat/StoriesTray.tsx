@@ -1,6 +1,7 @@
 import { trpc } from "@/lib/trpc";
 import { getSessionToken } from "@/lib/session";
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 
 const MAX_STORY_FILE_BYTES = 25 * 1024 * 1024;
 const STORY_DURATIONS = [
@@ -44,15 +45,29 @@ export function StoriesTray() {
       void utils.chat.stories.invalidate();
     },
   });
+  const viewStory = trpc.chat.viewStory.useMutation();
+  const blockUser = trpc.chat.blockUser.useMutation({
+    onSuccess: () => {
+      setActive(null);
+      void utils.chat.stories.invalidate();
+    },
+  });
+  const unblockUser = trpc.chat.unblockUser.useMutation({
+    onSuccess: () => void utils.chat.stories.invalidate(),
+  });
   const [composerOpen, setComposerOpen] = useState(false);
   const [body, setBody] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [durationHours, setDurationHours] = useState(24);
   const [error, setError] = useState("");
   const [active, setActive] = useState<{ ownerId: number; index: number } | null>(null);
-  const groups = data as Array<{ user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Array<{ id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: Date; expiresAt: Date; durationHours: number }> }>;
+  const groups = data as Array<{ user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Array<{ id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: Date; expiresAt: Date; durationHours: number; viewCount: number | null }> }>;
   const activeGroup = active ? groups.find(group => group.user.id === active.ownerId) : null;
   const activeStory = activeGroup?.stories[active?.index ?? 0];
+  const blockStatus = trpc.chat.blockStatus.useQuery(
+    { targetUserId: activeGroup && !activeGroup.user.isOwn ? activeGroup.user.id : 0 },
+    { enabled: Boolean(activeGroup && !activeGroup.user.isOwn) }
+  );
   const media = trpc.chat.storyMedia.useQuery(
     { storyId: activeStory?.id ?? 0 },
     { enabled: Boolean(activeStory && activeStory.kind !== "text"), retry: false }
@@ -92,6 +107,10 @@ export function StoriesTray() {
   useEffect(() => {
     if (!activeGroup || !active || active.index >= activeGroup.stories.length) setActive(null);
   }, [active, activeGroup]);
+  useEffect(() => {
+    if (!activeStory || activeGroup?.user.isOwn) return;
+    viewStory.mutate({ storyId: activeStory.id });
+  }, [activeStory?.id, activeGroup?.user.isOwn]);
 
   const publish = async () => {
     setError("");
@@ -141,6 +160,17 @@ export function StoriesTray() {
       setActive(next ? { ownerId: next.user.id, index: 0 } : null);
     }
   };
+  const toggleBlock = async () => {
+    if (!activeGroup || activeGroup.user.isOwn) return;
+    const blocked = blockStatus.data?.blockedByMe ?? false;
+    if (!window.confirm(blocked ? "Desbloquear esta pessoa?" : "Bloquear esta pessoa? Vocês deixarão de ver os Stories um do outro.")) return;
+    try {
+      if (blocked) await unblockUser.mutateAsync({ targetUserId: activeGroup.user.id });
+      else await blockUser.mutateAsync({ targetUserId: activeGroup.user.id });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível alterar o bloqueio");
+    }
+  };
 
   return (
     <>
@@ -181,7 +211,16 @@ export function StoriesTray() {
 
       {active && activeGroup && activeStory ? <div className="fixed inset-0 z-[90] grid place-items-center bg-black/90 p-4" role="dialog" aria-modal="true" aria-label={`Story de ${activeGroup.user.name}`} onClick={advance}>
         <div className="relative flex h-[min(80vh,720px)] w-full max-w-md flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#101923] p-5 text-center text-white" onClick={event => event.stopPropagation()}>
-          <div className="absolute left-4 right-4 top-4 flex items-center justify-between"><span className="text-sm font-semibold">{activeGroup.user.name}</span><button type="button" onClick={() => setActive(null)} aria-label="Fechar Story">✕</button></div>
+          <div className="absolute left-4 right-4 top-4 flex items-center justify-between">
+            <div className="flex flex-col">
+              <span className="text-sm font-semibold">{activeGroup.user.name}</span>
+              {activeGroup.user.isOwn && activeStory.viewCount !== null ? <span className="text-[10px] text-slate-300">{activeStory.viewCount} {activeStory.viewCount === 1 ? "pessoa visualizou" : "pessoas visualizaram"}</span> : null}
+            </div>
+            <div className="flex items-center gap-3">
+              {!activeGroup.user.isOwn ? <button type="button" onClick={() => void toggleBlock()} disabled={blockUser.isPending || unblockUser.isPending} className="text-[11px] text-rose-200 disabled:opacity-50">{blockStatus.data?.blockedByMe ? "Desbloquear" : "Bloquear"}</button> : null}
+              <button type="button" onClick={() => setActive(null)} aria-label="Fechar Story">✕</button>
+            </div>
+          </div>
           {activeStory.kind === "text" ? <p className="whitespace-pre-wrap break-words text-2xl">{activeStory.body}</p> : media.isError ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 1: não foi possível obter o endereço da mídia do Story pela API.</p> : mediaFailed ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 2: o endereço chegou, mas o navegador não conseguiu abrir a imagem.</p> : mediaSource ? activeStory.kind === "video" ? <video src={mediaSource} controls autoPlay playsInline onError={() => setMediaFailed(true)} className="max-h-full max-w-full" /> : <img src={mediaSource} alt="Mídia do Story" onError={() => setMediaFailed(true)} className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-slate-300">Carregando mídia…</p>}
           {activeStory.body && activeStory.kind !== "text" ? <p className="mt-3 whitespace-pre-wrap">{activeStory.body}</p> : null}
           <p className="absolute bottom-4 text-xs text-slate-400">{storyExpiryLabel(activeStory.expiresAt)}</p>

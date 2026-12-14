@@ -147,7 +147,7 @@ export function Composer({
   }
 
   return (
-    <div className="border-t border-cyan-200/10 bg-[#091a2d]/85 px-2 pb-2 pt-2 backdrop-blur sm:px-4 sm:pb-4">
+    <div className="nexo-composer border-t border-cyan-200/10 bg-[#091a2d]/85 px-2 pb-2 pt-2 backdrop-blur sm:px-4 sm:pb-4">
       {replyTo ? (
         <div className="mb-2 flex items-start gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/5 px-3 py-2 text-[12px]">
           <div className="min-w-0 flex-1">
@@ -175,7 +175,7 @@ export function Composer({
             <button
               type="button"
               aria-label="Anexar arquivo"
-              className="rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200"
+              className="shrink-0 rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200"
             >
               <Paperclip className="h-5 w-5" />
             </button>
@@ -215,7 +215,7 @@ export function Composer({
           }}
           rows={1}
           placeholder={recording ? "Gravando áudio…" : "Escreva uma mensagem"}
-          className="max-h-40 min-h-[40px] flex-1 resize-none border-0 bg-transparent px-1 py-2.5 text-[13.5px] shadow-none focus-visible:ring-0"
+          className="min-w-0 max-h-40 min-h-[40px] flex-1 resize-none border-0 bg-transparent px-1 py-2.5 text-[13.5px] shadow-none focus-visible:ring-0"
           aria-label="Mensagem"
         />
 
@@ -225,7 +225,7 @@ export function Composer({
             size="icon"
             variant="destructive"
             onClick={stopRecording}
-            className="h-9 w-9 rounded-full"
+            className="h-9 w-9 shrink-0 rounded-full"
             aria-label="Parar gravação"
           >
             <Square className="h-4 w-4" />
@@ -234,7 +234,7 @@ export function Composer({
           <button
             type="button"
             onClick={startRecording}
-            className="rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200"
+            className="shrink-0 rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200"
             aria-label="Gravar áudio"
             disabled={Boolean(uploading)}
           >
@@ -247,7 +247,7 @@ export function Composer({
           size="icon"
           onClick={() => void submit()}
           disabled={!text.trim() || sending}
-          className="h-9 w-9 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300 disabled:opacity-40"
+          className="h-9 w-9 shrink-0 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300 disabled:opacity-40"
           aria-label="Enviar mensagem"
         >
           {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

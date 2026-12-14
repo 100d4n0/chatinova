@@ -293,7 +293,7 @@ export default function Chat() {
         />
       </div>
 
-      <main className={cn("min-w-0 flex-1 bg-[#061424]/40", mobileChat ? "block" : "hidden lg:block")}>
+      <main className={cn("nexo-chat-main min-w-0 flex-1 bg-[#061424]/40 pb-0 lg:pb-0", mobileChat ? "block" : "hidden lg:block")}>
         {activeId ? (
           <ConversationView
             header={headerQuery.data}
@@ -443,6 +443,7 @@ export default function Chat() {
         account={user}
         unreadTotal={unreadQuery.data ?? 0}
         notificationCount={notificationCount}
+        chatOpen={mobileChat}
         onNewChat={() => setNewChatOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onOpenProfile={() => setProfileOpen(true)}

@@ -145,14 +145,15 @@ type MobileNavProps = {
   account: Account;
   unreadTotal: number;
   notificationCount: number;
+  chatOpen?: boolean;
   onNewChat: () => void;
   onOpenNotifications: () => void;
   onOpenProfile: () => void;
 };
 
-export function MobileNav({ account, unreadTotal, notificationCount, onNewChat, onOpenNotifications, onOpenProfile }: MobileNavProps) {
+export function MobileNav({ account, unreadTotal, notificationCount, chatOpen, onNewChat, onOpenNotifications, onOpenProfile }: MobileNavProps) {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-cyan-200/10 bg-[#07182b]/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur lg:hidden">
+    <nav className={cn("fixed inset-x-0 bottom-0 z-30 items-center justify-around border-t border-cyan-200/10 bg-[#07182b]/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur lg:hidden", chatOpen ? "hidden" : "flex")}>
       <button type="button" className="flex flex-col items-center gap-0.5 px-4 py-1.5 text-cyan-200" aria-label="Conversas">
         <span className="relative">
           <MessageSquare className="h-5 w-5" />

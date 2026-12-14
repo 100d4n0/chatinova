@@ -127,6 +127,13 @@
       "when": 1797207281235,
       "tag": "0017_live_location_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1797209230487,
+      "tag": "0019_personal_chat_folders",
+      "breakpoints": true
     }
   ]
 }

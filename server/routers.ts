@@ -29,6 +29,7 @@ import { getBlockStatus, setUserBlocked, submitAbuseReport } from "./chat/safety
 import { notifyMessageRecipients, registerPushDevice, unregisterPushDevice } from "./chat/push";
 import { cancelScheduledMessage, createScheduledMessage, listScheduledMessages } from "./chat/scheduled";
 import { listLiveLocations, startLiveLocation, stopLiveLocation, updateLiveLocation } from "./chat/live-location";
+import { createPersonalFolder, deletePersonalFolder, listPersonalFolders, renamePersonalFolder, setConversationPersonalFolder } from "./chat/folders";
 import { seedDemoData } from "./chat/seed";
 import {
   addMembers,
@@ -189,6 +190,20 @@ const chatRouter = router({
   conversations: protectedProcedure.query(({ ctx }) =>
     listConversations(ctx.user.id)
   ),
+
+  personalFolders: protectedProcedure.query(({ ctx }) => listPersonalFolders(ctx.user.id)),
+  createPersonalFolder: protectedProcedure
+    .input(z.object({ name: z.string().trim().min(1).max(48) }))
+    .mutation(({ input, ctx }) => createPersonalFolder(ctx.user.id, input.name)),
+  renamePersonalFolder: protectedProcedure
+    .input(z.object({ folderId: z.number().int().positive(), name: z.string().trim().min(1).max(48) }))
+    .mutation(({ input, ctx }) => renamePersonalFolder(ctx.user.id, input.folderId, input.name)),
+  deletePersonalFolder: protectedProcedure
+    .input(z.object({ folderId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => deletePersonalFolder(ctx.user.id, input.folderId)),
+  setConversationPersonalFolder: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive(), folderId: z.number().int().positive().nullable() }))
+    .mutation(({ input, ctx }) => setConversationPersonalFolder(ctx.user.id, input.conversationId, input.folderId)),
 
   unreadTotal: protectedProcedure.query(({ ctx }) => totalUnread(ctx.user.id)),
 

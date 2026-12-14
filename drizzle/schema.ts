@@ -100,6 +100,35 @@ export const conversationMembers = mysqlTable(
   ]
 );
 
+export const personalFolders = mysqlTable(
+  "personal_folders",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    name: varchar("name", { length: 48 }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("personal_folders_owner_name_idx").on(table.userId, table.name),
+    uniqueIndex("personal_folders_id_owner_idx").on(table.id, table.userId),
+    index("personal_folders_owner_idx").on(table.userId),
+  ]
+);
+
+export const personalConversationFolders = mysqlTable(
+  "personal_conversation_folders",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    conversationId: int("conversationId").notNull(),
+    folderId: int("folderId").notNull(),
+  },
+  table => [
+    uniqueIndex("personal_conv_folder_owner_conversation_idx").on(table.userId, table.conversationId),
+    index("personal_conv_folder_owner_folder_idx").on(table.userId, table.folderId),
+  ]
+);
+
 export const userBlocks = mysqlTable(
   "user_blocks",
   {

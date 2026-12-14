@@ -1,22 +1,31 @@
 # Chatinova — handoff entre tarefas
 
-| Campo | Valor |
-|---|---|
-| Repositório | `100d4n0/chatinova` |
-| Branch de trabalho | `fix/security-and-upload-limits` |
-| Base do PR | `main` |
-| PR draft | [#2 — revisão e sincronização](https://github.com/100d4n0/chatinova/pull/2) |
-| Registro geral | [`projeto.md`](../projeto.md) |
+| Campo                 | Valor                                                                       |
+| --------------------- | --------------------------------------------------------------------------- |
+| Repositório           | `100d4n0/chatinova`                                                         |
+| Branch de integração  | `fix/security-and-upload-limits`                                            |
+| Branch da opção 6     | `feature/option-6-personal-folders`                                         |
+| Base do PR da opção 6 | `fix/security-and-upload-limits`                                            |
+| PR draft              | [#2 — revisão e sincronização](https://github.com/100d4n0/chatinova/pull/2) |
+| Registro geral        | [`projeto.md`](../projeto.md)                                               |
 
 ## Contrato de colaboração
 
-Antes de começar outra implantação no Chatinova, responda ao [comentário de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295) com: (1) números das opções já feitas/ativas; (2) o que foi testado e em qual plataforma; (3) implementações que faltam; (4) se você já está cuidando do Story de foto escura; e (5) qual escopo deve ficar com esta tarefa. A tarefa atual pausou novas mudanças no visualizador de Stories até esse alinhamento, para evitar duas implementações da mesma função.
+Coordenação respondida no [PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683810861): opções 1–5 já feitas/ativas; option6 assumida por esta branch; Stories de foto escura permanecem com a tarefa principal e não foram alteradas. A branch de implementação é isolada; não fazer commits no branch compartilhado.
 
 O PR está em modo draft e reúne os commits do branch desde `main`, incluindo trabalho-base e as opções 1–5. Não fazer merge sem autorização explícita do proprietário.
 
 ## Situação do projeto
 
-As opções 1–4 foram concluídas antes deste trabalho. A opção 5, localização ao vivo, foi implementada e testada: `e899496` acrescenta serviço, endpoints, schema/migration e controles Android; `38e229c` inclui o painel web. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview após backup reversível, que permaneceu local e não foi versionado. A localização é opt-in, só em conversa direta, foreground, dura no máximo uma hora, permite parada manual, oculta pontos sem heartbeat recente e não cria histórico como mensagens. A opção 6 ainda não começou.
+As opções 1–4 foram concluídas antes deste trabalho. A opção 5, localização ao vivo, foi implementada e testada: `e899496` acrescenta serviço, endpoints, schema/migration e controles Android; `38e229c` inclui o painel web. A migration `db/0017_live_location_sessions.sql` foi aplicada ao Preview após backup reversível, que permaneceu local e não foi versionado. A localização é opt-in, só em conversa direta, foreground, dura no máximo uma hora, permite parada manual, oculta pontos sem heartbeat recente e não cria histórico como mensagens.
+
+### Opção 6 — pastas pessoais
+
+Implementada no branch `feature/option-6-personal-folders`, sem alterar o branch compartilhado. Cada pasta pertence ao usuário autenticado; os vínculos de conversa também são privados por `userId`, e índice único no banco impõe no máximo uma pasta por conversa por usuário. O servidor valida que a pessoa participa da conversa e é dona da pasta antes de atribuir; apagar uma pasta remove somente os vínculos do proprietário e deixa as conversas sem pasta. Inclui criar, renomear, excluir, filtrar e mover/remover conversas nas interfaces web e Android. Enquetes e comportamentos anteriores permanecem intactos.
+
+Arquivos principais: `drizzle/schema.ts`; `db/0019_personal_chat_folders.sql`, `db/meta/0019_snapshot.json` e `db/meta/_journal.json`; `server/chat/folders.ts`, `server/chat/folders.test.ts`, `server/chat/service.ts`, `server/routers.ts`; `client/src/components/chat/ConversationList.tsx`; `mobile/src/app/conversations.tsx`; `projeto.md`.
+
+A migration `0019` foi gerada e validada localmente, mas **não foi aplicada ao Preview**. `DATABASE_URL` e sessão autenticada não estavam disponíveis no sandbox. Não houve escrita no banco e, portanto, nenhum backup Preview foi criado; criar um backup reversível local antes da futura aplicação. Smoke test autenticado de dois usuários, autorização e persistência permanece pendente; não iniciar opção 7 até realizar esse teste e atualizar o handoff.
 
 `b5f3a0b` corrige o seletor Android de Stories para fotos e vídeos, preserva o MIME no upload e acrescenta player `expo-video`; typecheck e export Android passaram. **Isso não resolve nem confirma o relato separado de foto cross-account escura.**
 
@@ -33,6 +42,8 @@ Com contas A e B que compartilham conversa direta: A publica JPEG pequeno; B abr
 ## Verificações registradas
 
 - Opção 5: typechecks web/Android, 48 testes passaram e 2 testes de integração foram ignorados; build web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview/health responderam HTTP 200 e fixtures foram removidas.
+- Opção 6 (validação local): `pnpm check` passou; `pnpm --dir mobile check` passou; `pnpm test` passou com **51 testes aprovados e 2 testes de integração ignorados** (12 arquivos; Vitest 2.1.9); `pnpm build` passou (Vite alertou sobre o script `/api/platform/config.js` não bundleável sem `type=module` e chunks acima de 500 kB, sem falha); `pnpm --dir mobile export:android` passou (bundle Hermes gerado; nenhum APK); `DATABASE_URL=mysql://local:local@127.0.0.1:3306/chatinova pnpm exec drizzle-kit check` passou sem conectar a banco. `pnpm exec vitest run server/chat/folders.test.ts`: 3 testes passaram, cobrindo trim/limites e os índices únicos no DDL.
+- Opção 6 não testada em dispositivo Android real nem no Preview autenticado; o typecheck e export validam compilação/bundle, não interação física nem persistência em serviço remoto. Não foi aplicada migration; backup remoto e smoke test devem anteceder essa aplicação.
 - Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e `expo export --platform android` passaram. Isso valida tipos e bundle, não interação em dispositivo nem imagem cross-account.
 - O teste autenticado com duas contas descrito acima permanece pendente.
 

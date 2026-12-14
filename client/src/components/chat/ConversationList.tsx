@@ -9,7 +9,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { conversationSubtitle, formatListTime, type ConversationSummary } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { BellOff, Link2, MessageSquarePlus, Pin, Plus, Radio, Search, Users } from "lucide-react";
+import { BellOff, Link2, Pin, Plus, Radio, Search, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 
 type Filter = "all" | "unread" | "groups" | "channels" | "archived";
@@ -27,7 +27,7 @@ type ConversationListProps = {
   activeId: number | null;
   loading: boolean;
   onSelect: (id: number) => void;
-  onNewChat: () => void;
+  onOpenContacts: () => void;
   onNewGroup: () => void;
   onNewChannel: () => void;
   onJoin: () => void;
@@ -38,7 +38,7 @@ export function ConversationList({
   activeId,
   loading,
   onSelect,
-  onNewChat,
+  onOpenContacts,
   onNewGroup,
   onNewChannel,
   onJoin,
@@ -82,14 +82,14 @@ export function ConversationList({
             <Button
               size="icon"
               className="h-9 w-9 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300"
-              aria-label="Nova conversa"
+              aria-label="Contatos e criar conversa"
             >
               <Plus className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52 border-cyan-200/15 bg-[#0c2038]">
-            <DropdownMenuItem onClick={onNewChat}>
-              <MessageSquarePlus className="mr-2 h-4 w-4" /> Nova conversa
+            <DropdownMenuItem onClick={onOpenContacts}>
+              <Users className="mr-2 h-4 w-4" /> Contatos
             </DropdownMenuItem>
             <DropdownMenuItem onClick={onNewGroup}>
               <Users className="mr-2 h-4 w-4" /> Novo grupo
@@ -165,8 +165,8 @@ export function ConversationList({
                 : "Ajuste a busca ou troque o filtro."}
             </p>
             {conversations.length === 0 ? (
-              <Button onClick={onNewChat} className="mt-4 h-9 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300">
-                <MessageSquarePlus className="mr-2 h-4 w-4" /> Nova conversa
+              <Button onClick={onOpenContacts} className="mt-4 h-9 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300">
+                <Users className="mr-2 h-4 w-4" /> Contatos
               </Button>
             ) : null}
           </div>

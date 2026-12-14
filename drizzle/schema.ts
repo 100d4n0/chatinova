@@ -288,6 +288,24 @@ export const stories = mysqlTable(
   ]
 );
 
+export const storyViews = mysqlTable(
+  "story_views",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    storyId: int("storyId").notNull(),
+    viewerId: int("viewerId").notNull(),
+    viewedAt: timestamp("viewedAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("story_views_story_viewer_idx").on(
+      table.storyId,
+      table.viewerId
+    ),
+    index("story_views_story_idx").on(table.storyId),
+    index("story_views_viewer_idx").on(table.viewerId),
+  ]
+);
+
 export const reactions = mysqlTable(
   "reactions",
   {

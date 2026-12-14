@@ -21,7 +21,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 
 | Nº | Função | Estado |
 |---:|---|---|
-| 1 | Stories com validade escolhida entre 1 hora e 30 dias, visíveis a quem já tem conversa direta existente | Implementada em web e Android; base em `d269847`, correção Android em `b5f3a0b` e validade ajustável nesta rodada. Stories expirados ou excluídos são removidos fisicamente após 5 minutos, incluindo a mídia privada. A falha de foto escura para outra conta ainda precisa de diagnóstico autenticado. Handoff: `docs/CHATINOVA_HANDOFF.md`. |
+| 1 | Stories com validade escolhida entre 1 hora e 30 dias, visíveis a quem já tem conversa direta existente | Implementada em web e Android; base em `d269847`, correção Android em `b5f3a0b`, validade ajustável, contagem de visualizações e bloqueio bilateral nesta rodada. Stories expirados ou excluídos são removidos fisicamente após 5 minutos, incluindo a mídia privada. A migration `db/0018_lying_nocturne.sql` cria `story_views` e ainda precisa ser aplicada ao Preview após backup. A falha de foto escura para outra conta ainda precisa de diagnóstico autenticado. Handoff: `docs/CHATINOVA_HANDOFF.md`. |
 | 2 | Mensagens temporárias por conversa (24 h, 7 dias ou 90 dias), apenas para novas mensagens | Concluída; commit `2b614fa`. Leituras, buscas, notificações, anexos e ações respeitam a expiração; cópias e backups podem sobreviver. |
 | 3 | Enquetes em grupos e canais, voto único identificado; criador/admin pode encerrar | Já existia, foi preservada e retestada; sem commit novo. |
 | 4 | Agendamento de mensagens de texto, cancelável, até 30 dias | Concluída; commit `5dcc465`. Worker persistente com trava transacional, recuperação no reinício, revalidação de permissões/bloqueios e TTL da conversa. |
@@ -53,12 +53,13 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Opção 8: `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android` passaram. A build emitiu apenas avisos conhecidos sobre o script `/api/platform/config.js` e chunks maiores que 500 kB; não foi feito smoke test de reprodução autenticado.
 - Opção 9: `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Não foram necessárias migrations nem mudanças de backend/storage. A exportação valida o bundle, mas não substitui teste manual em dispositivo Android físico.
 - Opção 10: `pnpm check`, `pnpm test` (55 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check`, `pnpm --dir mobile export:android` e `git diff --check` passaram. Testes novos cobrem projeção sem anexos/IDs de terceiros, autenticação, escopo da identidade, `no-store` e rate limit. Sem migration; não foi feito smoke test autenticado no Preview nem teste manual em aparelho.
-- Ajuste de Stories: validade de 1 hora a 30 dias (padrão de 24 horas para clientes antigos), seletor web/Android, rótulo de expiração calculado e limpeza física após 5 minutos. `pnpm check`, `pnpm test` (59 passaram, 2 integrações ignoradas), builds web/Android e `git diff --check` passaram; sem migration. Ainda falta testar a publicação real de um Story de 30 dias e a remoção da mídia no Preview.
+- Ajuste de Stories: validade de 1 hora a 30 dias (padrão de 24 horas para clientes antigos), seletor web/Android, rótulo de expiração calculado, limpeza física após 5 minutos, contagem única de visualizações e bloqueio bilateral. `pnpm check`, `pnpm test` (64 passaram, 2 integrações ignoradas), builds web/Android, `drizzle-kit check` e `git diff --check` passaram. A migration `db/0018_lying_nocturne.sql` foi gerada e validada, mas não aplicada porque o ambiente não tem `DATABASE_URL`. Ainda falta testar no Preview a publicação real de 30 dias, a contagem após outra conta abrir e a remoção da mídia.
 
 ## Migrations e backups locais
 
 - Opção 4: migration `db/0016_white_skreet.sql`; backup pré-migration: `/tmp/chatinova_preview_before_scheduled_20261214-000525.sql`.
 - Opção 5: migration `db/0017_live_location_sessions.sql`; backup pré-migration: `/tmp/chatinova_preview_before_live_location_20261214-001611.sql` (arquivo local protegido; não versionar).
+- Stories: migration `db/0018_lying_nocturne.sql` gerada para `story_views`; **não aplicada** nesta rodada. Antes de aplicar ao Preview, gerar um backup reversível e executar a migration.
 
 Os backups pertencem ao ambiente de trabalho e não são anexados a commits. Manter um backup novo antes de cada migration futura aplicada ao Preview.
 

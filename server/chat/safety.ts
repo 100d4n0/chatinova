@@ -30,6 +30,18 @@ export async function isBlockedBetween(userA: number, userB: number): Promise<bo
   return Boolean(rows[0]);
 }
 
+/** Returns every account blocked in either direction for this viewer. */
+export async function listBlockedUserIds(userId: number): Promise<Set<number>> {
+  const d = await db();
+  const rows = await d
+    .select({ userId: userBlocks.userId, blockedUserId: userBlocks.blockedUserId })
+    .from(userBlocks)
+    .where(or(eq(userBlocks.userId, userId), eq(userBlocks.blockedUserId, userId)));
+  return new Set(
+    rows.map(row => (row.userId === userId ? row.blockedUserId : row.userId))
+  );
+}
+
 export async function setUserBlocked(userId: number, targetUserId: number, blocked: boolean) {
   if (userId === targetUserId) throw new Error("Você não pode bloquear a si mesmo");
   const d = await db();

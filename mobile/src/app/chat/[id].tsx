@@ -7,8 +7,10 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   Share,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -79,6 +81,10 @@ export default function ChatScreen() {
   const [pollQuestion, setPollQuestion] = useState("");
   const [pollOptions, setPollOptions] = useState(["", ""]);
   const [pollBusy, setPollBusy] = useState(false);
+  const [topics, setTopics] = useState<Array<{ id: number; name: string }>>([]);
+  const [activeTopicId, setActiveTopicId] = useState<number | null>(null);
+  const [newTopic, setNewTopic] = useState("");
+  const [creatingTopic, setCreatingTopic] = useState(false);
   const [scheduledMessages, setScheduledMessages] = useState<Array<{ id: number; body: string; scheduledAt: string; status: "scheduled" | "failed"; lastError: string | null }>>([]);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
   const [scheduledAtInput, setScheduledAtInput] = useState(defaultScheduleTime);
@@ -100,13 +106,20 @@ export default function ChatScreen() {
       return;
     inFlight.current = true;
     try {
-      const [result, header, typing, scheduled] = await Promise.all([
-        trpc.chat.messages.query({ conversationId, limit: 100 }),
-        trpc.chat.header.query({ conversationId }),
+      const header = await trpc.chat.header.query({ conversationId });
+      const isGroup = header.conversation?.kind === "group";
+      const [result, typing, scheduled, topicList] = await Promise.all([
+        trpc.chat.messages.query({
+          conversationId,
+          limit: 100,
+          ...(isGroup ? { topicId: activeTopicId } : {}),
+        }),
         trpc.chat.typing.query({ conversationId }),
         trpc.chat.scheduledMessages.query({ conversationId }),
+        isGroup ? trpc.topics.list.query({ conversationId }) : Promise.resolve([]),
       ]);
       if (!focused.current) return;
+      setTopics((topicList as Array<{ id: number; name: string }>) ?? []);
       setMessages(result.messages as MessageView[]);
       setTitle(header.conversation?.title || "Conversa");
       setConversationKind(header.conversation?.kind || "direct");
@@ -141,7 +154,7 @@ export default function ChatScreen() {
       inFlight.current = false;
       if (focused.current) setLoading(false);
     }
-  }, [conversationId]);
+  }, [conversationId, activeTopicId]);
 
   useFocusEffect(
     useCallback(() => {
@@ -182,7 +195,13 @@ export default function ChatScreen() {
       if (editingMessageId) {
         await trpc.chat.edit.mutate({ messageId: editingMessageId, body: text });
       } else {
-        await trpc.chat.send.mutate({ conversationId, body: text, kind: "text", replyToId: replyTo?.id ?? null });
+        await trpc.chat.send.mutate({
+          conversationId,
+          body: text,
+          kind: "text",
+          replyToId: replyTo?.id ?? null,
+          ...(conversationKind === "group" ? { topicId: activeTopicId } : {}),
+        });
       }
       setBody("");
       setReplyTo(null);
@@ -320,6 +339,7 @@ export default function ChatScreen() {
         attachmentMime: mimeType,
         attachmentSize: info.size,
         durationSec,
+        ...(conversationKind === "group" ? { topicId: activeTopicId } : {}),
       });
       await load();
       setError("");
@@ -533,6 +553,94 @@ export default function ChatScreen() {
             { text: "Cancelar", style: "cancel" },
           ])} accessibilityRole="button"><Text style={{ color: "#FFD37A", fontSize: 12, fontWeight: "700" }}>Denunciar</Text></Pressable>
         </View>
+      ) : null}
+      {conversationKind === "group" ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, paddingHorizontal: 16, paddingBottom: 8 }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Mostrar mensagens do Geral"
+            onPress={() => setActiveTopicId(null)}
+            style={{
+              borderWidth: 1,
+              borderColor: activeTopicId === null ? colors.cyan : colors.line,
+              backgroundColor: activeTopicId === null ? "#164D68" : colors.panel,
+              borderRadius: 999,
+              paddingHorizontal: 12,
+              paddingVertical: 7,
+              marginRight: 8,
+            }}
+          >
+            <Text style={{ color: activeTopicId === null ? colors.text : colors.muted, fontWeight: "700" }}>Geral</Text>
+          </Pressable>
+          {topics.map(topic => (
+            <Pressable
+              key={topic.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Mostrar mensagens do tópico ${topic.name}`}
+              onPress={() => setActiveTopicId(topic.id)}
+              style={{
+                borderWidth: 1,
+                borderColor: activeTopicId === topic.id ? colors.cyan : colors.line,
+                backgroundColor: activeTopicId === topic.id ? "#164D68" : colors.panel,
+                borderRadius: 999,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
+                marginRight: 8,
+              }}
+            >
+              <Text style={{ color: activeTopicId === topic.id ? colors.text : colors.muted, fontWeight: "700" }}>{topic.name}</Text>
+            </Pressable>
+          ))}
+          {memberRole !== "member" ? (
+            <View style={{ flexDirection: "row", alignItems: "center" }}>
+              <TextInput
+                value={newTopic}
+                onChangeText={setNewTopic}
+                placeholder="Novo tópico"
+                placeholderTextColor={colors.muted}
+                maxLength={40}
+                accessibilityLabel="Nome do novo tópico"
+                style={{
+                  color: colors.text,
+                  backgroundColor: colors.panel,
+                  borderColor: colors.line,
+                  borderWidth: 1,
+                  borderRadius: 999,
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  minWidth: 130,
+                  marginRight: 8,
+                }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                disabled={creatingTopic || !newTopic.trim()}
+                onPress={async () => {
+                  const name = newTopic.trim();
+                  if (!name) return;
+                  setCreatingTopic(true);
+                  try {
+                    await trpc.topics.create.mutate({ conversationId, name });
+                    setNewTopic("");
+                    setError("");
+                    await load();
+                  } catch (e: any) {
+                    setError(e.message || "Não foi possível criar o tópico.");
+                  } finally {
+                    setCreatingTopic(false);
+                  }
+                }}
+                style={{ opacity: creatingTopic || !newTopic.trim() ? 0.55 : 1 }}
+              >
+                <Text style={{ color: colors.cyan, fontWeight: "800" }}>Criar</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </ScrollView>
       ) : null}
       {loading ? (
         <ActivityIndicator color={colors.cyan} style={{ flex: 1 }} />

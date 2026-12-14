@@ -147,11 +147,13 @@ services:
       CSP_CONNECT_SRC: "${CSP_CONNECT_SRC:-'self' https: wss:}"
       MANUS_API_URL: ${MANUS_API_URL:-}
       MANUS_API_KEY: ${MANUS_API_KEY:-}
-      SMS_GATEWAY_URL: ${SMS_GATEWAY_URL:-https://sms.speacx.shop}
+      SMS_GATEWAY_URL: ${SMS_GATEWAY_URL:-}
       SMS_GATEWAY_API_KEY: ${SMS_GATEWAY_API_KEY:-}
       OTP_CODE_SECRET: ${OTP_CODE_SECRET:-}
       APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no .env}
-      S3_ENDPOINT: https://${APP_DOMAIN:?Defina APP_DOMAIN no .env}
+      APP_ORIGIN: ${APP_ORIGIN:-https://${APP_DOMAIN}}
+      ALLOW_INSECURE_LOCAL_HTTP: ${ALLOW_INSECURE_LOCAL_HTTP:-false}
+      S3_ENDPOINT: ${S3_ENDPOINT:-https://${APP_DOMAIN}}
       S3_INTERNAL_ENDPOINT: http://minio:9000
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
@@ -192,11 +194,11 @@ services:
       CADDY_LIVEKIT_ADDRESS: ${CADDY_LIVEKIT_ADDRESS:?Defina CADDY_LIVEKIT_ADDRESS no .env}
       S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
     ports:
-      - "80:80/tcp"
-      - "443:443/tcp"
-      - "443:443/udp"
+      - "${HTTP_PUBLISH_PORT:-80}:80/tcp"
+      - "${HTTPS_PUBLISH_PORT:-443}:443/tcp"
+      - "${HTTPS_PUBLISH_PORT:-443}:443/udp"
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${CADDYFILE_PATH:-./deploy/Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

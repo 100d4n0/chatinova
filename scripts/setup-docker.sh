@@ -166,6 +166,9 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing CADDY_LIVEKIT_ADDRESS "$CADDY_LIVEKIT_ADDRESS"
     append_env_if_missing LIVEKIT_URL "$LIVEKIT_URL"
     append_env_if_missing LIVEKIT_SIGNALING_BIND "$LIVEKIT_SIGNALING_BIND"
+    append_env_if_missing SMS_GATEWAY_URL ""
+    append_env_if_missing SMS_GATEWAY_API_KEY ""
+    append_env_if_missing OTP_CODE_SECRET ""
     sed -i "s|^APP_DOMAIN=.*|APP_DOMAIN=${APP_DOMAIN}|; s|^LIVEKIT_DOMAIN=.*|LIVEKIT_DOMAIN=${LIVEKIT_DOMAIN}|; s|^CADDY_APP_ADDRESS=.*|CADDY_APP_ADDRESS=${CADDY_APP_ADDRESS}|; s|^CADDY_LIVEKIT_ADDRESS=.*|CADDY_LIVEKIT_ADDRESS=${CADDY_LIVEKIT_ADDRESS}|; s|^LIVEKIT_URL=.*|LIVEKIT_URL=${LIVEKIT_URL}|; s|^LIVEKIT_SIGNALING_BIND=.*|LIVEKIT_SIGNALING_BIND=${LIVEKIT_SIGNALING_BIND}|" .env
     append_env_if_missing SESSION_SECRET "$(openssl rand -hex 32)"
     append_env_if_missing COOKIE_SAME_SITE lax
@@ -254,6 +257,10 @@ LIVEKIT_UDP_PORT_END=${LIVEKIT_UDP_PORT_END}
 # Opcionais: habilitam recursos de IA que ainda usam os serviços Manus.
 MANUS_API_URL=
 MANUS_API_KEY=
+# Configure somente o gateway próprio e mantenha a chave apenas neste arquivo local.
+SMS_GATEWAY_URL=
+SMS_GATEWAY_API_KEY=
+OTP_CODE_SECRET=
 EOF
 
 cat > deploy/livekit.yaml <<EOF

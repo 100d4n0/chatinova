@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { audioDurationSeconds, chooseAudioRecordingMimeType, normalizeAudioMimeType } from "@shared/audio";
 import type { MessageView } from "@/lib/format";
 import {
   DropdownMenu,
@@ -137,21 +138,33 @@ export function Composer({
       }
       const recordingStream = await navigator.mediaDevices.getUserMedia({ audio: true });
       stream = recordingStream;
-      const supportedTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/ogg", "audio/mp4"];
-      const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported(type));
-      const recorder = mimeType ? new MediaRecorder(recordingStream, { mimeType }) : new MediaRecorder(recordingStream);
+      const preferredMimeType = typeof MediaRecorder.isTypeSupported === "function"
+        ? chooseAudioRecordingMimeType(mimeType => MediaRecorder.isTypeSupported(mimeType))
+        : undefined;
+      const recorder = new MediaRecorder(recordingStream, preferredMimeType ? { mimeType: preferredMimeType } : undefined);
+      const startedAt = performance.now();
       chunksRef.current = [];
       recorder.ondataavailable = event => {
         if (event.data.size > 0) chunksRef.current.push(event.data);
       };
       recorder.onstop = async () => {
         recordingStream.getTracks().forEach(track => track.stop());
-        const actualMime = recorder.mimeType || chunksRef.current.find(chunk => chunk.type)?.type || "audio/webm";
-        const blob = new Blob(chunksRef.current, { type: actualMime });
-        const duration = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+        if (recorderRef.current === recorder) recorderRef.current = null;
+        const chunks = chunksRef.current;
+        const actualMime = recorder.mimeType || chunks.find(chunk => chunk.type)?.type || preferredMimeType || "";
+        const normalizedMime = normalizeAudioMimeType(actualMime);
+        const duration = audioDurationSeconds(startedAt, performance.now());
         setRecording(false);
-        if (timerRef.current) window.clearInterval(timerRef.current);
+        if (timerRef.current !== null) {
+          window.clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
         setElapsed(0);
+        if (!normalizedMime.startsWith("audio/")) {
+          toast.error("O navegador não informou um formato de áudio válido");
+          return;
+        }
+        const blob = new Blob(chunks, { type: actualMime });
         if (blob.size === 0) {
           toast.error("A gravação ficou vazia. Tente gravar novamente.");
           return;
@@ -165,21 +178,25 @@ export function Composer({
           setUploading(null);
         }
       };
-      recorder.start();
+      recorder.start(1000);
       recorderRef.current = recorder;
-      startedAtRef.current = Date.now();
+      startedAtRef.current = startedAt;
       setRecording(true);
       setElapsed(0);
       timerRef.current = window.setInterval(() => {
-        setElapsed(Math.round((Date.now() - startedAtRef.current) / 1000));
+        setElapsed(Math.floor((performance.now() - startedAtRef.current) / 1000));
       }, 500);
     } catch (error) {
       stream?.getTracks().forEach(track => track.stop());
+      setRecording(false);
       toast.error(error instanceof Error ? error.message : "Não foi possível acessar o microfone");
     }
   };
 
-  const stopRecording = () => recorderRef.current?.stop();
+  const stopRecording = () => {
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+  };
 
   const submitPoll = async () => {
     const question = pollQuestion.trim();

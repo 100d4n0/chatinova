@@ -25,6 +25,7 @@ import { issueOtp, verifyOtp as verifyOtpCode } from "./otp";
 import { SmsGatewayOperationalError } from "./sms-gateway";
 import { resolveLoginDisplayName } from "./display-name";
 import { fail } from "../_core/errors";
+import { getAppOrigin } from "../_core/appOrigin";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
 import type { User } from "../../drizzle/schema";
 
@@ -256,11 +257,15 @@ export const authRouter = router({
           .limit(1);
         if (existing) fail("Este nome de usuário já está em uso", "CONFLICT");
       }
-      if (
-        input.avatarUrl &&
-        !input.avatarUrl.startsWith(`https://${process.env.APP_DOMAIN}/`)
-      )
-        fail("Endereço de foto inválido");
+      if (input.avatarUrl) {
+        let avatarOrigin: string;
+        try {
+          avatarOrigin = new URL(input.avatarUrl).origin;
+        } catch {
+          fail("Endereço de foto inválido");
+        }
+        if (avatarOrigin !== getAppOrigin()) fail("Endereço de foto inválido");
+      }
       await d
         .update(users)
         .set({

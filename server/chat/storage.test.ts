@@ -14,10 +14,11 @@ import {
   publicAvatarUrl,
   putPreviewStoryObject,
   putPublicAvatarObject,
+  safeExtension,
   storyAttachmentKey,
 } from "./storage";
 
-const envNames = ["S3_ENDPOINT", "S3_INTERNAL_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "APP_DOMAIN"];
+const envNames = ["S3_ENDPOINT", "S3_INTERNAL_ENDPOINT", "S3_REGION", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "APP_DOMAIN", "APP_ORIGIN", "ALLOW_INSECURE_LOCAL_HTTP"];
 const saved = Object.fromEntries(envNames.map(name => [name, process.env[name]]));
 const savedNodeEnv = process.env.NODE_ENV;
 
@@ -38,6 +39,8 @@ function configureS3() {
   process.env.S3_ACCESS_KEY_ID = "unit-test-access";
   process.env.S3_SECRET_ACCESS_KEY = "unit-test-secret-value";
   process.env.APP_DOMAIN = "chat.example.test";
+  delete process.env.APP_ORIGIN;
+  delete process.env.ALLOW_INSECURE_LOCAL_HTTP;
 }
 
 describe("S3 storage keys and authorization boundaries", () => {
@@ -74,6 +77,11 @@ describe("S3 storage keys and authorization boundaries", () => {
   it("rejects invalid upload limits before signing", async () => {
     configureS3();
     await expect(presignUpload("private/chat/42/doc.txt", "text/plain", 0)).rejects.toThrow("Limite de upload inválido");
+  });
+
+  it("maps audio codec MIME types to matching storage extensions", () => {
+    expect(safeExtension("recording", "audio/webm;codecs=opus")).toBe("webm");
+    expect(safeExtension("recording", "audio/mp4;codecs=mp4a.40.2")).toBe("m4a");
   });
 
   it("stores and reads preview avatars locally in development", async () => {
@@ -136,5 +144,14 @@ describe("S3 storage keys and authorization boundaries", () => {
       "https://chat.example.test/nexochat-files/public/avatars/7-a.png"
     );
     expect(() => publicAvatarUrl("private/chat/7/a.png")).toThrow();
+  });
+
+  it("uses the configured local HTTP origin including its port for public avatars", () => {
+    configureS3();
+    process.env.APP_ORIGIN = "http://192.168.1.20:8080";
+    process.env.ALLOW_INSECURE_LOCAL_HTTP = "true";
+    expect(publicAvatarUrl("public/avatars/7-a.png")).toBe(
+      "http://192.168.1.20:8080/nexochat-files/public/avatars/7-a.png"
+    );
   });
 });

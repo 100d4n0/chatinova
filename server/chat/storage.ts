@@ -6,6 +6,8 @@ import { Readable } from "node:stream";
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { audioFileExtension, normalizeAudioMimeType } from "../../shared/audio";
+import { getAppOrigin } from "../_core/appOrigin";
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 export const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
@@ -26,12 +28,12 @@ export function isAllowedMime(mime: string): boolean {
 export function safeExtension(fileName: string, mime: string): string {
   const fromName = /\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1]?.toLowerCase();
   if (fromName) return fromName;
+  const normalizedMime = normalizeAudioMimeType(mime);
   const map: Record<string, string> = {
     "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif",
-    "video/mp4": "mp4", "video/webm": "webm", "audio/webm": "webm", "audio/mpeg": "mp3",
-    "audio/ogg": "ogg", "audio/wav": "wav", "application/pdf": "pdf",
+    "video/mp4": "mp4", "video/webm": "webm", "application/pdf": "pdf",
   };
-  return map[mime.toLowerCase()] ?? "bin";
+  return map[normalizedMime] ?? (normalizedMime.startsWith("audio/") ? audioFileExtension(normalizedMime) : "bin");
 }
 
 function setting(name: string): string {
@@ -301,8 +303,7 @@ function localAvatarPath(key: string): string {
 
 export function publicAvatarUrl(key: string): string {
   if (!key.startsWith("public/avatars/")) throw new Error("Chave de avatar inválida");
-  const domain = setting("APP_DOMAIN");
-  return `https://${domain}/${setting("S3_BUCKET")}/${key.split("/").map(encodeURIComponent).join("/")}`;
+  return `${getAppOrigin()}/${setting("S3_BUCKET")}/${key.split("/").map(encodeURIComponent).join("/")}`;
 }
 
 export function assertStorageKey(key: string): void {

@@ -4,6 +4,7 @@ import { parse as parseCookie } from "cookie";
 import { randomBytes } from "node:crypto";
 import { sessions, users, type User } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { getSessionCookieOptions } from "./cookie-options";
 import { generateSessionToken, sha256 } from "./password";
 
 export type SessionUser = Omit<
@@ -15,15 +16,8 @@ export const SESSION_COOKIE = "nexo_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 function sessionCookieOptions() {
-  // First-party deployments (own domain behind Caddy) should use Lax. Only
-  // embedded cross-site previews need SameSite=None, opted in via env.
-  const sameSite = process.env.COOKIE_SAME_SITE?.trim().toLowerCase() === "none" ? "none" : "lax";
-  const secure = process.env.COOKIE_INSECURE?.trim() !== "true";
   return {
-    httpOnly: true,
-    sameSite: sameSite as "none" | "lax",
-    secure,
-    path: "/",
+    ...getSessionCookieOptions(),
     maxAge: SESSION_TTL_MS,
   };
 }

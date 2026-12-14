@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { readFile, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { Readable } from "node:stream";
@@ -10,6 +10,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 export const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
 const PREVIEW_AVATAR_DIR = join(tmpdir(), "chatinova-preview-avatars");
+const PREVIEW_STORY_DIR = join(tmpdir(), "chatinova-preview-stories");
 const ALLOWED_MIME_PREFIXES = ["image/", "video/", "audio/"];
 const ALLOWED_MIME_EXACT = new Set([
   "application/pdf", "application/zip", "application/msword",
@@ -221,6 +222,69 @@ export async function putPublicAvatarObject(key: string, body: Buffer, contentTy
     ContentType: contentType,
     CacheControl: "public, max-age=31536000, immutable",
   }));
+}
+
+export async function getPreviewStoryObject(key: string) {
+  assertStorageKey(key);
+  if (process.env.NODE_ENV !== "development") throw new Error("Storage local de Stories disponível somente em development");
+  if (!key.startsWith("private/stories/")) throw new Error("Chave de Story inválida");
+  const filePath = localStoryPath(key);
+  try {
+    const [body, contentType] = await Promise.all([
+      readFile(filePath),
+      readFile(`${filePath}.mime`, "utf8"),
+    ]);
+    const mime = contentType.trim().toLowerCase();
+    if (!isStoryMime(mime) || mime === "image/svg+xml" || body.length > MAX_ATTACHMENT_BYTES) {
+      throw new Error("Mídia de Story inválida");
+    }
+    return { Body: Readable.from(body), ContentType: mime, ContentLength: body.length };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      throw Object.assign(new Error("Story não encontrado"), {
+        name: "NoSuchKey",
+        $metadata: { httpStatusCode: 404 },
+      });
+    }
+    throw error;
+  }
+}
+
+export async function putPreviewStoryObject(key: string, body: Buffer, contentType: string): Promise<void> {
+  assertStorageKey(key);
+  if (process.env.NODE_ENV !== "development") throw new Error("Storage local de Stories disponível somente em development");
+  if (!key.startsWith("private/stories/")) throw new Error("Chave de Story inválida");
+  if (!Buffer.isBuffer(body) || body.length === 0 || body.length > MAX_ATTACHMENT_BYTES) {
+    throw new Error("Tamanho de mídia de Story inválido");
+  }
+  const mime = contentType.toLowerCase();
+  if (!isStoryMime(mime) || mime === "image/svg+xml") throw new Error("Formato de mídia de Story inválido");
+  const filePath = localStoryPath(key);
+  await mkdir(join(PREVIEW_STORY_DIR, key.split("/")[2]), { recursive: true, mode: 0o700 });
+  try {
+    await writeFile(filePath, body, { mode: 0o600, flag: "wx" });
+    await writeFile(`${filePath}.mime`, mime, { mode: 0o600, flag: "wx" });
+  } catch (error) {
+    await Promise.all([rm(filePath, { force: true }), rm(`${filePath}.mime`, { force: true })]);
+    throw error;
+  }
+}
+
+function isStoryMime(mime: string): boolean {
+  return mime.length <= 120 && (mime.startsWith("image/") || mime.startsWith("video/"));
+}
+
+function localStoryPath(key: string): string {
+  const parts = key.split("/");
+  if (
+    parts.length !== 4 ||
+    parts[0] !== "private" ||
+    parts[1] !== "stories" ||
+    !/^\d+$/.test(parts[2]) ||
+    !parts[3] ||
+    parts[3] !== basename(parts[3])
+  ) throw new Error("Chave de Story inválida");
+  return join(PREVIEW_STORY_DIR, parts[2], parts[3]);
 }
 
 function localAvatarPath(key: string): string {

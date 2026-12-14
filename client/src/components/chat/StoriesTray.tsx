@@ -1,4 +1,5 @@
 import { trpc } from "@/lib/trpc";
+import { getSessionToken } from "@/lib/session";
 import { useEffect, useMemo, useState } from "react";
 
 const MAX_STORY_FILE_BYTES = 25 * 1024 * 1024;
@@ -36,6 +37,36 @@ export function StoriesTray() {
     { enabled: Boolean(activeStory && activeStory.kind !== "text"), retry: false }
   );
   const orderedGroups = useMemo(() => groups, [groups]);
+  const [mediaFailed, setMediaFailed] = useState(false);
+  const [mediaSource, setMediaSource] = useState<string | null>(null);
+
+  useEffect(() => { setMediaFailed(false); setMediaSource(null); }, [activeStory?.id]);
+
+  useEffect(() => {
+    const url = media.data?.url;
+    if (!url) { setMediaSource(null); return; }
+    if (!media.data?.requiresAuth) { setMediaSource(url); return; }
+    let cancelled = false;
+    let objectUrl: string | undefined;
+    const token = getSessionToken();
+    void fetch(url, {
+      credentials: "include",
+      headers: token ? { "x-nexo-token": token } : undefined,
+    }).then(response => {
+      if (!response.ok) throw new Error("Mídia não autorizada ou indisponível");
+      return response.blob();
+    }).then(blob => {
+      if (cancelled) return;
+      objectUrl = URL.createObjectURL(blob);
+      setMediaSource(objectUrl);
+    }).catch(() => {
+      if (!cancelled) setMediaFailed(true);
+    });
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [media.data?.url, media.data?.requiresAuth]);
 
   useEffect(() => {
     if (!activeGroup || !active || active.index >= activeGroup.stories.length) setActive(null);
@@ -51,10 +82,25 @@ export function StoriesTray() {
         if (file.type === "image/svg+xml") throw new Error("Esse formato de imagem não é permitido.");
         if (file.size <= 0 || file.size > MAX_STORY_FILE_BYTES) throw new Error("A foto ou vídeo pode ter até 25 MB.");
         const signed = await presign.mutateAsync({ fileName: file.name, mimeType: file.type, size: file.size });
-        const form = new FormData();
-        Object.entries(signed.uploadFields).forEach(([key, value]) => form.append(key, value));
-        form.append("file", file);
-        const response = await fetch(signed.uploadUrl, { method: "POST", body: form });
+        let response: Response;
+        if (signed.uploadMode === "local") {
+          const token = getSessionToken();
+          response = await fetch(signed.uploadUrl, {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "content-type": signed.mimeType,
+              "x-story-key": signed.key,
+              ...(token ? { "x-nexo-token": token } : {}),
+            },
+            body: file,
+          });
+        } else {
+          const form = new FormData();
+          Object.entries(signed.uploadFields).forEach(([key, value]) => form.append(key, value));
+          form.append("file", file);
+          response = await fetch(signed.uploadUrl, { method: "POST", body: form });
+        }
         if (!response.ok) throw new Error("Não foi possível enviar a mídia do Story.");
         attachmentKey = signed.key;
         attachmentMime = signed.mimeType;
@@ -110,7 +156,7 @@ export function StoriesTray() {
       {active && activeGroup && activeStory ? <div className="fixed inset-0 z-[90] grid place-items-center bg-black/90 p-4" role="dialog" aria-modal="true" aria-label={`Story de ${activeGroup.user.name}`} onClick={advance}>
         <div className="relative flex h-[min(80vh,720px)] w-full max-w-md flex-col items-center justify-center overflow-hidden rounded-2xl bg-[#101923] p-5 text-center text-white" onClick={event => event.stopPropagation()}>
           <div className="absolute left-4 right-4 top-4 flex items-center justify-between"><span className="text-sm font-semibold">{activeGroup.user.name}</span><button type="button" onClick={() => setActive(null)} aria-label="Fechar Story">✕</button></div>
-          {activeStory.kind === "text" ? <p className="whitespace-pre-wrap break-words text-2xl">{activeStory.body}</p> : media.data?.url ? activeStory.kind === "video" ? <video src={media.data.url} controls autoPlay playsInline className="max-h-full max-w-full" /> : <img src={media.data.url} alt="Mídia do Story" className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-slate-300">Carregando mídia…</p>}
+          {activeStory.kind === "text" ? <p className="whitespace-pre-wrap break-words text-2xl">{activeStory.body}</p> : media.isError ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 1: não foi possível obter o endereço da mídia do Story pela API.</p> : mediaFailed ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 2: o endereço chegou, mas o navegador não conseguiu abrir a imagem.</p> : mediaSource ? activeStory.kind === "video" ? <video src={mediaSource} controls autoPlay playsInline onError={() => setMediaFailed(true)} className="max-h-full max-w-full" /> : <img src={mediaSource} alt="Mídia do Story" onError={() => setMediaFailed(true)} className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-slate-300">Carregando mídia…</p>}
           {activeStory.body && activeStory.kind !== "text" ? <p className="mt-3 whitespace-pre-wrap">{activeStory.body}</p> : null}
           <p className="absolute bottom-4 text-xs text-slate-400">Expira em 24 horas após a publicação</p>
           {activeGroup.user.isOwn ? <button type="button" onClick={() => remove.mutate({ storyId: activeStory.id })} className="absolute bottom-4 right-4 text-xs text-red-300">Excluir</button> : null}

@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { VideoView, useVideoPlayer } from "expo-video";
+import { VideoView, useVideoPlayer, type VideoSource } from "expo-video";
+import * as SecureStore from "expo-secure-store";
 import { colors } from "./ui";
-import { trpc } from "../lib/api";
+import { API_BASE_URL, TOKEN_KEY, trpc } from "../lib/api";
 
 type Story = { id: number; kind: "text" | "image" | "video"; body: string | null; createdAt: string; expiresAt: string };
 type StoryGroup = { user: { id: number; name: string; username: string; avatarUrl: string | null; isOwn: boolean }; stories: Story[] };
 const MAX_BYTES = 25 * 1024 * 1024;
 
-function StoryVideo({ source }: { source: string }) {
+function StoryVideo({ source }: { source: VideoSource }) {
   const player = useVideoPlayer(source, videoPlayer => {
     videoPlayer.play();
   });
@@ -24,6 +25,9 @@ export function StoriesTray() {
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<{ group: number; index: number } | null>(null);
   const [mediaUrl, setMediaUrl] = useState("");
+  const [mediaHeaders, setMediaHeaders] = useState<Record<string, string>>({});
+  const [mediaFailed, setMediaFailed] = useState(false);
+  const [mediaApiFailed, setMediaApiFailed] = useState(false);
 
   const load = useCallback(async () => {
     try { setGroups(await trpc.chat.stories.query()); } catch { /* keep prior data during transient network errors */ }
@@ -35,8 +39,21 @@ export function StoriesTray() {
   useEffect(() => {
     let alive = true;
     setMediaUrl("");
+    setMediaHeaders({});
+    setMediaFailed(false);
+    setMediaApiFailed(false);
     if (currentStory && currentStory.kind !== "text") {
-      trpc.chat.storyMedia.query({ storyId: currentStory.id }).then((result: any) => { if (alive) setMediaUrl(result.url); }).catch(() => {});
+      trpc.chat.storyMedia.query({ storyId: currentStory.id }).then(async (result: any) => {
+        if (!alive) return;
+        if (result.requiresAuth) {
+          const token = await SecureStore.getItemAsync(TOKEN_KEY);
+          if (!token) throw new Error("Sessão ausente");
+          setMediaHeaders({ "x-nexo-token": token });
+          setMediaUrl(new URL(result.url, API_BASE_URL).toString());
+        } else {
+          setMediaUrl(result.url);
+        }
+      }).catch(() => { if (alive) setMediaApiFailed(true); });
     }
     return () => { alive = false; };
   }, [currentStory?.id]);
@@ -66,10 +83,24 @@ export function StoriesTray() {
         const size = blob.size || mediaAsset.fileSize || 0;
         if (!size || size > MAX_BYTES) throw new Error("A foto ou vídeo pode ter até 25 MB.");
         const signed = await trpc.files.presignStory.mutate({ fileName, mimeType: mime, size });
-        const form = new FormData();
-        Object.entries(signed.uploadFields as Record<string, string>).forEach(([key, value]) => form.append(key, value));
-        form.append("file", { uri: mediaAsset.uri, name: fileName, type: mime } as any);
-        const uploaded = await fetch(signed.uploadUrl, { method: "POST", body: form });
+        let uploaded: Response;
+        if (signed.uploadMode === "local") {
+          const token = await SecureStore.getItemAsync(TOKEN_KEY);
+          uploaded = await fetch(new URL(signed.uploadUrl, API_BASE_URL).toString(), {
+            method: "POST",
+            headers: {
+              "content-type": signed.mimeType,
+              "x-story-key": signed.key,
+              ...(token ? { "x-nexo-token": token } : {}),
+            },
+            body: blob,
+          });
+        } else {
+          const form = new FormData();
+          Object.entries(signed.uploadFields as Record<string, string>).forEach(([key, value]) => form.append(key, value));
+          form.append("file", { uri: mediaAsset.uri, name: fileName, type: mime } as any);
+          uploaded = await fetch(signed.uploadUrl, { method: "POST", body: form });
+        }
         if (!uploaded.ok) throw new Error("Não foi possível enviar a foto ou o vídeo.");
         attachmentKey = signed.key;
         attachmentMime = signed.mimeType;
@@ -126,12 +157,16 @@ export function StoriesTray() {
         {currentGroup && <Text style={{ color: "white", fontWeight: "700", marginBottom: 18 }}>{currentGroup.user.name}</Text>}
         {currentStory?.kind === "text" ? (
           <Text style={{ color: "white", fontSize: 25, textAlign: "center" }}>{currentStory.body}</Text>
+        ) : mediaApiFailed ? (
+          <Text accessibilityRole="alert" style={{ color: "#ffaaaa", textAlign: "center", maxWidth: 300 }}>Etapa 1: não foi possível obter o endereço da mídia do Story pela API.</Text>
+        ) : mediaFailed ? (
+          <Text accessibilityRole="alert" style={{ color: "#ffaaaa", textAlign: "center", maxWidth: 300 }}>Etapa 2: o endereço chegou, mas o aplicativo não conseguiu abrir a imagem.</Text>
         ) : !mediaUrl ? (
           <Text style={{ color: "white" }}>Carregando mídia…</Text>
         ) : currentStory?.kind === "video" ? (
-          <StoryVideo key={currentStory.id} source={mediaUrl} />
+          <StoryVideo key={currentStory.id} source={{ uri: mediaUrl, headers: mediaHeaders }} />
         ) : (
-          <Image source={{ uri: mediaUrl }} resizeMode="contain" style={{ width: "100%", height: "72%" }} />
+          <Image source={{ uri: mediaUrl, headers: mediaHeaders }} onError={() => setMediaFailed(true)} resizeMode="contain" style={{ width: "100%", height: "72%" }} />
         )}
         {currentStory?.body && currentStory.kind !== "text" ? <Text style={{ color: "white", marginTop: 10 }}>{currentStory.body}</Text> : null}
         <Text style={{ color: "#aaa", marginTop: 18, fontSize: 12 }}>Expira em 24 horas</Text>

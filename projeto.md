@@ -12,6 +12,7 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 
 - Implementar e testar na ordem aprovada: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12. Não pular etapas.
 - Fazer um commit por etapa no branch/PR correspondente, conforme `docs/CHATINOVA_HANDOFF.md`; não alterar os branches de backup.
+- Regra de ouro do proprietário: testar cada alteração; após cada mudança funcional, executar os testes direcionados antes de avançar e registrar resultados antes de considerar a etapa concluída.
 - Testar no Preview e executar verificações web, Android e migrations pertinentes.
 - Antes de aplicar cada migration ao Preview, gerar backup reversível do banco. Não publicar backups nem credenciais no GitHub.
 - Não usar Codespaces. Não gerar APK. A configuração OTA foi dispensada e não será retomada.
@@ -21,15 +22,15 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 
 | Nº | Função | Estado |
 |---:|---|---|
-| 1 | Stories com duração de 24 horas, visíveis a quem já tem conversa direta existente | Implementada em web e Android; commit `d269847`. Correção do seletor e player Android em `b5f3a0b`; falha de foto escura para outra conta ainda precisa de diagnóstico autenticado. Handoff: `docs/CHATINOVA_HANDOFF.md`. |
+| 1 | Stories com duração de 24 horas, visíveis a quem já tem conversa direta existente | Implementada em web e Android; commits `d269847` e `b5f3a0b`. Causa do Preview identificada: GET assinado fictício retornava `200 text/html` porque não há Caddy encaminhando ao MinIO; fallback autenticado só em development foi implementado em `05f0f4d` no PR #2. Falta validação visual cross-account no Preview. |
 | 2 | Mensagens temporárias por conversa (24 h, 7 dias ou 90 dias), apenas para novas mensagens | Concluída; commit `2b614fa`. Leituras, buscas, notificações, anexos e ações respeitam a expiração; cópias e backups podem sobreviver. |
 | 3 | Enquetes em grupos e canais, voto único identificado; criador/admin pode encerrar | Já existia, foi preservada e retestada; sem commit novo. |
 | 4 | Agendamento de mensagens de texto, cancelável, até 30 dias | Concluída; commit `5dcc465`. Worker persistente com trava transacional, recuperação no reinício, revalidação de permissões/bloqueios e TTL da conversa. |
-| 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painéis web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commits `e899496` e `38e229c` enviados; PR draft #2 aberto para revisão/handoff. |
-| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Concluída em web, servidor e Android; commits `950d132` e `2822ed2`; migration `0019_happy_mephistopheles.sql`. |
-| 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Concluída em web, servidor e Android; commits `1e57fd0` e `2822ed2`; migration `0020_first_wasp.sql`. |
-| 8 | Reprodução de áudio em 1×, 1,5× e 2× | Concluída em web e Android; commit `f4e57b7` é ancestral do head `3fd743b` do PR #2. Revisão cruzada passou; falta teste funcional de reprodução em navegador/dispositivo. Transcrição fica para depois, sem provedor externo nesta etapa. |
-| 9 | Figurinhas e GIFs enviados como arquivos | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
+| 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; migration `0017_live_location_sessions.sql` aplicada ao Preview após backup. Commits `e899496` e `38e229c`; está no PR #2 aberto, ainda não na `main`. |
+| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Implementada e testada em web, servidor e Android; commits `950d132` e `2822ed2`; migration `0019_happy_mephistopheles.sql`; PR #1 aberto, ainda não na `main`. |
+| 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Implementada e testada em web, servidor e Android; commits `1e57fd0` e `2822ed2`; migration `0020_first_wasp.sql`; PR #1 aberto, ainda não na `main`. |
+| 8 | Reprodução de áudio em 1×, 1,5× e 2× | Implementada em web e Android; commit `f4e57b7` é ancestral do head `05f0f4d` do PR #2. Checks passaram; falta teste funcional de reprodução em navegador/dispositivo. Transcrição fica para depois, sem provedor externo. PR #2 ainda não foi mergeado na `main`. |
+| 9 | Figurinhas e GIFs enviados como arquivos | Implementada em web e Android no PR #4 (`e8820d4`), aberto contra `fix/security-and-upload-limits`; checks foram reportados como aprovados, revisão cruzada e integração ainda pendentes. Sem catálogo ou serviço de terceiros. |
 | 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |
 | 11 | Controles administrativos adicionais, reversíveis | Pendente; atribuída à outra tarefa/conta pelo PR #2. Aguardar commits para revisão cruzada. Não incluir exportação de conversas de usuários. |
 | 12 | Criptografia ponta a ponta (E2E) | Projeto separado. Não implementar criptografia caseira nem alegar proteção antes de protocolo auditado, gestão de chaves e compatibilidade; o histórico atual não fica protegido retroativamente. |
@@ -49,8 +50,10 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 - Opção 3: smoke test no banco passou para grupos e canais; fixtures removidas.
 - Opção 4: typechecks web/Android, 48 testes automatizados (2 integração ignorados), `build`, export Android e `drizzle-kit check` passaram. Smoke test confirmou privacidade, prazo de 30 dias, cancelamento, entrega única, TTL, notificações e worker real. Preview/health HTTP 200.
 - Opção 5: typechecks web/Android, 48 testes automatizados (2 de integração ignorados), builds web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview e health responderam HTTP 200; fixtures foram removidas.
-- Opções 6 e 7 (tarefa `manus/onda-1-seguranca`): `pnpm check`, `pnpm build`, check e export Android; suíte com MySQL 8 local (74 testes); smoke no servidor compilado (health 200; `topics.list` e `folders.list` 401 sem sessão; CSRF 403; JSON acima de 1 MB 413) passaram. A CI do GitHub para `0d620be` também ficou verde.
+- Opções 6 e 7 (PR #1, branch `manus/onda-1-seguranca`): a validação anterior com MySQL 8 local (74 testes) e smoke do servidor passou; após sincronizar o head `05f0f4d`, este workspace combinado passou `pnpm check`, `pnpm test` (72 aprovados, 6 integrações ignoradas por ausência de banco configurado), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android`. A CI pós-push precisa validar novamente as integrações MySQL.
 - Opção 8 (commit `f4e57b7`, incluído no branch-base do PR #2): revisão isolada passou em `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android`. Isso valida tipos e bundles, não a reprodução real em navegador/dispositivo.
+- Opção 9 (PR #4): a outra tarefa reportou `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, check e export Android; não houve teste manual em aparelho físico. Revisão cruzada pendente.
+- Correção de Stories no Preview (`05f0f4d`, PR #2): checks web/Android, 52 testes e builds foram reportados como aprovados; falta o teste visual do proprietário com duas contas e Story novo. O armazenamento local do Preview é efêmero.
 - Correção de Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e export Android passaram após permitir seleção de imagens/vídeos e acrescentar reprodução com `expo-video`. Ainda falta validar a exibição de fotos por outra conta; o Preview abriu sem sessão autenticada nesta rodada.
 
 ## Migrations e backups locais
@@ -72,7 +75,7 @@ Os backups pertencem ao ambiente de trabalho e não são anexados a commits. Man
 
 ## Próximas ações imediatas
 
-1. A opção 8 está concluída no branch-base do PR #2; não fazer cherry-pick nem duplicar a implementação.
-2. A outra tarefa informou que seguirá com as opções 9–11; acompanhar os commits e fazer revisão cruzada antes de aprovar integração.
-3. A foto escura em Story continua sem causa confirmada e está separada/sem alteração nesta rodada; diagnóstico autenticado deve registrar `chat.storyMedia`, GET final e comparação com anexo, sem URLs assinadas ou credenciais.
-4. Seguir a ordem aprovada até a opção 12, manter este arquivo atualizado e não fazer merge de PR sem autorização explícita.
+1. Publicar no PR #1 a sincronização testada sobre o head atual do PR #2 (`05f0f4d`) e acompanhar a CI, especialmente os testes de integração MySQL; não fazer merge automaticamente.
+2. Fazer revisão cruzada da opção 9 no PR #4 quando a base estiver sincronizada; opções 10 e 11 continuam pendentes.
+3. Pedir ao proprietário validação visual de Stories com duas contas e mídia nova no Preview; sem URL assinada, credenciais ou dados pessoais nos comentários.
+4. Distinguir sempre `implementada em PR` de `integrada na main`; nenhum PR deve ser mergeado sem autorização explícita do proprietário.

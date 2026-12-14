@@ -5,37 +5,35 @@
 | Repositório | `100d4n0/chatinova` |
 | Branch desta implementação | `manus/onda-1-seguranca` |
 | PR desta implementação | [#1 — Onda 1: segurança, operação e CI](https://github.com/100d4n0/chatinova/pull/1), base `fix/security-and-upload-limits` |
-| Branch/PR da outra tarefa | `fix/security-and-upload-limits`, [PR #2 — revisão e sincronização](https://github.com/100d4n0/chatinova/pull/2), base `main` |
+| PR da base | [#2 — melhorias incrementais](https://github.com/100d4n0/chatinova/pull/2), base `main` |
+| PR da opção 9 | [#4 — figurinhas e GIFs](https://github.com/100d4n0/chatinova/pull/4), base `fix/security-and-upload-limits` |
 | Registro geral | [`projeto.md`](../projeto.md) |
 
-## Contrato de colaboração
+## Estado e coordenação
 
-O alinhamento foi registrado nos [comentários de coordenação do PR #2](https://github.com/100d4n0/chatinova/pull/2#issuecomment-7683745295). A opção 8 está concluída em web e Android no commit `f4e57b7`, ancestral do head `3fd743b` do PR #2; a revisão cruzada passou em typecheck, testes, build web e export Android. A outra tarefa segue com as opções 9–11. A foto escura de Story permanece sem causa confirmada e foi deixada separada/sem alteração nesta rodada. Esta branch concluiu as opções 6 e 7 (web, servidor e Android); não duplicar escopos atribuídos.
+O proprietário pediu para resolver a opção 7 e delegou escolher o caminho mais seguro. A opção 7 já está implementada e testada neste branch, junto com a opção 6 e as mudanças de segurança/operação. O PR #1 está aberto, mas a base avançou: o head do PR #2 é `05f0f4d` (correção de mídia de Stories no Preview). A base foi incorporada ao PR #1, os conflitos foram resolvidos e o workspace combinado passou typecheck, testes unitários, build web e export Android. A publicação da sincronização e a CI com MySQL estão pendentes; ainda não houve merge à `main`.
 
-O PR #2 está em modo draft e reúne o trabalho-base anterior. O PR #1 contém a Onda 1 desta tarefa e está aberto para revisão. Não fazer merge de nenhum PR sem autorização explícita do proprietário.
+A opção 8 (velocidade de áudio) está no histórico-base do PR #2, commit `f4e57b7`, em web e Android. Revisão cruzada, typechecks, testes automatizados, build web e export Android passaram; falta reprodução real em navegador/dispositivo.
 
-## Situação do projeto
+A opção 9 (figurinhas/GIFs como arquivos) está implementada em web e Android no PR #4 (`e8820d4`), aberto e não mergeado. A outra tarefa reportou seus checks; revisão cruzada e sincronização da base ainda estão pendentes. Opções 10 (exportação JSON da própria conta, sem anexos) e 11 (controles administrativos reversíveis) continuam pendentes. Opção 12 (E2E) é projeto separado.
 
-As opções 1–7 estão concluídas. A opção 8 (velocidade de áudio) também está implementada em web e Android no branch-base do PR #2, com checks de tipo, testes automatizados, builds e export Android aprovados; falta validação funcional de reprodução em navegador/dispositivo. A outra tarefa informou que seguirá com as opções 9–11. O bug de foto escura do Story continua sem diagnóstico autenticado e está sem alteração nesta rodada. A opção 12 permanece um projeto separado.
+Nenhuma dessas opções está integrada à `main` enquanto os PRs não forem mergeados. Não mergear PR sem autorização explícita do proprietário; preservar branches de backup.
 
-`b5f3a0b` corrige o seletor Android de Stories para fotos e vídeos, preserva o MIME no upload e acrescenta player `expo-video`; typecheck e export Android passaram. **Isso não resolve nem confirma o relato separado de foto cross-account escura.**
+## Correção de Stories no Preview
 
-## Pendência de Stories
+Causa identificada: um GET assinado para uma chave fictícia retornou `200 text/html`, porque o Preview usa o host da aplicação e não executa o Caddy que, no deployment normal, encaminha `/<bucket>/...` ao MinIO. O fallback SPA de desenvolvimento devolvia HTML em vez de mídia.
 
-Relato: outro usuário abre um Story de foto e o visualizador fica escuro, sem mostrar a imagem. A causa não foi confirmada. O Preview abriu na tela de login durante esta revisão, portanto não há captura autenticada nem resultado de Network; também falta confirmar se o caso ocorre no web, no Android ou nos dois.
+A correção está no PR #2, commit `05f0f4d`: upload e leitura local autenticados somente em `NODE_ENV=development`, com prefixo de proprietário, validações de MIME/tamanho e revalidação da autorização do Story e da conversa direta no GET. Web usa blob temporário após download com sessão; Android envia `x-nexo-token`. Fora de development, o fluxo S3/MinIO/Caddy permanece. O armazenamento de Preview é efêmero; Stories antigos sem bytes locais podem precisar de novo upload.
 
-Fluxo a examinar: cliente (`client/src/components/chat/StoriesTray.tsx` / `mobile/src/components/StoriesTray.tsx`) → `files.presignStory` / `chat.storyMedia` em `server/routers.ts` → `storyUpload`, `createStory`, `listStories` e `storyMediaUrl` em `server/chat/stories.ts` → `presignDownload` em `server/chat/storage.ts`. `storyMediaUrl` verifica expiração, key e conversa direta e devolve uma URL assinada; o cliente web a usa em `<img>`, o Android em `<Image>`. Anexos comuns entram por `/api/files/:id`. Uma URL S3/MinIO ou assinatura incorreta é hipótese a investigar, não causa comprovada.
-
-## Teste de reprodução
-
-Com contas A e B que compartilham conversa direta: A publica JPEG pequeno; B abre o Story; registrar cliente, status/erro de `chat.storyMedia` e status, host e `Content-Type` do GET final. Comparar com um anexo de imagem compartilhado por `/api/files/:id`. Não colocar no PR URL assinada, token, cookie, telefone ou dado pessoal. Um erro 403 pede conferir a conversa; 404 pede conferir expiração/exclusão/key; URL recebida com GET falhando aponta para assinatura/endpoint/storage; GET 200 com imagem pede examinar renderização. Remover dados de teste quando possível.
+Ainda falta a validação visual do proprietário no Preview com duas contas: A publica uma foto nova, B abre o Story e confirma que recebe imagem, não HTML, enquanto usuários sem conversa direta recebem negação. Não compartilhar URLs assinadas, tokens, cookies ou dados pessoais. O teste autenticado de Network do navegador ainda não foi realizado.
 
 ## Verificações registradas
 
-- Opção 5: typechecks web/Android, 48 testes passaram e 2 testes de integração foram ignorados; build web, export Android, `drizzle-kit check` e smoke tests de autorização, bloqueio, heartbeat, expiração e remoção passaram. Preview/health responderam HTTP 200 e fixtures foram removidas.
-- Stories Android (`b5f3a0b`): `pnpm --dir mobile check` e `expo export --platform android` passaram. Isso valida tipos e bundle, não interação em dispositivo nem imagem cross-account.
-- O teste autenticado com duas contas descrito acima permanece pendente.
+- Opções 6 e 7: a validação anterior com MySQL 8 local (74 testes) e smoke do servidor (health 200, endpoints sem sessão 401, CSRF 403 e JSON >1 MB 413) passou; no workspace sincronizado, `pnpm check`, `pnpm test` (72 passaram, 6 integrações ignoradas por não haver banco configurado), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android` passaram. A CI pós-push deve revalidar as integrações MySQL.
+- Opção 8: no commit `f4e57b7`, `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, `pnpm --dir mobile check` e `pnpm --dir mobile export:android` passaram em revisão cruzada. Isso valida tipos/bundles, não a interação real do player.
+- Opção 9: a outra tarefa reportou `pnpm check`, `pnpm test` (48 passaram, 2 integrações ignoradas), `pnpm build`, check e export Android no PR #4; não houve teste manual em aparelho físico. Revisão independente ainda pendente.
+- Correção de Stories (`05f0f4d`): foram reportados typechecks web/Android, `pnpm test` (52 passaram, 2 integrações ignoradas), build e export Android; testes cobrem rotas privadas e storage. A validação visual com duas contas continua pendente.
 
-## Restrições aprovadas
+## Restrições
 
-Seguir a ordem 1 → 12; manter enquetes; atualizar web e Android quando aplicável. Fazer backup reversível antes de cada nova migration no Preview. Não usar Codespaces, não gerar APK e não retomar OTA. Não versionar backups, credenciais ou dados pessoais. A opção 12 (E2E) é projeto separado; sem criptografia caseira.
+Seguir a ordem 1 → 12; manter enquetes; atualizar web e Android quando aplicável. Fazer backup reversível antes de aplicar migration ao Preview. Não usar Codespaces, não gerar APK, não retomar OTA. Não versionar backups, credenciais ou dados pessoais. A opção 12 (E2E) é projeto separado; não implementar criptografia caseira.

@@ -2,6 +2,7 @@ import { EmojiPicker } from "@/components/chat/EmojiPicker";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { audioDurationSeconds, chooseAudioRecordingMimeType, normalizeAudioMimeType } from "@shared/audio";
 import type { MessageView } from "@/lib/format";
 import {
   DropdownMenu,
@@ -99,24 +100,45 @@ export function Composer({
   };
 
   const startRecording = async () => {
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const supportedMime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(type =>
-        typeof MediaRecorder.isTypeSupported !== "function" || MediaRecorder.isTypeSupported(type)
-      );
-      const recorder = new MediaRecorder(stream, supportedMime ? { mimeType: supportedMime } : undefined);
+      if (typeof MediaRecorder === "undefined") {
+        toast.error("Este navegador não oferece gravação de áudio");
+        return;
+      }
+      const mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = mediaStream;
+      const preferredMimeType = typeof MediaRecorder.isTypeSupported === "function"
+        ? chooseAudioRecordingMimeType(mimeType => MediaRecorder.isTypeSupported(mimeType))
+        : undefined;
+      const recorder = new MediaRecorder(mediaStream, preferredMimeType ? { mimeType: preferredMimeType } : undefined);
+      const startedAt = performance.now();
       chunksRef.current = [];
       recorder.ondataavailable = event => {
         if (event.data.size > 0) chunksRef.current.push(event.data);
       };
       recorder.onstop = async () => {
-        stream.getTracks().forEach(track => track.stop());
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || supportedMime || "audio/webm" });
-        const duration = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
+        stream?.getTracks().forEach(track => track.stop());
+        if (recorderRef.current === recorder) recorderRef.current = null;
+        const chunks = chunksRef.current;
+        const reportedMimeType = recorder.mimeType || chunks.find(chunk => chunk.type)?.type || preferredMimeType || "";
+        const mimeType = normalizeAudioMimeType(reportedMimeType);
+        const duration = audioDurationSeconds(startedAt, performance.now());
         setRecording(false);
-        if (timerRef.current) window.clearInterval(timerRef.current);
+        if (timerRef.current !== null) {
+          window.clearInterval(timerRef.current);
+          timerRef.current = null;
+        }
         setElapsed(0);
-        if (blob.size < 800) return;
+        if (!mimeType.startsWith("audio/")) {
+          toast.error("O navegador não informou um formato de áudio válido");
+          return;
+        }
+        const blob = new Blob(chunks, { type: reportedMimeType });
+        if (blob.size === 0) {
+          toast.error("A gravação ficou vazia. Verifique o microfone e tente novamente");
+          return;
+        }
         setUploading("áudio");
         try {
           await onSendAudio(blob, duration);
@@ -126,20 +148,25 @@ export function Composer({
           setUploading(null);
         }
       };
-      recorder.start();
+      recorder.start(1000);
       recorderRef.current = recorder;
-      startedAtRef.current = Date.now();
+      startedAtRef.current = startedAt;
       setRecording(true);
       setElapsed(0);
       timerRef.current = window.setInterval(() => {
-        setElapsed(Math.round((Date.now() - startedAtRef.current) / 1000));
+        setElapsed(Math.floor((performance.now() - startedAtRef.current) / 1000));
       }, 500);
     } catch {
+      stream?.getTracks().forEach(track => track.stop());
+      setRecording(false);
       toast.error("Não foi possível acessar o microfone");
     }
   };
 
-  const stopRecording = () => recorderRef.current?.stop();
+  const stopRecording = () => {
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+  };
 
   if (readOnly) {
     return (

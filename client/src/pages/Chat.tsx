@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { useAuth } from "@/_core/hooks/useAuth";
 import Login from "@/pages/Login";
 import { formatListTime, type MemberView, type MessageView } from "@/lib/format";
+import { audioFileExtension, normalizeAudioMimeType } from "@shared/audio";
 import { trpc } from "@/lib/trpc";
 import { getSessionToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -197,9 +198,12 @@ export default function Chat() {
     uploadAndSend(file, kind, file.name, file.type || "application/octet-stream");
 
   const sendAudio = (blob: Blob, durationSec: number) => {
-    const mime = blob.type || "audio/webm";
-    const extension = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
-    return uploadAndSend(blob, "audio", `audio-${Date.now()}.${extension}`, mime, durationSec);
+    const mimeType = normalizeAudioMimeType(blob.type);
+    if (!mimeType.startsWith("audio/")) {
+      throw new Error("Não foi possível identificar o formato do áudio gravado");
+    }
+    const extension = audioFileExtension(mimeType);
+    return uploadAndSend(blob, "audio", `audio-${Date.now()}.${extension}`, mimeType, durationSec);
   };
 
   const openConversation = (id: number) => {

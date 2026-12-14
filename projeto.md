@@ -26,8 +26,8 @@ Tecnologias observadas no repositório: React/Vite no cliente web, Express e tRP
 | 3 | Enquetes em grupos e canais, voto único identificado; criador/admin pode encerrar | Já existia, foi preservada e retestada; sem commit novo. |
 | 4 | Agendamento de mensagens de texto, cancelável, até 30 dias | Concluída; commit `5dcc465`. Worker persistente com trava transacional, recuperação no reinício, revalidação de permissões/bloqueios e TTL da conversa. |
 | 5 | Localização ao vivo em conversa direta, máximo de 1 hora, somente em primeiro plano, encerrável manualmente | Implementada e testada; serviço, endpoints, painéis web/Android e migration `0017_live_location_sessions.sql` aplicados ao Preview após backup. Commits `e899496` e `38e229c` enviados; PR draft #2 aberto para revisão/handoff. |
-| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Concluída em web + servidor; commit `950d132`; migration `0019_happy_mephistopheles.sql`. Android pendente. |
-| 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Concluída em web + servidor; commit `1e57fd0`; migration `0020_first_wasp.sql`. Android pendente. |
+| 6 | Pastas pessoais; cada conversa pode estar em no máximo uma pasta por pessoa | Concluída em web, servidor e Android; commits `950d132` e `2822ed2`; migration `0019_happy_mephistopheles.sql`. |
+| 7 | Tópicos somente em grupos; histórico antigo fica em “Geral” | Concluída em web, servidor e Android; commits `1e57fd0` e `2822ed2`; migration `0020_first_wasp.sql`. |
 | 8 | Reprodução de áudio em 1×, 1,5× e 2× | Pendente. Transcrição fica para depois, sem escolher provedor externo nesta etapa. |
 | 9 | Figurinhas e GIFs enviados como arquivos | Pendente. Não adicionar catálogo ou serviço de terceiros nesta etapa. |
 | 10 | Exportação JSON solicitada pela própria pessoa, sem anexos | Pendente. É exportação pontual, não backup automático nem mecanismo de restauração de conta. |

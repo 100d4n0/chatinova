@@ -74,6 +74,13 @@ import {
 } from "./chat/storage";
 
 import { fail } from "./_core/errors";
+import {
+  createFolder,
+  deleteFolder,
+  listFolders,
+  moveConversationToFolder,
+  renameFolder,
+} from "./chat/folders";
 import { consume } from "./auth/rate-limit";
 
 /** Blocks a user or IP that is sending too many requests in a window. */
@@ -544,6 +551,52 @@ const chatRouter = router({
   ),
 });
 
+const foldersRouter = router({
+  list: protectedProcedure.query(({ ctx }) => listFolders(ctx.user.id)),
+
+  create: protectedProcedure
+    .input(z.object({ name: z.string().trim().min(1).max(40) }))
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`folders:write:${ctx.user.id}`, 20, 60_000);
+      return createFolder(ctx.user.id, input.name);
+    }),
+
+  rename: protectedProcedure
+    .input(
+      z.object({
+        folderId: z.number().int().positive(),
+        name: z.string().trim().min(1).max(40),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`folders:write:${ctx.user.id}`, 20, 60_000);
+      return renameFolder(ctx.user.id, input.folderId, input.name);
+    }),
+
+  remove: protectedProcedure
+    .input(z.object({ folderId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`folders:write:${ctx.user.id}`, 20, 60_000);
+      return deleteFolder(ctx.user.id, input.folderId);
+    }),
+
+  moveConversation: protectedProcedure
+    .input(
+      z.object({
+        conversationId: z.number().int().positive(),
+        folderId: z.number().int().positive().nullable(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`folders:move:${ctx.user.id}`, 60, 60_000);
+      return moveConversationToFolder(
+        ctx.user.id,
+        input.conversationId,
+        input.folderId
+      );
+    }),
+});
+
 const filesRouter = router({
   presignStory: protectedProcedure
     .input(z.object({
@@ -640,6 +693,7 @@ export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
   chat: chatRouter,
+  folders: foldersRouter,
   files: filesRouter,
   assistant: assistantRouter,
   notifications: notificationsRouter,

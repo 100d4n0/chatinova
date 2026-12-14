@@ -329,6 +329,45 @@ export const notifications = mysqlTable(
   ]
 );
 
+/** Personal folders: each person organizes their own list of conversations. */
+export const chatFolders = mysqlTable(
+  "chat_folders",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    name: varchar("name", { length: 40 }).notNull(),
+    position: int("position").default(0).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("folders_user_name_idx").on(table.userId, table.name),
+    index("folders_user_idx").on(table.userId, table.position),
+  ]
+);
+
+/**
+ * A conversation lives in at most one folder per person. The unique key on
+ * (userId, conversationId) is what enforces "no folder" vs "one folder"
+ * without touching the conversation for other members.
+ */
+export const folderConversations = mysqlTable(
+  "folder_conversations",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    folderId: int("folderId").notNull(),
+    userId: int("userId").notNull(),
+    conversationId: int("conversationId").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [
+    uniqueIndex("folder_conversations_user_conversation_idx").on(
+      table.userId,
+      table.conversationId
+    ),
+    index("folder_conversations_folder_idx").on(table.folderId),
+  ]
+);
+
 /** Audit trail for privileged actions (role changes, demo data, channel ops). */
 export const adminAuditLog = mysqlTable(
   "admin_audit_log",

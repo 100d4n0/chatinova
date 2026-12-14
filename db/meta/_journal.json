@@ -134,6 +134,13 @@
       "when": 1797208561962,
       "tag": "0018_closed_blindfold",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1797208924923,
+      "tag": "0019_happy_mephistopheles",
+      "breakpoints": true
     }
   ]
 }

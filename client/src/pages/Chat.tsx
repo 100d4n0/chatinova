@@ -31,6 +31,7 @@ export default function Chat() {
   const utils = trpc.useUtils();
 
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
   const [mobileChat, setMobileChat] = useState(false);
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<MessageView | null>(null);
@@ -97,6 +98,14 @@ export default function Chat() {
     refetchInterval: 8000,
   });
   const unreadQuery = trpc.chat.unreadTotal.useQuery(undefined, { enabled: Boolean(user), refetchInterval: 6000 });
+  const foldersQuery = trpc.folders.list.useQuery(undefined, {
+    enabled: Boolean(user),
+    refetchInterval: 30_000,
+  });
+  const createFolderMutation = trpc.folders.create.useMutation();
+  const renameFolderMutation = trpc.folders.rename.useMutation();
+  const deleteFolderMutation = trpc.folders.remove.useMutation();
+  const moveToFolderMutation = trpc.folders.moveConversation.useMutation();
 
   const send = trpc.chat.send.useMutation();
   const createPollMutation = trpc.chat.pollCreate.useMutation();
@@ -397,6 +406,48 @@ export default function Chat() {
       >
         <ConversationList
           conversations={conversations}
+          folders={foldersQuery.data ?? []}
+          activeFolderId={activeFolderId}
+          onSelectFolder={setActiveFolderId}
+          onCreateFolder={name => {
+            createFolderMutation.mutate(
+              { name },
+              {
+                onSuccess: () => void foldersQuery.refetch(),
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
+          onRenameFolder={(folderId, name) => {
+            renameFolderMutation.mutate(
+              { folderId, name },
+              {
+                onSuccess: () => void foldersQuery.refetch(),
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
+          onDeleteFolder={folderId => {
+            deleteFolderMutation.mutate(
+              { folderId },
+              {
+                onSuccess: () => void foldersQuery.refetch(),
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
+          onMoveToFolder={(conversationId, folderId) => {
+            moveToFolderMutation.mutate(
+              { conversationId, folderId },
+              {
+                onSuccess: () => {
+                  void foldersQuery.refetch();
+                  toast.success(folderId ? "Conversa movida para a pasta" : "Conversa removida da pasta");
+                },
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
           activeId={activeId}
           loading={conversationsQuery.isLoading}
           onSelect={openConversation}

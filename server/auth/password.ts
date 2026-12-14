@@ -1,20 +1,29 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
 
 const KEY_LENGTH = 64;
 const RECOVERY_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-export function hashPassword(password: string): string {
+// scrypt is intentionally CPU heavy; the async version runs it on the libuv
+// thread pool instead of blocking the event loop that also serves polling.
+const scryptAsync = promisify(scrypt) as (
+  password: string,
+  salt: string,
+  keylen: number
+) => Promise<Buffer>;
+
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString("hex");
-  const derived = scryptSync(password, salt, KEY_LENGTH).toString("hex");
-  return `scrypt$${salt}$${derived}`;
+  const derived = await scryptAsync(password, salt, KEY_LENGTH);
+  return `scrypt$${salt}$${derived.toString("hex")}`;
 }
 
-export function verifyPassword(password: string, stored: string | null | undefined): boolean {
+export async function verifyPassword(password: string, stored: string | null | undefined): Promise<boolean> {
   if (!stored) return false;
   const [scheme, salt, expectedHex] = stored.split("$");
   if (scheme !== "scrypt" || !salt || !expectedHex) return false;
   try {
-    const candidate = scryptSync(password, salt, KEY_LENGTH);
+    const candidate = await scryptAsync(password, salt, KEY_LENGTH);
     const expected = Buffer.from(expectedHex, "hex");
     if (candidate.length !== expected.length) return false;
     return timingSafeEqual(candidate, expected);

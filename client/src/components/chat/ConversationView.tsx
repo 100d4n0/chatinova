@@ -18,6 +18,10 @@ import { useEffect, useMemo, useRef } from "react";
 
 type ConversationViewProps = {
   header: ConversationHeader | undefined;
+  topics: Array<{ id: number; name: string }>;
+  activeTopicId: number | null;
+  onSelectTopic: (topicId: number | null) => void;
+  onCreateTopic: (name: string) => Promise<unknown>;
   messages: MessageView[];
   loading: boolean;
   hasMore: boolean;
@@ -62,6 +66,10 @@ type ConversationViewProps = {
 
 export function ConversationView({
   header,
+  topics,
+  activeTopicId,
+  onSelectTopic,
+  onCreateTopic,
   messages,
   loading,
   hasMore,
@@ -248,6 +256,62 @@ export function ConversationView({
           <span className="truncate">{header.pinned[0].preview || "Mensagem fixada"}</span>
           {header.pinned.length > 1 ? <span className="ml-auto font-mono text-[10px]">+{header.pinned.length - 1}</span> : null}
         </button>
+      ) : null}
+
+      {topics.length > 0 || (header.conversation.kind === "group" && !readOnly) ? (
+        <div className="chat-scroll flex items-center gap-1 overflow-x-auto border-b border-cyan-200/10 bg-[#081a2c]/60 px-3 py-1.5">
+          <button
+            type="button"
+            onClick={() => onSelectTopic(null)}
+            className={cn(
+              "shrink-0 rounded-full border px-2.5 py-1 text-[11px] transition",
+              activeTopicId === null
+                ? "border-cyan-300/50 bg-cyan-400/15 text-cyan-100"
+                : "border-white/8 bg-white/[0.02] text-muted-foreground hover:text-cyan-100"
+            )}
+          >
+            Geral
+          </button>
+          {topics.map(topic => (
+            <button
+              key={topic.id}
+              type="button"
+              onClick={() => onSelectTopic(topic.id)}
+              className={cn(
+                "shrink-0 rounded-full border px-2.5 py-1 text-[11px] transition",
+                activeTopicId === topic.id
+                  ? "border-cyan-300/50 bg-cyan-400/15 text-cyan-100"
+                  : "border-white/8 bg-white/[0.02] text-muted-foreground hover:text-cyan-100"
+              )}
+            >
+              {topic.name}
+            </button>
+          ))}
+          {header.conversation.kind === "group" && !readOnly ? (
+            <form
+              className="flex shrink-0 items-center gap-1"
+              onSubmit={async event => {
+                event.preventDefault();
+                const input = event.currentTarget.elements.namedItem("topic") as HTMLInputElement | null;
+                const name = input?.value.trim();
+                if (!name) return;
+                try {
+                  await onCreateTopic(name);
+                  if (input) input.value = "";
+                } catch {
+                  // The page already shows a toast with the server message.
+                }
+              }}
+            >
+              <Input
+                name="topic"
+                placeholder="Novo tópico"
+                className="h-7 w-28 text-[11px]"
+                aria-label="Nome do novo tópico"
+              />
+            </form>
+          ) : null}
+        </div>
       ) : null}
 
       <div ref={scrollRef} className="chat-scroll flex-1 overflow-y-auto px-2 py-3 sm:px-6">

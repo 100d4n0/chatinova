@@ -6,6 +6,8 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
+import { verifyFileToken } from "../auth/file-token";
+import { consume } from "../auth/rate-limit";
 import { getMembership } from "../chat/permissions";
 import { purgeExpiredMessages } from "../chat/expiry";
 import { startScheduledMessageWorker } from "../chat/scheduled";
@@ -15,6 +17,7 @@ import {
   avatarKey,
   getPreviewStoryObject,
   getPublicAvatarObject,
+  looksLikeImageBuffer,
   MAX_ATTACHMENT_BYTES,
   MAX_AVATAR_BYTES,
   presignDownload,
@@ -24,6 +27,7 @@ import {
   safeExtension,
 } from "../chat/storage";
 import { getDb } from "../db";
+import { csrfGuard, securityHeaders } from "./security";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -31,6 +35,9 @@ import { serveStatic, setupVite } from "./vite";
 
 async function startServer() {
   const app = express();
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
+  app.use(csrfGuard);
   const server = createServer(app);
   let expirySweepRunning = false;
   const sweepExpiredMessages = async () => {
@@ -50,9 +57,9 @@ async function startServer() {
   expirySweepTimer.unref();
   startScheduledMessageWorker();
   startLiveLocationCleanup();
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // Uploads go straight to object storage; JSON bodies stay small on purpose.
+  app.use(express.json({ limit: "1mb" }));
+  app.use(express.urlencoded({ limit: "1mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
@@ -83,7 +90,17 @@ async function startServer() {
           return;
         }
 
+        const limit = await consume(`avatars:upload:${user.id}`, 10, 60_000);
+        if (!limit.allowed) {
+          res.set("Retry-After", String(limit.retryAfterSec));
+          res.status(429).json({ error: `Muitos envios. Tente novamente em ${limit.retryAfterSec}s.` });
+          return;
+        }
         const mimeType = incomingMime === "image/jpg" ? "image/jpeg" : incomingMime;
+        if (!looksLikeImageBuffer(req.body, mimeType)) {
+          res.status(415).json({ error: "O arquivo não é uma imagem válida" });
+          return;
+        }
         const key = avatarKey(user.id, `avatar.${safeExtension("avatar", mimeType)}`, mimeType);
         await putPublicAvatarObject(key, req.body, mimeType);
         res.status(201).json({ publicUrl: publicAvatarUrl(key) });
@@ -233,14 +250,18 @@ async function startServer() {
   // Private attachments: only conversation members receive a short-lived URL.
   app.get("/api/files/:id", async (req, res) => {
     try {
-      const user = await getUserFromRequest(req);
-      if (!user) {
-        res.status(401).json({ error: "Faça login para baixar o arquivo" });
-        return;
-      }
       const messageId = Number(req.params.id);
       if (!Number.isInteger(messageId) || messageId <= 0) {
         res.status(400).json({ error: "Arquivo inválido" });
+        return;
+      }
+      // Short-lived signed links work without cookies (e.g. inside <img> in a
+      // third-party frame); otherwise fall back to the session.
+      const fileToken = typeof req.query.ft === "string" ? req.query.ft : undefined;
+      const tokenPayload = fileToken ? verifyFileToken(fileToken, messageId) : null;
+      const user = tokenPayload ? { id: tokenPayload.userId } : await getUserFromRequest(req);
+      if (!user) {
+        res.status(401).json({ error: "Faça login para baixar o arquivo" });
         return;
       }
       const db = await getDb();

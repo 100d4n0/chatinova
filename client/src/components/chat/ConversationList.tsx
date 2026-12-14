@@ -10,7 +10,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { conversationSubtitle, formatListTime, type ConversationSummary } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { BellOff, Link2, MessageSquarePlus, Pin, Plus, Radio, Search, Users } from "lucide-react";
+import { BellOff, Check, Folder, FolderPlus, Link2, MessageSquarePlus, Pencil, Pin, Plus, Radio, Search, Trash2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 
 type Filter = "all" | "unread" | "groups" | "channels" | "archived";
@@ -23,8 +23,21 @@ const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: "archived", label: "Arquivadas" },
 ];
 
+export type FolderSummary = {
+  id: number;
+  name: string;
+  conversationIds: number[];
+};
+
 type ConversationListProps = {
   conversations: ConversationSummary[];
+  folders: FolderSummary[];
+  activeFolderId: number | null;
+  onSelectFolder: (folderId: number | null) => void;
+  onCreateFolder: (name: string) => void;
+  onRenameFolder: (folderId: number, name: string) => void;
+  onDeleteFolder: (folderId: number) => void;
+  onMoveToFolder: (conversationId: number, folderId: number | null) => void;
   activeId: number | null;
   loading: boolean;
   onSelect: (id: number) => void;
@@ -36,6 +49,13 @@ type ConversationListProps = {
 
 export function ConversationList({
   conversations,
+  folders,
+  activeFolderId,
+  onSelectFolder,
+  onCreateFolder,
+  onRenameFolder,
+  onDeleteFolder,
+  onMoveToFolder,
   activeId,
   loading,
   onSelect,
@@ -46,10 +66,26 @@ export function ConversationList({
 }: ConversationListProps) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [creating, setCreating] = useState(false);
+  const [folderDraft, setFolderDraft] = useState("");
+  const [renamingId, setRenamingId] = useState<number | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
+
+  const activeFolder = folders.find(folder => folder.id === activeFolderId) ?? null;
+  const folderOf = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const folder of folders)
+      for (const conversationId of folder.conversationIds)
+        map.set(conversationId, folder.id);
+    return map;
+  }, [folders]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return conversations.filter(conversation => {
+      if (activeFolder && !activeFolder.conversationIds.includes(conversation.id))
+        return false;
       if (filter === "archived") {
         if (!conversation.archived) return false;
       } else if (conversation.archived) {
@@ -65,7 +101,7 @@ export function ConversationList({
         (conversation.peer?.username.toLowerCase().includes(term) ?? false)
       );
     });
-  }, [conversations, filter, query]);
+  }, [conversations, filter, query, activeFolder]);
 
   const unreadTotal = conversations.reduce((sum, item) => sum + (item.archived ? 0 : item.unread), 0);
 
@@ -135,6 +171,122 @@ export function ConversationList({
             </button>
           ))}
         </div>
+        <div className="chat-scroll mt-1 flex items-center gap-1 overflow-x-auto pb-1">
+          {folders.map(folder =>
+            renamingId === folder.id ? (
+              <form
+                key={folder.id}
+                className="flex shrink-0 items-center gap-1"
+                onSubmit={event => {
+                  event.preventDefault();
+                  const name = renameDraft.trim();
+                  if (name) onRenameFolder(folder.id, name);
+                  setRenamingId(null);
+                }}
+              >
+                <Input
+                  autoFocus
+                  value={renameDraft}
+                  onChange={event => setRenameDraft(event.target.value)}
+                  className="h-7 w-28 text-[11px]"
+                  aria-label={`Novo nome da pasta ${folder.name}`}
+                />
+                <Button type="submit" size="icon" variant="ghost" className="h-6 w-6" aria-label="Salvar nome">
+                  <Check className="h-3 w-3" />
+                </Button>
+              </form>
+            ) : (
+              <button
+                key={folder.id}
+                type="button"
+                onClick={() => {
+                  setConfirmDeleteId(null);
+                  onSelectFolder(activeFolderId === folder.id ? null : folder.id);
+                }}
+                className={cn(
+                  "flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition",
+                  activeFolderId === folder.id
+                    ? "border-cyan-300/50 bg-cyan-400/15 text-cyan-100"
+                    : "border-white/8 bg-white/[0.02] text-muted-foreground hover:border-cyan-300/25 hover:text-cyan-100"
+                )}
+              >
+                <Folder className="h-3 w-3" />
+                {folder.name}
+                <span className="font-mono text-[10px] text-muted-foreground/70">{folder.conversationIds.length}</span>
+              </button>
+            )
+          )}
+          {creating ? (
+            <form
+              className="flex shrink-0 items-center gap-1"
+              onSubmit={event => {
+                event.preventDefault();
+                const name = folderDraft.trim();
+                if (name) onCreateFolder(name);
+                setFolderDraft("");
+                setCreating(false);
+              }}
+            >
+              <Input
+                autoFocus
+                value={folderDraft}
+                onChange={event => setFolderDraft(event.target.value)}
+                placeholder="Nome da pasta"
+                className="h-7 w-28 text-[11px]"
+                aria-label="Nome da nova pasta"
+              />
+              <Button type="submit" size="icon" variant="ghost" className="h-6 w-6" aria-label="Criar pasta">
+                <Check className="h-3 w-3" />
+              </Button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setCreating(true)}
+              className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-white/10 px-2.5 py-1 text-[11px] text-muted-foreground transition hover:border-cyan-300/30 hover:text-cyan-100"
+            >
+              <FolderPlus className="h-3 w-3" /> Nova pasta
+            </button>
+          )}
+          {activeFolder ? (
+            <>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-6 w-6 shrink-0"
+                aria-label={`Renomear pasta ${activeFolder.name}`}
+                onClick={() => {
+                  setRenameDraft(activeFolder.name);
+                  setRenamingId(activeFolder.id);
+                }}
+              >
+                <Pencil className="h-3 w-3" />
+              </Button>
+              <Button
+                size={confirmDeleteId === activeFolder.id ? "sm" : "icon"}
+                variant="ghost"
+                className="h-6 shrink-0 gap-1 px-1.5 text-red-300 hover:text-red-200"
+                aria-label={
+                  confirmDeleteId === activeFolder.id
+                    ? `Confirmar exclusão da pasta ${activeFolder.name}`
+                    : `Excluir pasta ${activeFolder.name}`
+                }
+                onClick={() => {
+                  if (confirmDeleteId !== activeFolder.id) {
+                    setConfirmDeleteId(activeFolder.id);
+                    return;
+                  }
+                  setConfirmDeleteId(null);
+                  onDeleteFolder(activeFolder.id);
+                  onSelectFolder(null);
+                }}
+              >
+                <Trash2 className="h-3 w-3" />
+                {confirmDeleteId === activeFolder.id ? "Confirmar?" : null}
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
 
       <div className="chat-scroll mt-1 flex-1 overflow-y-auto px-2 pb-24 lg:pb-4">
@@ -177,8 +329,9 @@ export function ConversationList({
           <ul className="space-y-0.5">
             {filtered.map(conversation => {
               const active = conversation.id === activeId;
+              const currentFolderId = folderOf.get(conversation.id) ?? null;
               return (
-                <li key={conversation.id}>
+                <li key={conversation.id} className="group/row relative">
                   <button
                     type="button"
                     onClick={() => onSelect(conversation.id)}
@@ -222,6 +375,43 @@ export function ConversationList({
                       </div>
                     </div>
                   </button>
+                  <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={`Mover ${conversation.title} para uma pasta`}
+                          onClick={event => {
+                            event.stopPropagation();
+                            event.preventDefault();
+                          }}
+                          className="absolute right-2 top-2 hidden rounded-full bg-[#0c2038] p-1 text-muted-foreground hover:text-cyan-100 group-hover/row:block focus:block"
+                        >
+                          <Folder className="h-3.5 w-3.5" />
+                        </button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-52 border-cyan-200/15 bg-[#0c2038]">
+                        <DropdownMenuItem
+                          disabled={currentFolderId === null}
+                          onClick={() => onMoveToFolder(conversation.id, null)}
+                        >
+                          <Check className={cn("mr-2 h-4 w-4", currentFolderId === null ? "opacity-100" : "opacity-0")} />
+                          Sem pasta
+                        </DropdownMenuItem>
+                        {folders.map(folder => (
+                          <DropdownMenuItem
+                            key={folder.id}
+                            onClick={() => onMoveToFolder(conversation.id, folder.id)}
+                          >
+                            <Check className={cn("mr-2 h-4 w-4", currentFolderId === folder.id ? "opacity-100" : "opacity-0")} />
+                            <Folder className="mr-2 h-3.5 w-3.5" />
+                            {folder.name}
+                          </DropdownMenuItem>
+                        ))}
+                        {folders.length === 0 ? (
+                          <DropdownMenuItem disabled>Nenhuma pasta ainda</DropdownMenuItem>
+                        ) : null}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                 </li>
               );
             })}

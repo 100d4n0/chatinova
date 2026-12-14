@@ -57,6 +57,74 @@ export function chatAttachmentKey(conversationId: number, fileName: string, mime
   return `private/chat/${conversationId}/${Date.now()}-${randomBytes(8).toString("hex")}.${safeExtension(fileName, mime)}`;
 }
 
+const CHAT_ATTACHMENT_KEY = /^private\/chat\/(\d+)\/\d{10,}-[a-f0-9]{16}\.[a-z0-9]{1,8}$/;
+
+/**
+ * A message may only reference an attachment key generated for its own
+ * conversation. Without this check a client could attach files from another
+ * conversation (or arbitrary storage paths) by sending the key directly to
+ * `chat.send`.
+ */
+export function isChatAttachmentKeyFor(key: string, conversationId: number): boolean {
+  const match = CHAT_ATTACHMENT_KEY.exec(key);
+  if (!match) return false;
+  return Number(match[1]) === conversationId;
+}
+
+export type AttachmentKind = "text" | "image" | "video" | "file" | "audio" | "system" | "poll";
+
+/** Keeps `kind` and MIME type consistent so the UI renders the right player. */
+export function attachmentKindMatches(kind: AttachmentKind, mime: string | null | undefined): boolean {
+  const value = (mime ?? "").toLowerCase();
+  switch (kind) {
+    case "image":
+      return value.startsWith("image/");
+    case "video":
+      return value.startsWith("video/");
+    case "audio":
+      return value.startsWith("audio/");
+    case "file":
+      return Boolean(value) && !value.startsWith("image/") && !value.startsWith("video/") && !value.startsWith("audio/");
+    case "text":
+      return value === "";
+    default:
+      return false;
+  }
+}
+
+/**
+ * Trust the bytes, not the Content-Type header: an uploader could otherwise
+ * send any payload labelled "image/jpeg" and have it stored as a public photo.
+ */
+export function looksLikeImageBuffer(
+  buffer: Buffer,
+  mime: string
+): boolean {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return false;
+  const value = mime.toLowerCase();
+  if (value === "image/jpeg" || value === "image/jpg")
+    return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  if (value === "image/png")
+    return (
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47 &&
+      buffer[4] === 0x0d &&
+      buffer[5] === 0x0a &&
+      buffer[6] === 0x1a &&
+      buffer[7] === 0x0a
+    );
+  if (value === "image/gif")
+    return buffer.subarray(0, 4).toString("latin1") === "GIF8";
+  if (value === "image/webp")
+    return (
+      buffer.subarray(0, 4).toString("latin1") === "RIFF" &&
+      buffer.subarray(8, 12).toString("latin1") === "WEBP"
+    );
+  return false;
+}
+
 export function storyAttachmentKey(userId: number, fileName: string, mime: string): string {
   if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error("Usuário inválido para upload de Story");
   return `private/stories/${userId}/${Date.now()}-${randomBytes(8).toString("hex")}.${safeExtension(fileName, mime)}`;

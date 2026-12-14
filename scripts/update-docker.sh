@@ -69,8 +69,24 @@ if [[ -n "$(git status --porcelain)" ]]; then
   exit 1
 fi
 
-git fetch origin --prune
-git pull --ff-only origin main
+git fetch origin --prune --tags
+
+# Deploy by release tag, not by whatever is on main. A compromised or broken
+# commit can no longer reach production as root on the next scheduled run.
+target_ref="${NEXO_UPDATE_REF:-$(git tag --sort=-v:refname | head -n 1)}"
+if [[ -z "$target_ref" ]]; then
+  target_ref="origin/main"
+  echo "Nenhuma tag de release encontrada; atualizando para origin/main (configure NEXO_UPDATE_REF para fixar uma versão)." >&2
+fi
+if [[ "${REQUIRE_SIGNED_TAGS:-0}" == "1" ]]; then
+  git tag -v "$target_ref" >/dev/null 2>&1 || {
+    echo "A tag $target_ref não tem assinatura válida (REQUIRE_SIGNED_TAGS=1)." >&2
+    exit 1
+  }
+fi
+previous_ref="$(git rev-parse HEAD)"
+git checkout --force "$target_ref"
+echo "Código atualizado para $target_ref (anterior: $previous_ref)."
 
 # Complete older installations without replacing existing secrets.
 append_env_if_missing() {
@@ -92,6 +108,8 @@ append_env_if_missing CADDY_APP_ADDRESS "${APP_DOMAIN:-}"
 append_env_if_missing CADDY_LIVEKIT_ADDRESS "${LIVEKIT_DOMAIN:-}"
 append_env_if_missing LIVEKIT_URL "wss://${LIVEKIT_DOMAIN:-}"
 append_env_if_missing LIVEKIT_SIGNALING_BIND 127.0.0.1
+append_env_if_missing SESSION_SECRET "$(openssl rand -hex 32)"
+append_env_if_missing COOKIE_SAME_SITE lax
 append_env_if_missing LIVEKIT_UDP_PORT_START 50000
 append_env_if_missing LIVEKIT_UDP_PORT_END 50009
 if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
@@ -113,6 +131,26 @@ chmod 600 .env deploy/livekit.yaml
 docker compose config --quiet
 docker compose pull
 docker compose up --build -d
+
+# Wait for the app healthcheck; roll back automatically when the new version
+# does not come up (migration errors, bad build, misconfiguration).
+healthy=0
+for _ in $(seq 1 36); do
+  if docker compose exec -T app node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
+    healthy=1
+    break
+  fi
+  sleep 5
+done
+
+if [[ "$healthy" -ne 1 ]]; then
+  echo "A nova versão não respondeu ao healthcheck. Revertendo para $previous_ref." >&2
+  docker compose logs --tail=80 app >&2 || true
+  git checkout --force "$previous_ref"
+  docker compose up --build -d || true
+  exit 1
+fi
+
 docker compose ps
 
 cat <<'EOF'

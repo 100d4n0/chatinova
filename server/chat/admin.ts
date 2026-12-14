@@ -1,5 +1,6 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import {
+  adminAuditLog,
   conversationMembers,
   conversations,
   abuseReports,
@@ -147,7 +148,33 @@ export async function adminSetRole(
       throw new Error("É necessário pelo menos um administrador");
   }
   await d.update(users).set({ role }).where(eq(users.id, targetId));
+  await d.insert(adminAuditLog).values({
+    actorId,
+    action: "user.setRole",
+    targetUserId: targetId,
+    detail: `novo papel: ${role}`,
+  });
   return { ok: true as const };
+}
+
+/** Recent administrative actions, newest first. */
+export async function adminListAudit(limit = 50) {
+  const d = await db();
+  const rows = await d
+    .select({
+      id: adminAuditLog.id,
+      actorId: adminAuditLog.actorId,
+      actorName: users.name,
+      action: adminAuditLog.action,
+      targetUserId: adminAuditLog.targetUserId,
+      detail: adminAuditLog.detail,
+      createdAt: adminAuditLog.createdAt,
+    })
+    .from(adminAuditLog)
+    .leftJoin(users, eq(users.id, adminAuditLog.actorId))
+    .orderBy(desc(adminAuditLog.id))
+    .limit(Math.min(Math.max(limit, 1), 200));
+  return rows.map(row => ({ ...row, createdAt: new Date(row.createdAt).toISOString() }));
 }
 
 export async function adminListChannels() {

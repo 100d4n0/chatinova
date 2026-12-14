@@ -1,5 +1,14 @@
-import React, { useCallback, useRef, useState } from "react";
-import { FlatList, Pressable, Text, View, RefreshControl } from "react-native";
+import React, { useCallback, useMemo, useRef, useState } from "react";
+import {
+  FlatList,
+  Modal,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { Page, colors } from "../components/ui";
 import { Avatar } from "../components/Avatar";
@@ -7,11 +16,28 @@ import { StoriesTray } from "../components/StoriesTray";
 import { trpc } from "../lib/api";
 import { useSession } from "./_layout";
 
+type Folder = { id: number; name: string; conversationIds: number[] };
+
+const chip = {
+  borderColor: colors.line,
+  borderWidth: 1,
+  borderRadius: 999,
+  paddingHorizontal: 12,
+  paddingVertical: 7,
+  marginRight: 8,
+};
+
 export default function ConversationsScreen() {
   const { setToken } = useSession();
   const [items, setItems] = useState<any[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [folderDraft, setFolderDraft] = useState("");
+  const [movingItem, setMovingItem] = useState<any | null>(null);
+  const [busy, setBusy] = useState(false);
   const focused = useRef(false);
   const inFlight = useRef(false);
 
@@ -19,9 +45,13 @@ export default function ConversationsScreen() {
     if (!focused.current || inFlight.current) return;
     inFlight.current = true;
     try {
-      const data = await trpc.chat.conversations.query();
+      const [data, folderData] = await Promise.all([
+        trpc.chat.conversations.query(),
+        trpc.folders.list.query(),
+      ]);
       if (focused.current) {
         setItems(data as any[]);
+        setFolders((folderData as Folder[]) ?? []);
         setError("");
       }
     } catch (e: any) {
@@ -45,6 +75,15 @@ export default function ConversationsScreen() {
     }, [load])
   );
 
+  const activeFolder = folders.find(folder => folder.id === activeFolderId) ?? null;
+  const visibleItems = useMemo(
+    () =>
+      activeFolder
+        ? items.filter(item => activeFolder.conversationIds.includes(Number(item.id)))
+        : items,
+    [activeFolder, items]
+  );
+
   const logout = async () => {
     try {
       await trpc.auth.logout.mutate();
@@ -52,6 +91,42 @@ export default function ConversationsScreen() {
     await setToken(null);
     router.replace("/login");
   };
+
+  const createFolder = async () => {
+    const name = folderDraft.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    try {
+      await trpc.folders.create.mutate({ name });
+      setFolderDraft("");
+      setCreating(false);
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Não foi possível criar a pasta.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveToFolder = async (item: any, folderId: number | null) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await trpc.folders.moveConversation.mutate({
+        conversationId: Number(item.id),
+        folderId,
+      });
+      setMovingItem(null);
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Não foi possível mover a conversa.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const folderOf = (conversationId: number) =>
+    folders.find(folder => folder.conversationIds.includes(conversationId)) ?? null;
 
   return (
     <Page style={{ paddingTop: 32 }}>
@@ -118,8 +193,58 @@ export default function ConversationsScreen() {
         <Text style={{ color: colors.cyan, fontWeight: "700" }}>Criar grupo/canal ou entrar com convite</Text>
       </Pressable>
       <StoriesTray />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, marginBottom: 12 }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Mostrar todas as conversas"
+          onPress={() => setActiveFolderId(null)}
+          style={[
+            chip,
+            activeFolderId === null
+              ? { backgroundColor: "#164D68", borderColor: colors.cyan }
+              : { backgroundColor: colors.panel },
+          ]}
+        >
+          <Text style={{ color: activeFolderId === null ? colors.text : colors.muted, fontWeight: "700" }}>
+            Todas
+          </Text>
+        </Pressable>
+        {folders.map(folder => (
+          <Pressable
+            key={folder.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Pasta ${folder.name}, ${folder.conversationIds.length} conversas`}
+            onPress={() => setActiveFolderId(folder.id)}
+            style={[
+              chip,
+              activeFolderId === folder.id
+                ? { backgroundColor: "#164D68", borderColor: colors.cyan }
+                : { backgroundColor: colors.panel },
+            ]}
+          >
+            <Text style={{ color: activeFolderId === folder.id ? colors.text : colors.muted, fontWeight: "700" }}>
+              {folder.name} ({folder.conversationIds.length})
+            </Text>
+          </Pressable>
+        ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Criar pasta"
+          onPress={() => {
+            setError("");
+            setCreating(true);
+          }}
+          style={[chip, { backgroundColor: "transparent", borderStyle: "dashed" }]}
+        >
+          <Text style={{ color: colors.cyan, fontWeight: "700" }}>＋ Pasta</Text>
+        </Pressable>
+      </ScrollView>
       <FlatList
-        data={items}
+        data={visibleItems}
         keyExtractor={(item, index) =>
           String(item.id ?? item.conversationId ?? index)
         }
@@ -137,7 +262,9 @@ export default function ConversationsScreen() {
           <Text style={{ color: colors.muted, marginTop: 24 }}>
             {error
               ? "Verifique a conexão com a API e tente novamente."
-              : "Nenhuma conversa por enquanto."}
+              : activeFolder
+                ? "Nenhuma conversa nesta pasta. Segure uma conversa para movê-la."
+                : "Nenhuma conversa por enquanto."}
           </Text>
         }
         renderItem={({ item }) => {
@@ -145,6 +272,7 @@ export default function ConversationsScreen() {
           const title = item.title ?? "Conversa";
           const preview =
             item.lastMessage?.preview ?? "Abra para ver as mensagens";
+          const folder = folderOf(id);
           return (
             <Pressable
               onPress={() =>
@@ -153,7 +281,13 @@ export default function ConversationsScreen() {
                   params: { id: String(id) },
                 })
               }
+              onLongPress={() => {
+                setError("");
+                setMovingItem(item);
+              }}
               accessibilityRole="button"
+              accessibilityLabel={`${title}${folder ? `, pasta ${folder.name}` : ""}`}
+              accessibilityHint="Segure para mover a conversa para uma pasta"
               style={{
                 backgroundColor: colors.panel,
                 borderColor: "#193553",
@@ -177,6 +311,11 @@ export default function ConversationsScreen() {
                   <Text numberOfLines={1} style={{ color: item.peer?.online ? "#62D6A4" : colors.muted, marginTop: 5 }}>
                     {item.kind === "direct" && item.peer?.online ? "online" : item.kind === "direct" ? item.peer?.lastSeenLabel || preview : preview}
                   </Text>
+                  {folder ? (
+                    <Text numberOfLines={1} style={{ color: colors.cyan, marginTop: 3, fontSize: 12 }}>
+                      Pasta: {folder.name}
+                    </Text>
+                  ) : null}
                   {item.kind === "direct" && item.peer?.online && preview ? (
                     <Text numberOfLines={1} style={{ color: colors.muted, marginTop: 2, fontSize: 12 }}>{preview}</Text>
                   ) : null}
@@ -186,6 +325,94 @@ export default function ConversationsScreen() {
           );
         }}
       />
+
+      <Modal
+        visible={creating}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCreating(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: "#000A", justifyContent: "center", padding: 22 }}>
+          <View style={{ backgroundColor: colors.panel, borderRadius: 16, padding: 18 }}>
+            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 12 }}>
+              Nova pasta
+            </Text>
+            <TextInput
+              value={folderDraft}
+              onChangeText={setFolderDraft}
+              placeholder="Nome da pasta"
+              placeholderTextColor={colors.muted}
+              maxLength={40}
+              autoFocus
+              style={{ color: colors.text, backgroundColor: colors.bg, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, marginBottom: 12 }}
+            />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setCreating(false)}
+                style={{ flex: 1, padding: 13, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: "center" }}
+              >
+                <Text style={{ color: colors.muted, fontWeight: "700" }}>Cancelar</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy || !folderDraft.trim()}
+                onPress={() => void createFolder()}
+                style={{ flex: 1, padding: 13, borderRadius: 12, backgroundColor: colors.cyan, alignItems: "center", opacity: busy || !folderDraft.trim() ? 0.55 : 1 }}
+              >
+                <Text style={{ color: colors.bg, fontWeight: "800" }}>Criar</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={movingItem !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMovingItem(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "#000A", justifyContent: "center", padding: 22 }}>
+          <View style={{ backgroundColor: colors.panel, borderRadius: 16, padding: 18 }}>
+            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 4 }}>
+              Mover conversa
+            </Text>
+            <Text numberOfLines={1} style={{ color: colors.muted, marginBottom: 12 }}>
+              {movingItem?.title ?? "Conversa"}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void moveToFolder(movingItem, null)}
+              style={{ padding: 13, borderRadius: 12, borderWidth: 1, borderColor: colors.line, marginBottom: 8 }}
+            >
+              <Text style={{ color: colors.text, fontWeight: "700" }}>Sem pasta</Text>
+            </Pressable>
+            {folders.map(folder => (
+              <Pressable
+                key={folder.id}
+                accessibilityRole="button"
+                onPress={() => void moveToFolder(movingItem, folder.id)}
+                style={{ padding: 13, borderRadius: 12, borderWidth: 1, borderColor: colors.line, marginBottom: 8 }}
+              >
+                <Text style={{ color: colors.text, fontWeight: "700" }}>{folder.name}</Text>
+              </Pressable>
+            ))}
+            {folders.length === 0 ? (
+              <Text style={{ color: colors.muted, marginBottom: 8 }}>
+                Crie uma pasta primeiro usando o chip “＋ Pasta”.
+              </Text>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setMovingItem(null)}
+              style={{ padding: 13, borderRadius: 12, alignItems: "center" }}
+            >
+              <Text style={{ color: colors.muted, fontWeight: "700" }}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </Page>
   );
 }

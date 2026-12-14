@@ -4,6 +4,7 @@ import {
   adminListReports,
   adminListUsers,
   adminMetrics,
+  adminListAudit,
   adminSetRole,
   adminSetReportStatus,
 } from "./chat/admin";
@@ -73,6 +74,30 @@ import {
 } from "./chat/storage";
 
 import { fail } from "./_core/errors";
+import { createTopic, listTopics } from "./chat/topics";
+import {
+  createFolder,
+  deleteFolder,
+  listFolders,
+  moveConversationToFolder,
+  renameFolder,
+} from "./chat/folders";
+import { consume } from "./auth/rate-limit";
+
+/** Blocks a user or IP that is sending too many requests in a window. */
+async function enforceLimit(key: string, max: number, windowMs: number) {
+  const limit = await consume(key, max, windowMs);
+  if (!limit.allowed)
+    fail(`Muitos pedidos. Tente novamente em ${limit.retryAfterSec}s.`, "FORBIDDEN");
+}
+
+function clientIp(req: { ip?: string; headers: Record<string, unknown> }): string {
+  const forwarded =
+    typeof req.headers["x-forwarded-for"] === "string"
+      ? req.headers["x-forwarded-for"].split(",")[0]
+      : "";
+  return (req.ip ?? forwarded?.trim()) || "local";
+}
 import { authRouter } from "./auth/router";
 import { systemRouter } from "./_core/systemRouter";
 import {
@@ -243,12 +268,14 @@ const chatRouter = router({
         conversationId: z.number().int().positive(),
         beforeId: z.number().int().positive().optional(),
         limit: z.number().int().min(1).max(100).optional(),
+        topicId: z.number().int().positive().nullable().optional(),
       })
     )
     .query(({ input, ctx }) =>
       getMessages(input.conversationId, ctx.user.id, {
         beforeId: input.beforeId,
         limit: input.limit,
+        topicId: input.topicId,
       })
     ),
 
@@ -296,7 +323,8 @@ const chatRouter = router({
 
   ping: protectedProcedure
     .input(z.object({ conversationId: z.number().int().positive() }))
-    .mutation(({ input, ctx }) => {
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`chat:typing:${ctx.user.id}`, 120, 60_000);
       markTyping(input.conversationId, ctx.user.id);
       return { ok: true as const };
     }),
@@ -319,9 +347,11 @@ const chatRouter = router({
           .optional()
           .nullable(),
         replyToId: z.number().int().positive().optional().nullable(),
+        topicId: z.number().int().positive().optional().nullable(),
       })
     )
     .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`chat:send:${ctx.user.id}`, 30, 60_000);
       const result = await sendMessage(ctx.user.id, input);
       clearTyping(input.conversationId, ctx.user.id);
       void notifyMessageRecipients({
@@ -489,7 +519,10 @@ const chatRouter = router({
 
   searchUsers: protectedProcedure
     .input(z.object({ query: z.string().max(80).optional() }))
-    .query(({ input, ctx }) => searchUsers(ctx.user.id, input.query ?? "")),
+    .query(async ({ input, ctx }) => {
+      await enforceLimit(`chat:search:${ctx.user.id}`, 30, 60_000);
+      return searchUsers(ctx.user.id, input.query ?? "");
+    }),
 
   blockStatus: protectedProcedure
     .input(z.object({ targetUserId: z.number().int().positive() }))
@@ -522,6 +555,70 @@ const chatRouter = router({
   ),
 });
 
+const topicsRouter = router({
+  list: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .query(({ input, ctx }) => listTopics(input.conversationId, ctx.user.id)),
+
+  create: protectedProcedure
+    .input(
+      z.object({
+        conversationId: z.number().int().positive(),
+        name: z.string().trim().min(1).max(40),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`topics:create:${ctx.user.id}`, 10, 60_000);
+      return createTopic(input.conversationId, ctx.user.id, input.name);
+    }),
+});
+
+const foldersRouter = router({
+  list: protectedProcedure.query(({ ctx }) => listFolders(ctx.user.id)),
+
+  create: protectedProcedure
+    .input(z.object({ name: z.string().trim().min(1).max(40) }))
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`folders:write:${ctx.user.id}`, 20, 60_000);
+      return createFolder(ctx.user.id, input.name);
+    }),
+
+  rename: protectedProcedure
+    .input(
+      z.object({
+        folderId: z.number().int().positive(),
+        name: z.string().trim().min(1).max(40),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`folders:write:${ctx.user.id}`, 20, 60_000);
+      return renameFolder(ctx.user.id, input.folderId, input.name);
+    }),
+
+  remove: protectedProcedure
+    .input(z.object({ folderId: z.number().int().positive() }))
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`folders:write:${ctx.user.id}`, 20, 60_000);
+      return deleteFolder(ctx.user.id, input.folderId);
+    }),
+
+  moveConversation: protectedProcedure
+    .input(
+      z.object({
+        conversationId: z.number().int().positive(),
+        folderId: z.number().int().positive().nullable(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`folders:move:${ctx.user.id}`, 60, 60_000);
+      return moveConversationToFolder(
+        ctx.user.id,
+        input.conversationId,
+        input.folderId
+      );
+    }),
+});
+
 const filesRouter = router({
   presignStory: protectedProcedure
     .input(z.object({
@@ -529,7 +626,10 @@ const filesRouter = router({
       mimeType: z.string().min(1).max(120),
       size: z.number().int().positive(),
     }))
-    .mutation(({ input, ctx }) => storyUpload(ctx.user.id, input.fileName, input.mimeType, input.size)),
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`files:story:${ctx.user.id}`, 20, 60_000);
+      return storyUpload(ctx.user.id, input.fileName, input.mimeType, input.size);
+    }),
   presign: protectedProcedure
     .input(
       z.object({
@@ -540,6 +640,7 @@ const filesRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`files:presign:${ctx.user.id}`, 15, 60_000);
       if (input.size > MAX_ATTACHMENT_BYTES)
         fail("O arquivo pode ter até 25 MB");
       if (!isAllowedMime(input.mimeType)) fail("Tipo de arquivo não suportado");
@@ -562,15 +663,17 @@ const filesRouter = router({
 const assistantRouter = router({
   summarize: protectedProcedure
     .input(z.object({ conversationId: z.number().int().positive() }))
-    .mutation(({ input, ctx }) =>
-      summarizeConversation(input.conversationId, ctx.user.id)
-    ),
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`assistant:${ctx.user.id}`, 5, 60_000);
+      return summarizeConversation(input.conversationId, ctx.user.id);
+    }),
 
   suggest: protectedProcedure
     .input(z.object({ conversationId: z.number().int().positive() }))
-    .mutation(({ input, ctx }) =>
-      suggestReplies(input.conversationId, ctx.user.id)
-    ),
+    .mutation(async ({ input, ctx }) => {
+      await enforceLimit(`assistant:${ctx.user.id}`, 5, 60_000);
+      return suggestReplies(input.conversationId, ctx.user.id);
+    }),
 });
 
 const notificationsRouter = router({
@@ -588,6 +691,7 @@ const notificationsRouter = router({
 
 const adminRouter = router({
   metrics: adminProcedure.query(() => adminMetrics()),
+  audit: adminProcedure.query(() => adminListAudit()),
   users: adminProcedure.query(() => adminListUsers()),
   setRole: adminProcedure
     .input(
@@ -611,6 +715,8 @@ export const appRouter = router({
   system: systemRouter,
   auth: authRouter,
   chat: chatRouter,
+  topics: topicsRouter,
+  folders: foldersRouter,
   files: filesRouter,
   assistant: assistantRouter,
   notifications: notificationsRouter,

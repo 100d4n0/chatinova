@@ -18,7 +18,7 @@ import {
   revokeSession,
   setSessionCookie,
 } from "./session";
-import { registerAttempt } from "./rate-limit";
+import { consume, registerAttempt } from "./rate-limit";
 import { normalizePhone } from "./phone";
 import { issueOtp, verifyOtp as verifyOtpCode } from "./otp";
 import { SmsGatewayOperationalError } from "./sms-gateway";
@@ -181,6 +181,22 @@ export const authRouter = router({
                 lastSignedIn: new Date(),
               })
               .where(eq(users.id, found.id));
+            // An operator can nominate the first administrator by phone so a
+            // fresh install is not left without anyone able to open /admin.
+            const bootstrapPhone = normalizePhone(
+              process.env.BOOTSTRAP_ADMIN_PHONE ?? ""
+            );
+            if (bootstrapPhone && bootstrapPhone === phone) {
+              const [{ count: admins }] = await d
+                .select({ count: sql<number>`count(*)` })
+                .from(users)
+                .where(eq(users.role, "admin"));
+              if (Number(admins) === 0)
+                await d
+                  .update(users)
+                  .set({ role: "admin" })
+                  .where(eq(users.id, found.id));
+            }
             return { userId: found.id, needsName: display.needsName };
           }
           const handle = `u${nanoid(18)
@@ -274,6 +290,9 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const limit = await consume(`auth:presign-avatar:${ctx.user.id}`, 10, 60_000);
+      if (!limit.allowed)
+        fail(`Muitos pedidos. Tente novamente em ${limit.retryAfterSec}s.`, "FORBIDDEN");
       if (!input.mimeType.startsWith("image/")) fail("Envie uma imagem");
       if (input.size > MAX_AVATAR_BYTES) fail("A foto pode ter até 4 MB");
       const key = avatarKey(ctx.user.id, input.fileName, input.mimeType);

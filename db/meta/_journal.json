@@ -127,6 +127,27 @@
       "when": 1797207281235,
       "tag": "0017_live_location_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1797208561962,
+      "tag": "0018_closed_blindfold",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1797208924923,
+      "tag": "0019_happy_mephistopheles",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1797209046342,
+      "tag": "0020_first_wasp",
+      "breakpoints": true
     }
   ]
 }

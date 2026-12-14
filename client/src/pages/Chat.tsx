@@ -31,6 +31,8 @@ export default function Chat() {
   const utils = trpc.useUtils();
 
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
+  const [activeTopicId, setActiveTopicId] = useState<number | null>(null);
   const [mobileChat, setMobileChat] = useState(false);
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<MessageView | null>(null);
@@ -72,8 +74,20 @@ export default function Chat() {
     { targetUserId: headerQuery.data?.peer?.id ?? 0 },
     { enabled: Boolean(user && activeId && headerQuery.data?.peer?.id) }
   );
+  const activeIsGroup =
+    conversationsQuery.data?.find(item => item.id === activeId)?.kind === "group";
+  const topicsQuery = trpc.topics.list.useQuery(
+    { conversationId: activeId ?? 0 },
+    { enabled: Boolean(user && activeId && activeIsGroup) }
+  );
+  const createTopicMutation = trpc.topics.create.useMutation();
+
   const messagesQuery = trpc.chat.messages.useQuery(
-    { conversationId: activeId ?? 0, limit: 60 },
+    {
+      conversationId: activeId ?? 0,
+      limit: 60,
+      ...(activeIsGroup ? { topicId: activeTopicId } : {}),
+    },
     { enabled: Boolean(user && activeId), refetchInterval: 2200, refetchIntervalInBackground: false }
   );
   const scheduledMessagesQuery = trpc.chat.scheduledMessages.useQuery(
@@ -97,6 +111,14 @@ export default function Chat() {
     refetchInterval: 8000,
   });
   const unreadQuery = trpc.chat.unreadTotal.useQuery(undefined, { enabled: Boolean(user), refetchInterval: 6000 });
+  const foldersQuery = trpc.folders.list.useQuery(undefined, {
+    enabled: Boolean(user),
+    refetchInterval: 30_000,
+  });
+  const createFolderMutation = trpc.folders.create.useMutation();
+  const renameFolderMutation = trpc.folders.rename.useMutation();
+  const deleteFolderMutation = trpc.folders.remove.useMutation();
+  const moveToFolderMutation = trpc.folders.moveConversation.useMutation();
 
   const send = trpc.chat.send.useMutation();
   const createPollMutation = trpc.chat.pollCreate.useMutation();
@@ -180,7 +202,12 @@ export default function Chat() {
   const sendText = async (text: string) => {
     if (!activeId) return;
     ensureNotificationPermission();
-    await send.mutateAsync({ conversationId: activeId, body: text, replyToId: replyTo?.id ?? null });
+    await send.mutateAsync({
+      conversationId: activeId,
+      body: text,
+      replyToId: replyTo?.id ?? null,
+      ...(activeIsGroup ? { topicId: activeTopicId } : {}),
+    });
     setReplyTo(null);
     refreshChat();
   };
@@ -225,6 +252,7 @@ export default function Chat() {
       attachmentSize: file.size,
       durationSec: durationSec ?? null,
       replyToId: replyTo?.id ?? null,
+      ...(activeIsGroup ? { topicId: activeTopicId } : {}),
     });
     setReplyTo(null);
     refreshChat();
@@ -241,6 +269,7 @@ export default function Chat() {
 
   const openConversation = (id: number) => {
     setActiveId(id);
+    setActiveTopicId(null);
     setMobileChat(true);
     setNotificationsOpen(false);
   };
@@ -391,6 +420,48 @@ export default function Chat() {
       >
         <ConversationList
           conversations={conversations}
+          folders={foldersQuery.data ?? []}
+          activeFolderId={activeFolderId}
+          onSelectFolder={setActiveFolderId}
+          onCreateFolder={name => {
+            createFolderMutation.mutate(
+              { name },
+              {
+                onSuccess: () => void foldersQuery.refetch(),
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
+          onRenameFolder={(folderId, name) => {
+            renameFolderMutation.mutate(
+              { folderId, name },
+              {
+                onSuccess: () => void foldersQuery.refetch(),
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
+          onDeleteFolder={folderId => {
+            deleteFolderMutation.mutate(
+              { folderId },
+              {
+                onSuccess: () => void foldersQuery.refetch(),
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
+          onMoveToFolder={(conversationId, folderId) => {
+            moveToFolderMutation.mutate(
+              { conversationId, folderId },
+              {
+                onSuccess: () => {
+                  void foldersQuery.refetch();
+                  toast.success(folderId ? "Conversa movida para a pasta" : "Conversa removida da pasta");
+                },
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
           activeId={activeId}
           loading={conversationsQuery.isLoading}
           onSelect={openConversation}
@@ -408,6 +479,19 @@ export default function Chat() {
             messages={messages}
             loading={messagesQuery.isLoading}
             hasMore={messagesQuery.data?.hasMore ?? false}
+            topics={activeIsGroup ? topicsQuery.data ?? [] : []}
+            activeTopicId={activeTopicId}
+            onSelectTopic={setActiveTopicId}
+            onCreateTopic={name => {
+              if (!activeId) return Promise.reject(new Error("Nenhuma conversa aberta"));
+              return createTopicMutation.mutateAsync(
+                { conversationId: activeId, name },
+                {
+                  onSuccess: () => void topicsQuery.refetch(),
+                  onError: error => toast.error(error.message),
+                }
+              );
+            }}
             loadingOlder={loadingOlder}
             onLoadOlder={() => {
               const first = messages[0];

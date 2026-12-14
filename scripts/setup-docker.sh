@@ -167,6 +167,8 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing LIVEKIT_URL "$LIVEKIT_URL"
     append_env_if_missing LIVEKIT_SIGNALING_BIND "$LIVEKIT_SIGNALING_BIND"
     sed -i "s|^APP_DOMAIN=.*|APP_DOMAIN=${APP_DOMAIN}|; s|^LIVEKIT_DOMAIN=.*|LIVEKIT_DOMAIN=${LIVEKIT_DOMAIN}|; s|^CADDY_APP_ADDRESS=.*|CADDY_APP_ADDRESS=${CADDY_APP_ADDRESS}|; s|^CADDY_LIVEKIT_ADDRESS=.*|CADDY_LIVEKIT_ADDRESS=${CADDY_LIVEKIT_ADDRESS}|; s|^LIVEKIT_URL=.*|LIVEKIT_URL=${LIVEKIT_URL}|; s|^LIVEKIT_SIGNALING_BIND=.*|LIVEKIT_SIGNALING_BIND=${LIVEKIT_SIGNALING_BIND}|" .env
+    append_env_if_missing SESSION_SECRET "$(openssl rand -hex 32)"
+    append_env_if_missing COOKIE_SAME_SITE lax
     append_env_if_missing LIVEKIT_UDP_PORT_START 50000
     append_env_if_missing LIVEKIT_UDP_PORT_END 50009
     if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
@@ -214,6 +216,8 @@ CADDY_APP_ADDRESS="${CADDY_APP_ADDRESS}"
 CADDY_LIVEKIT_ADDRESS="${CADDY_LIVEKIT_ADDRESS}"
 LIVEKIT_URL="${LIVEKIT_URL}"
 LIVEKIT_SIGNALING_BIND="${LIVEKIT_SIGNALING_BIND}"
+# Signs short-lived attachment tokens; rotating it only invalidates open links.
+SESSION_SECRET="$(openssl rand -hex 32)"
 
 umask 077
 cat > .env <<EOF
@@ -223,6 +227,11 @@ CADDY_APP_ADDRESS=${CADDY_APP_ADDRESS}
 CADDY_LIVEKIT_ADDRESS=${CADDY_LIVEKIT_ADDRESS}
 LIVEKIT_URL=${LIVEKIT_URL}
 LIVEKIT_SIGNALING_BIND=${LIVEKIT_SIGNALING_BIND}
+SESSION_SECRET=${SESSION_SECRET}
+# SameSite do cookie de sessão: use "none" apenas em previews incorporados cross-site.
+COOKIE_SAME_SITE=lax
+# Só este e-mail recebe papel de administrador no cadastro. Vazio = primeiro cadastro vira admin.
+BOOTSTRAP_ADMIN_EMAIL=
 MYSQL_DATABASE=${MYSQL_DATABASE}
 MYSQL_USER=${MYSQL_USER}
 MYSQL_PASSWORD=${MYSQL_PASSWORD}

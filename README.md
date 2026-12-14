@@ -56,6 +56,31 @@ cd /caminho/para/chatinova
 sudo bash scripts/update-docker.sh
 ```
 
+O script agora atualiza para a **tag de release mais recente** (não para `main`), confere o healthcheck e volta automaticamente para a versão anterior se a nova não subir. Para fixar uma versão específica, use `NEXO_UPDATE_REF=v0.4.0`; para exigir tags assinadas, use `REQUIRE_SIGNED_TAGS=1`.
+
+## Backup e restauração
+
+```bash
+sudo bash scripts/backup.sh                  # executa agora
+sudo bash scripts/backup.sh --install-timer  # backup diário às 03:15 via systemd
+```
+
+O script gera `mysqldump` comprimido e espelha o bucket de anexos para `/var/backups/chatinova`, com retenção de 30 dias (`BACKUP_RETENTION_DAYS`) e checksum SHA-256. Copie essa pasta para fora do servidor e **teste o restore** de tempos em tempos — as instruções estão no topo do próprio script.
+
+## Variáveis de segurança
+
+| Variável | Padrão | Função |
+| --- | --- | --- |
+| `SESSION_SECRET` | gerada pelo instalador | Assina os tokens curtos de download de anexos. Trocar invalida apenas links abertos. |
+| `COOKIE_SAME_SITE` | `lax` | Use `none` somente em previews incorporados cross-site. |
+| `BOOTSTRAP_ADMIN_EMAIL` | vazio | Só este e-mail vira administrador no cadastro. Vazio = primeiro cadastro vira admin. |
+| `FRAME_ANCESTORS` | `'self'` | Origens autorizadas a incorporar o app em iframe (CSP). |
+| `CSP_CONNECT_SRC` | `'self' https: wss:` | Origens permitidas em `connect-src` (REST, SSE e LiveKit). |
+| `NEXO_UPDATE_REF` | última tag | Versão usada pelo atualizador automático. |
+| `REQUIRE_SIGNED_TAGS` | `0` | `1` exige assinatura GPG válida na tag antes de atualizar. |
+
+O servidor envia `Strict-Transport-Security`, `X-Content-Type-Options`, `Referrer-Policy: no-referrer` e uma CSP restritiva em produção. Downloads usam `/api/files/:id?ft=<token>` com validade de 10 minutos, por isso o token de sessão nunca aparece em URLs, histórico ou logs.
+
 Para trocar uma instalação local para domínios reais, confirme que `chat.seu-dominio` e `rtc.seu-dominio` apontam para o IP do servidor e execute o setup novamente sem `--local-http` nem `--direct-livekit`. O setup atualiza os endereços, restaura a rota do LiveKit no Caddy e preserva os volumes.
 
 ## Instalação com Docker já instalado

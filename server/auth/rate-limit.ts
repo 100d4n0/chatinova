@@ -6,7 +6,6 @@ type RedisClient = ReturnType<typeof createClient>;
 
 const buckets = new Map<string, Bucket>();
 const WINDOW_MS = 10 * 60 * 1000;
-const WINDOW_SECONDS = Math.ceil(WINDOW_MS / 1000);
 const MAX_ATTEMPTS = 8;
 const REDIS_SCRIPT = `
   local count = redis.call('INCR', KEYS[1])
@@ -49,18 +48,26 @@ function redisKey(key: string): string {
   return `auth:rate-limit:${digest}`;
 }
 
-/** Records an attempt using shared Redis state when configured. */
-export async function registerAttempt(key: string): Promise<{ allowed: boolean; retryAfterSec: number }> {
+/**
+ * Records a request for any key and reports whether the caller is still
+ * allowed. Uses shared Redis state when REDIS_URL is configured (so limits
+ * survive restarts and work across instances) and falls back to memory.
+ */
+export async function consume(
+  key: string,
+  max: number,
+  windowMs: number
+): Promise<{ allowed: boolean; retryAfterSec: number }> {
   const client = getRedisClient();
   if (client) {
     await connectRedis(client);
-    const result = await client.eval(REDIS_SCRIPT, {
+    const result = (await client.eval(REDIS_SCRIPT, {
       keys: [redisKey(key)],
-      arguments: [String(WINDOW_SECONDS)],
-    }) as [number | string, number | string];
+      arguments: [String(Math.max(1, Math.ceil(windowMs / 1000)))],
+    })) as [number | string, number | string];
     const count = Number(result[0]);
     const ttl = Number(result[1]);
-    return count > MAX_ATTEMPTS
+    return count > max
       ? { allowed: false, retryAfterSec: Math.max(1, ttl) }
       : { allowed: true, retryAfterSec: 0 };
   }
@@ -69,14 +76,19 @@ export async function registerAttempt(key: string): Promise<{ allowed: boolean; 
   prune(now);
   const bucket = buckets.get(key);
   if (!bucket || bucket.resetAt <= now) {
-    buckets.set(key, { count: 1, resetAt: now + WINDOW_MS });
+    buckets.set(key, { count: 1, resetAt: now + windowMs });
     return { allowed: true, retryAfterSec: 0 };
   }
   bucket.count += 1;
-  if (bucket.count > MAX_ATTEMPTS) {
+  if (bucket.count > max) {
     return { allowed: false, retryAfterSec: Math.ceil((bucket.resetAt - now) / 1000) };
   }
   return { allowed: true, retryAfterSec: 0 };
+}
+
+/** Login/registration/recovery attempts: 8 per 10 minutes per key. */
+export async function registerAttempt(key: string): Promise<{ allowed: boolean; retryAfterSec: number }> {
+  return consume(key, MAX_ATTEMPTS, WINDOW_MS);
 }
 
 export async function clearAttempts(key: string): Promise<void> {

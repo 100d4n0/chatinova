@@ -22,6 +22,12 @@
           "microphonePermission": "O Chatinova usa o microfone quando você grava uma mensagem de voz."
         }
       ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Compartilhe sua localização ao vivo enquanto usa o Chatinova em uma conversa direta."
+        }
+      ],
       "expo-notifications"
     ],
     "android": {

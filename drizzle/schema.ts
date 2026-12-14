@@ -1,5 +1,6 @@
 import {
   boolean,
+  double,
   index,
   int,
   mysqlEnum,
@@ -376,6 +377,27 @@ export const groupCallSessions = mysqlTable(
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },
   table => [uniqueIndex("group_call_call_id_idx").on(table.callId)]
+);
+
+export const liveLocationSessions = mysqlTable(
+  "live_location_sessions",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    userId: int("userId").notNull(),
+    sessionKey: varchar("sessionKey", { length: 64 }).notNull().unique(),
+    latitude: double("latitude").notNull(),
+    longitude: double("longitude").notNull(),
+    accuracyMeters: double("accuracyMeters"),
+    startedAt: timestamp("startedAt").notNull(),
+    updatedAt: timestamp("updatedAt").notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+  },
+  table => [
+    uniqueIndex("live_location_owner_conversation_idx").on(table.conversationId, table.userId),
+    index("live_location_expiry_idx").on(table.expiresAt),
+    index("live_location_freshness_idx").on(table.conversationId, table.expiresAt, table.updatedAt),
+  ]
 );
 
 export type Conversation = typeof conversations.$inferSelect;

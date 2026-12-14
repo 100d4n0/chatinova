@@ -120,6 +120,13 @@
       "when": 1797206521597,
       "tag": "0016_white_skreet",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1797207281235,
+      "tag": "0017_live_location_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,7 @@ import { getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
 import { purgeExpiredMessages } from "../chat/expiry";
 import { startScheduledMessageWorker } from "../chat/scheduled";
+import { startLiveLocationCleanup } from "../chat/live-location";
 import {
   avatarKey,
   getPublicAvatarObject,
@@ -44,6 +45,7 @@ async function startServer() {
   const expirySweepTimer = setInterval(() => void sweepExpiredMessages(), 60_000);
   expirySweepTimer.unref();
   startScheduledMessageWorker();
+  startLiveLocationCleanup();
   // Configure body parser with larger size limit for file uploads
   app.use(express.json({ limit: "50mb" }));
   app.use(express.urlencoded({ limit: "50mb", extended: true }));

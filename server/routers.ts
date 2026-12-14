@@ -28,6 +28,7 @@ import { createStory, deleteStory, listStories, storyMediaUrl, storyUpload } fro
 import { getBlockStatus, setUserBlocked, submitAbuseReport } from "./chat/safety";
 import { notifyMessageRecipients, registerPushDevice, unregisterPushDevice } from "./chat/push";
 import { cancelScheduledMessage, createScheduledMessage, listScheduledMessages } from "./chat/scheduled";
+import { listLiveLocations, startLiveLocation, stopLiveLocation, updateLiveLocation } from "./chat/live-location";
 import { seedDemoData } from "./chat/seed";
 import {
   addMembers,
@@ -80,6 +81,12 @@ import {
   publicProcedure,
   router,
 } from "./_core/trpc";
+
+const locationCoordinates = z.object({
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  accuracyMeters: z.number().finite().min(0).max(100_000).nullable().optional(),
+});
 
 const chatRouter = router({
   stories: protectedProcedure.query(({ ctx }) => listStories(ctx.user.id)),
@@ -213,6 +220,22 @@ const chatRouter = router({
   cancelScheduledMessage: protectedProcedure
     .input(z.object({ scheduledId: z.number().int().positive() }))
     .mutation(({ input, ctx }) => cancelScheduledMessage(ctx.user.id, input.scheduledId)),
+
+  liveLocations: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .query(({ input, ctx }) => listLiveLocations(input.conversationId, ctx.user.id)),
+
+  startLiveLocation: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }).and(locationCoordinates))
+    .mutation(({ input, ctx }) => startLiveLocation(ctx.user.id, input.conversationId, input)),
+
+  heartbeatLiveLocation: protectedProcedure
+    .input(z.object({ sessionKey: z.string().regex(/^[a-f0-9]{64}$/) }).and(locationCoordinates))
+    .mutation(({ input, ctx }) => updateLiveLocation(ctx.user.id, input.sessionKey, input)),
+
+  stopLiveLocation: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => stopLiveLocation(ctx.user.id, input.conversationId)),
 
   messages: protectedProcedure
     .input(

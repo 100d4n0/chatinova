@@ -15,6 +15,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button, Field, colors } from "../../components/ui";
 import { Avatar } from "../../components/Avatar";
 import { AudioMessage } from "../../components/AudioMessage";
+import { LiveLocationControls } from "../../components/LiveLocationControls";
 import { trpc } from "../../lib/api";
 import * as FileSystem from "expo-file-system/legacy";
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from "expo-audio";
@@ -515,6 +516,7 @@ export default function ChatScreen() {
           <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>Mensagens temporárias: {disappearingTtlSeconds === 86400 ? "24 horas" : disappearingTtlSeconds === 604800 ? "7 dias" : disappearingTtlSeconds === 7776000 ? "90 dias" : "desativadas"} · Alterar</Text>
         </Pressable>
         {disappearingTtlSeconds ? <Text style={{ color: colors.muted, fontSize: 10, marginTop: 3 }}>Só mensagens novas. Cópias e backups podem sobreviver.</Text> : null}
+        <LiveLocationControls conversationId={conversationId} conversationKind={conversationKind} />
         {inviteCode ? (
           <Pressable onPress={() => void shareInvite()} accessibilityRole="button" style={{ marginTop: 8 }}>
             <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "700" }}>Compartilhar convite: {inviteCode}</Text>

@@ -1,5 +1,6 @@
 import { ChatAvatar } from "@/components/chat/ChatAvatar";
 import { Composer } from "@/components/chat/Composer";
+import { LiveLocationPanel } from "@/components/chat/LiveLocationPanel";
 import { MessageBubble } from "@/components/chat/MessageBubble";
 import { Button } from "@/components/ui/button";
 import { useCallStart } from "@/components/chat/CallManager";
@@ -214,6 +215,8 @@ export function ConversationView({
           </Button>
         </div>
       </header>
+
+      <LiveLocationPanel conversationId={conversation.id} conversationKind={conversation.kind} />
 
       {searchOpen ? (
         <div className="flex items-center gap-2 border-b border-cyan-200/10 bg-[#0a1b2f]/60 px-3 py-2">

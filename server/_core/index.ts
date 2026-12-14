@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
 import { verifyFileToken } from "../auth/file-token";
+import { consume } from "../auth/rate-limit";
 import { getMembership } from "../chat/permissions";
 import { purgeExpiredMessages } from "../chat/expiry";
 import { startScheduledMessageWorker } from "../chat/scheduled";
@@ -14,6 +15,7 @@ import { startLiveLocationCleanup } from "../chat/live-location";
 import {
   avatarKey,
   getPublicAvatarObject,
+  looksLikeImageBuffer,
   MAX_AVATAR_BYTES,
   presignDownload,
   publicAvatarUrl,
@@ -84,7 +86,17 @@ async function startServer() {
           return;
         }
 
+        const limit = await consume(`avatars:upload:${user.id}`, 10, 60_000);
+        if (!limit.allowed) {
+          res.set("Retry-After", String(limit.retryAfterSec));
+          res.status(429).json({ error: `Muitos envios. Tente novamente em ${limit.retryAfterSec}s.` });
+          return;
+        }
         const mimeType = incomingMime === "image/jpg" ? "image/jpeg" : incomingMime;
+        if (!looksLikeImageBuffer(req.body, mimeType)) {
+          res.status(415).json({ error: "O arquivo não é uma imagem válida" });
+          return;
+        }
         const key = avatarKey(user.id, `avatar.${safeExtension("avatar", mimeType)}`, mimeType);
         await putPublicAvatarObject(key, req.body, mimeType);
         res.status(201).json({ publicUrl: publicAvatarUrl(key) });

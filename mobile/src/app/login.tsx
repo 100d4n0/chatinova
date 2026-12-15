@@ -1,9 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
-import { router } from "expo-router";
 import { Button, ErrorText, Field, Page, colors } from "../components/ui";
 import { api, clearPendingOtp, readPendingOtp, writePendingOtp } from "../lib/api";
-import { apiHost } from "../lib/config";
 import { toAppError } from "../lib/errors";
 import { useSession } from "./_layout";
 
@@ -166,9 +164,6 @@ export default function LoginScreen() {
         <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 28 }}>
           O cadastro é criado automaticamente no primeiro acesso confirmado. Esta versão oferece conversas por texto.
         </Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push("/settings")} hitSlop={8} style={{ alignSelf: "center", marginTop: 22 }}>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>Servidor: <Text style={{ color: colors.cyan }}>{apiHost() || "não configurado"}</Text></Text>
-        </Pressable>
       </KeyboardAvoidingView>
     </Page>
   );

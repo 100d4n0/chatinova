@@ -1,6 +1,8 @@
 # NexoChat Mobile (cliente Android nativo)
 
-Cliente Android nativo em Expo + React Native + TypeScript + Expo Router. A interface usa componentes React Native, sem WebView. O MVP cobre cadastro/login, lista de conversas, leitura e envio de mensagens de texto. Chamadas, recursos avançados de grupo, notificações, criptografia e anexos ainda não estão integrados neste cliente.
+Cliente Android em Expo + React Native + TypeScript + Expo Router. As telas nativas continuam disponíveis para cadastro, login e conversas básicas. O botão **Versão Web**, na lista de conversas, abre a interface web dentro do app sem substituir essas telas.
+
+A WebView exige uma URL HTTPS da interface web e permite navegar somente no domínio configurado. A sessão do app é compartilhada com a interface web e permanece protegida no armazenamento seguro do Android. Na WebView, câmera, microfone e localização são solicitados quando a interface web pede esses recursos; as telas nativas mantêm seus próprios fluxos de permissão.
 
 ## Gerar um APK de teste no Ubuntu/Debian
 
@@ -17,12 +19,13 @@ No Android Studio, abra **SDK Manager**, instale o SDK recomendado pelo projeto/
 
 ### Configurar e compilar
 
-A URL deve ser HTTPS e acessível pelo telefone/emulador; inclua o endpoint tRPC completo `/api/trpc`.
+A URL da API deve ser HTTPS e acessível pelo telefone/emulador; inclua o endpoint tRPC completo `/api/trpc`. `EXPO_PUBLIC_WEB_UI_URL` é opcional. Se não for definida, o app abre a interface web na origem da URL da API.
 
 ```bash
 cd mobile
 cp .env.example .env
-# Edite .env e troque api.example.com pela URL real da API
+# Edite .env e informe a URL real da API.
+# Opcional: EXPO_PUBLIC_WEB_UI_URL=https://chat.seudominio.com
 chmod +x scripts/build-android-apk.sh
 ./scripts/build-android-apk.sh
 ```
@@ -41,7 +44,11 @@ Para instalar em um aparelho conectado com depuração USB habilitada, use `adb 
 
 Na pasta `mobile/`, instale as dependências com `pnpm install` e inicie o Expo com `pnpm start`. Para validar tipos, execute `pnpm check`. A exportação `pnpm exec expo export --platform android` gera o bundle JavaScript, não um APK.
 
-`EXPO_PUBLIC_API_URL` é uma configuração pública que será incorporada ao aplicativo; não coloque senhas, tokens ou outros segredos nessa variável. O arquivo `.env.example` contém somente um endereço de exemplo.
+`EXPO_PUBLIC_API_URL` e `EXPO_PUBLIC_WEB_UI_URL` são configurações públicas incorporadas ao aplicativo; não coloque senhas, tokens ou outros segredos nessas variáveis. O arquivo `.env.example` contém somente endereços de exemplo.
+
+## Atualizações
+
+Atualizações da interface web podem ser publicadas no servidor e aparecem na WebView quando ela é aberta novamente, sem substituir as telas nativas. Alterações no código nativo, nas permissões ou nas dependências do app exigem gerar e instalar uma nova versão Android. Este repositório não configura atualização OTA.
 
 ## Autenticação e sincronização
 

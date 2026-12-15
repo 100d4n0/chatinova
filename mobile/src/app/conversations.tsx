@@ -162,6 +162,13 @@ export default function ConversationsScreen() {
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
           <Pressable
+            onPress={() => router.push("/web")}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir a versão Web completa"
+          >
+            <Text style={{ color: colors.cyan, fontWeight: "700" }}>Versão Web</Text>
+          </Pressable>
+          <Pressable
             onPress={() => router.push("/profile")}
             accessibilityRole="button"
             accessibilityLabel="Abrir meu perfil"

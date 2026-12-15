@@ -69,9 +69,11 @@ sudo bash scripts/update-docker.sh
 
 ## Aplicativo Android
 
-O diretório `mobile/` contém um cliente Expo/React Native inicial. Cadastro, login e conversas básicas estão disponíveis; chamadas nativas, anexos e notificações ainda não fazem parte deste cliente.
+O diretório `mobile/` contém o app Android Expo/React Native. Cadastro, login e conversas básicas continuam em telas nativas. Na lista de conversas, **Versão Web** abre a interface web em uma WebView opcional, sem substituir o modo nativo.
 
-Configure `EXPO_PUBLIC_API_URL` em `mobile/.env` com o endereço HTTPS do backend, por exemplo `https://chat.seudominio.com/api/trpc`. Em um emulador Android, use `10.0.2.2` para acessar o computador host. Não coloque senhas ou chaves em variáveis `EXPO_PUBLIC_*`.
+Configure `EXPO_PUBLIC_API_URL` em `mobile/.env` com o endereço HTTPS do backend, por exemplo `https://chat.seudominio.com/api/trpc`. A interface WebView usa a origem dessa URL por padrão; defina `EXPO_PUBLIC_WEB_UI_URL` se ela estiver em outro endereço HTTPS. Em um emulador Android, use `10.0.2.2` para acessar o computador host. Não coloque senhas ou chaves em variáveis `EXPO_PUBLIC_*`.
+
+Atualizações da interface web publicada no servidor aparecem na WebView ao reabri-la. Alterações nas telas nativas, permissões ou dependências exigem uma nova compilação e instalação do app Android.
 
 ```bash
 cp mobile/.env.example mobile/.env

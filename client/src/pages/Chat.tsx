@@ -439,15 +439,16 @@ export default function Chat() {
         </div>
       ) : null}
 
-      <MobileNav
-        account={user}
-        unreadTotal={unreadQuery.data ?? 0}
-        notificationCount={notificationCount}
-        chatOpen={mobileChat}
-        onNewChat={() => setNewChatOpen(true)}
-        onOpenNotifications={() => setNotificationsOpen(true)}
-        onOpenProfile={() => setProfileOpen(true)}
-      />
+      {!mobileChat ? (
+        <MobileNav
+          account={user}
+          unreadTotal={unreadQuery.data ?? 0}
+          notificationCount={notificationCount}
+          onNewChat={() => setNewChatOpen(true)}
+          onOpenNotifications={() => setNotificationsOpen(true)}
+          onOpenProfile={() => setProfileOpen(true)}
+        />
+      ) : null}
 
       <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onStarted={id => { openConversation(id); refreshChat(); }} />
       <CreateConversationDialog

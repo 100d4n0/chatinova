@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, BackHandler, PermissionsAndroid, Platform, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
 import { WebView, type WebViewNavigation } from "react-native-webview";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { apiHost, getApiConfig } from "../lib/config";
 import { readToken } from "../lib/api";
 import { colors } from "../components/ui";
@@ -14,6 +15,7 @@ import { colors } from "../components/ui";
 export default function WebAppScreen() {
   const [token, setToken] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const insets = useSafeAreaInsets();
   const config = getApiConfig();
   const origin = config.url ? `${config.url.replace(/\/api\/trpc$/, "")}` : "";
   // O servidor configurado já serve o cliente web completo em /. Assim, o APK
@@ -80,7 +82,7 @@ export default function WebAppScreen() {
   };
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       {!loaded ? <View style={styles.loading}><ActivityIndicator color={colors.cyan} size="large" /></View> : null}
       <WebView
         source={source}

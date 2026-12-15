@@ -142,7 +142,10 @@ export function MessageBubble({
   const playbackRates = [1, 1.5, 2] as const;
   const playbackRate = playbackRates[playbackRateIndex];
   const fileUrl = attachmentUrl(message);
-  const media = useAuthenticatedMedia(fileUrl, Boolean(message.attachmentMime && message.kind !== "file"));
+  // Imagens continuam usando Blob para proteger o conteúdo. Vídeo e áudio usam
+  // a URL assinada diretamente, pois o WebView Android pode deixar fetch+Blob
+  // preso em “Carregando” e não iniciar o pipeline de mídia nativo.
+  const media = useAuthenticatedMedia(fileUrl, Boolean(message.attachmentMime && message.kind === "image"));
   if (message.kind === "system") {
     return (
       <div className="flex justify-center py-1">
@@ -209,29 +212,17 @@ export function MessageBubble({
               ) : null}
 
               {message.kind === "video" && message.attachmentMime ? (
-                media.objectUrl ? (
-                  <video
-                    src={media.objectUrl}
-                    controls
-                    preload="metadata"
-                    className="mb-1.5 max-h-72 w-full max-w-sm rounded-xl border border-white/10"
-                  />
-                ) : (
-                  <div className="mb-1.5 rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-[11px] text-muted-foreground">
-                    {media.failed ? "Não foi possível carregar o vídeo" : "Carregando vídeo…"}
-                  </div>
-                )
+                <video
+                  src={fileUrl}
+                  controls
+                  preload="none"
+                  className="mb-1.5 max-h-72 w-full max-w-sm rounded-xl border border-white/10"
+                />
               ) : null}
 
               {message.kind === "audio" && message.attachmentMime ? (
                 <div className="mb-1 flex items-center gap-2">
-                  {media.objectUrl ? (
-                    <audio ref={audioRef} src={media.objectUrl} controls preload="metadata" className="h-9 max-w-[240px]" />
-                  ) : (
-                    <span className="text-[11px] text-muted-foreground">
-                      {media.failed ? "Não foi possível carregar o áudio" : "Carregando áudio…"}
-                    </span>
-                  )}
+                  <audio ref={audioRef} src={fileUrl} controls preload="none" className="h-9 max-w-[240px]" />
                   <button
                     type="button"
                     onClick={() => {

@@ -162,7 +162,7 @@ export default function WebAppScreen() {
         >
           <Text style={styles.backText}>‹</Text>
         </Pressable>
-        <Text style={styles.title}>Versão Web</Text>
+        <Text style={styles.title}>NexoChat</Text>
         <View style={styles.headerSpacer} />
       </View>
 

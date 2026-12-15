@@ -141,6 +141,7 @@ services:
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Defina LIVEKIT_API_SECRET no .env}
       # Assina os tokens curtos de anexo; sem ela o servidor usa um segredo efêmero.
       SESSION_SECRET: ${SESSION_SECRET:-}
+      ADMIN_SETTINGS_ENCRYPTION_KEY: ${ADMIN_SETTINGS_ENCRYPTION_KEY:-}
       # "lax" para domínio próprio; "none" só em previews incorporados cross-site.
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
       # Telefone E.164 opcional para indicar o admin de bootstrap.
@@ -152,6 +153,7 @@ services:
       SMS_GATEWAY_URL: ${SMS_GATEWAY_URL:-}
       SMS_GATEWAY_API_KEY: ${SMS_GATEWAY_API_KEY:-}
       OTP_CODE_SECRET: ${OTP_CODE_SECRET:-}
+      MOBILE_API_URL: ${MOBILE_API_URL:-}
       APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no .env}
       APP_ORIGIN: ${APP_ORIGIN:-https://${APP_DOMAIN}}
       ALLOW_INSECURE_LOCAL_HTTP: ${ALLOW_INSECURE_LOCAL_HTTP:-false}

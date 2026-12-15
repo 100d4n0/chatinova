@@ -514,3 +514,13 @@ export const otpChallenges = mysqlTable(
   },
   table => [index("otp_challenges_expiry_idx").on(table.expiresAt)]
 );
+
+/** Configuração operacional global; segredos SMS são cifrados no servidor antes de persistir. */
+export const appSettings = mysqlTable("app_settings", {
+  id: int("id").primaryKey().default(1),
+  mobileApiUrl: varchar("mobileApiUrl", { length: 2048 }),
+  smsGatewayUrl: varchar("smsGatewayUrl", { length: 2048 }),
+  smsGatewayApiKeyEncrypted: text("smsGatewayApiKeyEncrypted"),
+  updatedBy: int("updatedBy"),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});

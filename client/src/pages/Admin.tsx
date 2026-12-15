@@ -7,6 +7,8 @@ import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import {
   ArrowLeft,
+  Globe,
+  KeyRound,
   Loader2,
   Radio,
   Search,
@@ -15,7 +17,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   Area,
@@ -47,6 +49,17 @@ export default function Admin() {
     enabled: Boolean(user?.role === "admin"),
     refetchInterval: 15000,
   });
+  const settingsQuery = trpc.admin.settings.useQuery(undefined, {
+    enabled: Boolean(user?.role === "admin"),
+  });
+  const [mobileApiUrl, setMobileApiUrl] = useState("");
+  const [smsGatewayUrl, setSmsGatewayUrl] = useState("");
+  const [smsApiKey, setSmsApiKey] = useState("");
+  useEffect(() => {
+    if (!settingsQuery.data) return;
+    setMobileApiUrl(settingsQuery.data.mobileApiUrl);
+    setSmsGatewayUrl(settingsQuery.data.smsGatewayUrl);
+  }, [settingsQuery.data]);
   const setRole = trpc.admin.setRole.useMutation({
     onSuccess: () => {
       usersQuery.refetch();
@@ -70,6 +83,29 @@ export default function Admin() {
     },
     onError: error => toast.error(error.message),
   });
+  const updateSettings = trpc.admin.updateSettings.useMutation({
+    onSuccess: async () => {
+      setSmsApiKey("");
+      await settingsQuery.refetch();
+      toast.success("Configurações salvas com segurança");
+    },
+    onError: error => toast.error(error.message),
+  });
+
+  const saveSettings = () => {
+    const current = settingsQuery.data;
+    const payload: {
+      mobileApiUrl: string;
+      smsGatewayUrl?: string;
+      smsApiKey?: string;
+    } = { mobileApiUrl: mobileApiUrl.trim() };
+    const gatewayChanged = smsGatewayUrl.trim() !== (current?.smsGatewayUrl ?? "");
+    if (gatewayChanged || smsApiKey.trim()) {
+      payload.smsGatewayUrl = smsGatewayUrl.trim();
+      if (smsApiKey.trim()) payload.smsApiKey = smsApiKey.trim();
+    }
+    updateSettings.mutate(payload);
+  };
 
   const filteredUsers = useMemo(() => {
     const term = query.trim().toLowerCase();
@@ -172,6 +208,100 @@ export default function Admin() {
             hint={`${m?.directs ?? 0} conversas diretas`}
             icon={<Radio className="h-4 w-4" />}
           />
+        </section>
+
+        <section className="glass rounded-2xl p-4 sm:p-5">
+          <div className="mb-4">
+            <h2 className="text-[13.5px] font-semibold">Configuração do aplicativo e SMS</h2>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Defina a URL global usada por celulares e o gateway que envia os códigos de login.
+            </p>
+          </div>
+          {settingsQuery.isLoading ? (
+            <div className="flex items-center gap-2 py-5 text-[12px] text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" /> Carregando configuração...
+            </div>
+          ) : settingsQuery.isError ? (
+            <p className="rounded-xl border border-red-300/15 bg-red-400/5 p-3 text-[12px] text-red-100">
+              Não foi possível carregar as configurações. Confira se a migration de configurações foi aplicada.
+            </p>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              <label className="block space-y-1.5">
+                <span className="flex items-center gap-2 text-[11px] font-medium text-cyan-100">
+                  <Globe className="h-3.5 w-3.5" /> URL da API móvel
+                </span>
+                <Input
+                  type="url"
+                  value={mobileApiUrl}
+                  onChange={event => setMobileApiUrl(event.target.value)}
+                  placeholder="https://chat.seudominio.com/api/trpc"
+                  autoComplete="url"
+                  className="h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
+                />
+                <span className="block text-[10.5px] leading-relaxed text-muted-foreground">
+                  Deve terminar em /api/trpc. Celulares já conectados sincronizam ao abrir o app; uma instalação sem endereço inicial ainda precisa ser configurada uma vez.
+                </span>
+              </label>
+
+              <div className="space-y-3">
+                <label className="block space-y-1.5">
+                  <span className="flex items-center gap-2 text-[11px] font-medium text-cyan-100">
+                    <KeyRound className="h-3.5 w-3.5" /> URL-base do gateway SMS
+                  </span>
+                  <Input
+                    type="url"
+                    value={smsGatewayUrl}
+                    onChange={event => setSmsGatewayUrl(event.target.value)}
+                    placeholder="https://sms.seudominio.com"
+                    autoComplete="url"
+                    className="h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
+                  />
+                </label>
+                <label className="block space-y-1.5">
+                  <span className="text-[11px] font-medium text-cyan-100">API key do gateway</span>
+                  <Input
+                    type="password"
+                    value={smsApiKey}
+                    onChange={event => setSmsApiKey(event.target.value)}
+                    placeholder={settingsQuery.data?.smsApiKeyConfigured ? "Chave configurada; deixe em branco para manter" : "Informe a API key"}
+                    autoComplete="new-password"
+                    disabled={!settingsQuery.data?.secretStorageReady}
+                    className="h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
+                  />
+                  <span className="block text-[10.5px] leading-relaxed text-muted-foreground">
+                    {settingsQuery.data?.smsApiKeyConfigured
+                      ? `Chave ativa (${settingsQuery.data.smsApiKeySource === "admin" ? "salva no servidor" : "variável de ambiente"}); o valor nunca é exibido novamente.`
+                      : "Nenhuma chave SMS configurada."}{" "}
+                    A chave digitada é cifrada no servidor e não volta ao navegador.
+                  </span>
+                  {!settingsQuery.data?.secretStorageReady ? (
+                    <span className="block text-[10.5px] text-amber-100">
+                      Armazenamento seguro indisponível: configure ADMIN_SETTINGS_ENCRYPTION_KEY ou um segredo estável do servidor.
+                    </span>
+                  ) : null}
+                </label>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button
+                    onClick={saveSettings}
+                    disabled={updateSettings.isPending || settingsQuery.isLoading}
+                    className="h-9 bg-cyan-400/15 text-[11.5px] text-cyan-50 hover:bg-cyan-400/25"
+                  >
+                    {updateSettings.isPending ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : null}
+                    Salvar configurações
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => updateSettings.mutate({ mobileApiUrl: mobileApiUrl.trim(), useEnvironmentSms: true })}
+                    disabled={updateSettings.isPending}
+                    className="h-9 border-cyan-200/15 text-[11.5px] text-cyan-100"
+                  >
+                    Voltar gateway ao .env
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
 
         <section className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">

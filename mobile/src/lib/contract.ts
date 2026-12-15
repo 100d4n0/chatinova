@@ -141,6 +141,9 @@ const username = z
   .regex(/^[a-z0-9._]+$/);
 
 export const mobileContract = t.router({
+  clientConfig: t.router({
+    getMobileApiUrl: query(z.void(), z.string().nullable()),
+  }),
   auth: t.router({
     me: query(z.void(), account.nullable()),
     requestOtp: mutation(

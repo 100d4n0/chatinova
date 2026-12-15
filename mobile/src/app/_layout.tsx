@@ -8,9 +8,9 @@ import Constants from "expo-constants";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { readToken, setUnauthorizedHandler, trpc, writeToken } from "../lib/api";
+import { clearPendingOtp, readToken, setUnauthorizedHandler, trpc, writeToken } from "../lib/api";
 import { getApiConfig, parseApiUrl, setApiConfig } from "../lib/config";
-import { readServerUrl } from "../lib/settings";
+import { applyGlobalServerUrl, readServerUrl } from "../lib/settings";
 import { ServerForm } from "../components/ServerForm";
 import { colors } from "../components/ui";
 
@@ -78,7 +78,7 @@ function ServerSetup({
         initialValue={initialValue}
         initialError={initialError}
         title="Conectar ao servidor"
-        description="Informe o endereço público do seu ChatInova. Ele precisa terminar em /api/trpc. Esse valor fica salvo neste aparelho."
+        description="Informe o endereço inicial do seu ChatInova, terminado em /api/trpc. Depois que conectar, o app consulta a URL global definida pelo admin; se o servidor ficar inacessível, este endereço salvo continua como ponto de partida."
         onConfigured={onConfigured}
       />
     </ScrollView>
@@ -120,6 +120,41 @@ function Navigator() {
       active = false;
     };
   }, []);
+
+  // A URL central só pode ser descoberta por um servidor bootstrap já alcançável.
+  // Em troca de origem, descarte a sessão antes de qualquer chamada ao novo host.
+  useEffect(() => {
+    if (!ready || !configured || !getApiConfig().url || Platform.OS === "web") return;
+    let active = true;
+    void (async () => {
+      try {
+        const announced = await trpc.clientConfig.getMobileApiUrl.query();
+        if (!active || !announced) return;
+        const next = parseApiUrl(announced);
+        const previousUrl = getApiConfig().url;
+        if (!next.url || !previousUrl || next.url === previousUrl) return;
+
+        if (new URL(previousUrl).origin !== new URL(next.url).origin) {
+          const pushToken = await SecureStore.getItemAsync(PUSH_TOKEN_KEY).catch(() => null);
+          if (pushToken) {
+            await trpc.notifications.unregisterPushDevice.mutate({ token: pushToken }).catch(() => {});
+            await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY).catch(() => {});
+          }
+          await clearPendingOtp();
+          await writeToken(null);
+          if (!active) return;
+          setTokenState(null);
+          queryClient.clear();
+        }
+
+        const changed = await applyGlobalServerUrl(next.url);
+        if (changed && active) setInitialServer(next.url);
+      } catch {
+        // Falha de descoberta mantém o servidor local salvo e não interrompe login.
+      }
+    })();
+    return () => { active = false; };
+  }, [ready, configured]);
 
   const setToken = useCallback(async (next: string | null) => {
     if (!next) {

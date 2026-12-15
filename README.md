@@ -73,6 +73,8 @@ O diretório `mobile/` contém o app Android Expo/React Native. Cadastro, login 
 
 Configure `EXPO_PUBLIC_API_URL` em `mobile/.env` com o endereço HTTPS do backend, por exemplo `https://chat.seudominio.com/api/trpc`. A interface WebView usa a origem dessa URL por padrão; defina `EXPO_PUBLIC_WEB_UI_URL` se ela estiver em outro endereço HTTPS. Em um emulador Android, use `10.0.2.2` para acessar o computador host. Não coloque senhas ou chaves em variáveis `EXPO_PUBLIC_*`.
 
+Administradores também podem definir a URL tRPC global dos celulares em **Painel da empresa → Configuração do aplicativo e SMS**. Um app instalado consulta essa URL ao abrir, usando o servidor que já conhece; uma instalação nova ainda precisa de uma URL de bootstrap no build ou informada uma vez na tela Servidor. Se a origem mudar, o app encerra a sessão anterior antes de conectar ao novo host. Para gravar a chave do gateway SMS pelo painel, use HTTPS e mantenha estável `ADMIN_SETTINGS_ENCRYPTION_KEY` (ou `SESSION_SECRET`/`MANUS_JWT_SECRET` como fallback); a chave é cifrada no servidor, nunca retornada à interface. As variáveis legadas `SMS_GATEWAY_URL` e `SMS_GATEWAY_API_KEY` continuam como fallback. A migration `0022_admin_mobile_gateway_settings.sql` deve ser aplicada ao banco antes de usar essas opções.
+
 Atualizações da interface web publicada no servidor aparecem na WebView ao reabri-la. Alterações nas telas nativas, permissões ou dependências exigem uma nova compilação e instalação do app Android.
 
 ```bash

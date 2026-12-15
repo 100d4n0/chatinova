@@ -25,7 +25,7 @@ export default function SettingsScreen() {
 
         <ServerForm
           title="Servidor"
-          description="Ao trocar de servidor a sessão atual é encerrada, porque o login pertence ao backend anterior."
+          description="Ao trocar de servidor a sessão atual é encerrada. Se o admin definir outra URL global, o app a aplica na próxima abertura quando ainda conseguir alcançar este servidor."
           submitLabel="Salvar e sair"
           initialValue={getApiConfig().url ?? ""}
           onConfigured={() => {

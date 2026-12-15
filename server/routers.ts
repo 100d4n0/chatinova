@@ -100,6 +100,7 @@ function clientIp(req: { ip?: string; headers: Record<string, unknown> }): strin
 }
 import { authRouter } from "./auth/router";
 import { systemRouter } from "./_core/systemRouter";
+import { getAdminSettings, getMobileApiUrl, updateAdminSettings } from "./admin/settings";
 import {
   adminProcedure,
   protectedProcedure,
@@ -693,10 +694,23 @@ const notificationsRouter = router({
     .mutation(({ input, ctx }) => unregisterPushDevice(ctx.user.id, input.token)),
 });
 
+const clientConfigRouter = router({
+  getMobileApiUrl: publicProcedure.query(() => getMobileApiUrl()),
+});
+
 const adminRouter = router({
   metrics: adminProcedure.query(() => adminMetrics()),
   audit: adminProcedure.query(() => adminListAudit()),
   users: adminProcedure.query(() => adminListUsers()),
+  settings: adminProcedure.query(() => getAdminSettings()),
+  updateSettings: adminProcedure
+    .input(z.object({
+      mobileApiUrl: z.string().trim().max(2048).optional(),
+      smsGatewayUrl: z.string().trim().max(2048).optional(),
+      smsApiKey: z.string().max(4096).optional(),
+      useEnvironmentSms: z.boolean().optional(),
+    }))
+    .mutation(({ input, ctx }) => updateAdminSettings(ctx.user!.id, input)),
   setRole: adminProcedure
     .input(
       z.object({
@@ -717,6 +731,7 @@ const adminRouter = router({
 
 export const appRouter = router({
   system: systemRouter,
+  clientConfig: clientConfigRouter,
   auth: authRouter,
   chat: chatRouter,
   topics: topicsRouter,

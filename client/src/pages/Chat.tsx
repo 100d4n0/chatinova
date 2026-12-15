@@ -439,7 +439,7 @@ export default function Chat() {
         </div>
       ) : null}
 
-      {!mobileChat ? (
+      {!mobileChat && !activeId ? (
         <MobileNav
           account={user}
           unreadTotal={unreadQuery.data ?? 0}

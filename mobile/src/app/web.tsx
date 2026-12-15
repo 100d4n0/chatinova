@@ -149,22 +149,7 @@ export default function WebAppScreen() {
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <Pressable
-          onPress={() =>
-            router.canGoBack()
-              ? router.back()
-              : router.replace("/conversations")
-          }
-          accessibilityRole="button"
-          accessibilityLabel="Voltar para o app nativo"
-          style={styles.backButton}
-        >
-          <Text style={styles.backText}>‹</Text>
-        </Pressable>
-        <Text style={styles.title}>NexoChat</Text>
-        <View style={styles.headerSpacer} />
-      </View>
+      <View style={styles.header} />
 
       {!tokenReady ? (
         <View style={styles.center}>
@@ -264,22 +249,10 @@ export default function WebAppScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   header: {
-    height: 54,
-    flexDirection: "row",
-    alignItems: "center",
+    height: 1,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
-    paddingHorizontal: 12,
   },
-  backButton: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  backText: { color: colors.cyan, fontSize: 34, lineHeight: 38 },
-  title: { color: colors.text, fontSize: 16, fontWeight: "700" },
-  headerSpacer: { flex: 1 },
   webContainer: { flex: 1 },
   webView: { flex: 1, backgroundColor: colors.bg },
   loading: {

@@ -19,7 +19,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: "NexoChat",
     slug: "nexochat-mobile",
     scheme: "nexochat",
-    version: process.env.EXPO_APP_VERSION ?? "0.8.5",
+    version: process.env.EXPO_APP_VERSION ?? "0.8.6",
     orientation: "portrait",
     userInterfaceStyle: "light",
     icon: "./assets/icon.png",
@@ -46,7 +46,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ],
     android: {
       package: "com.nexochat.mobile",
-      versionCode: Number(process.env.EXPO_ANDROID_VERSION_CODE ?? "203"),
+      versionCode: Number(process.env.EXPO_ANDROID_VERSION_CODE ?? "204"),
       adaptiveIcon: {
         foregroundImage: "./assets/adaptive-icon.png",
         backgroundColor: "#008069",

@@ -344,10 +344,9 @@ export function MessageBubble({
             ))}
           </div>
         ) : null}
-      </div>
 
-      {!message.deleted ? (
-        <div className="flex items-center opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+        {!message.deleted ? (
+          <div className={cn("mt-1 flex w-full items-center", own ? "justify-end" : "justify-start")}>
           <div className="flex items-center gap-0.5 rounded-full border border-white/10 bg-[#0c2038]/90 px-1 py-0.5 shadow-lg">
             <button
               type="button"
@@ -412,8 +411,9 @@ export function MessageBubble({
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-        </div>
-      ) : null}
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }

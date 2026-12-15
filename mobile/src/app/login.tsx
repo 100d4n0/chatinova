@@ -9,9 +9,7 @@ import {
   View,
 } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { router } from "expo-router";
-import { api } from "../lib/api";
-import { apiHost } from "../lib/config";
+import { api, clearPendingOtp, readPendingOtp, writePendingOtp } from "../lib/api";
 import { toAppError } from "../lib/errors";
 import { useSession } from "./_layout";
 import { colors, Page } from "../components/ui";
@@ -27,6 +25,19 @@ export default function LoginScreen() {
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void readPendingOtp().then(pending => {
+      if (!active || !pending) return;
+      setPhone(pending.phone);
+      setStage("code");
+      setCooldown(Math.max(0, Math.ceil((pending.cooldownUntil - Date.now()) / 1000)));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -47,13 +58,16 @@ export default function LoginScreen() {
     }
     setBusy(true);
     setError("");
+    await writePendingOtp(value);
     try {
       const result = await api.requestOtp(value);
       setPhone(value);
       setCode("");
       setStage("code");
       setCooldown(result.retryAfterSeconds || 0);
+      await writePendingOtp(value, Date.now() + (result.retryAfterSeconds || 0) * 1000);
     } catch (e) {
+      await clearPendingOtp();
       setError(toAppError(e).message);
     } finally {
       setBusy(false);
@@ -73,6 +87,7 @@ export default function LoginScreen() {
     setError("");
     try {
       const result = await api.verifyOtp(phone, code, name.trim() || undefined);
+      await clearPendingOtp();
       await setToken(result.token);
     } catch (e) {
       setError(toAppError(e).message);
@@ -432,6 +447,7 @@ export default function LoginScreen() {
                       accessibilityRole="button"
                       onPress={() => {
                         setStage("phone");
+                        void clearPendingOtp();
                         setCode("");
                         setName("");
                         setCooldown(0);
@@ -501,19 +517,6 @@ export default function LoginScreen() {
               mensagens ficam no banco do projeto e os anexos em armazenamento
               privado.
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => router.push("/settings")}
-              hitSlop={8}
-              style={{ alignSelf: "center", marginTop: 13, padding: 4 }}
-            >
-              <Text style={{ color: colors.muted, fontSize: 11 }}>
-                Servidor:{" "}
-                <Text style={{ color: colors.cyan }}>
-                  {apiHost() || "não configurado"}
-                </Text>
-              </Text>
-            </Pressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>

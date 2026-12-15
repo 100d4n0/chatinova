@@ -15,7 +15,7 @@ import {
   Timer,
   Trash2,
 } from "lucide-react";
-import { Fragment, type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,6 +41,42 @@ type MessageBubbleProps = {
 };
 
 const URL_REGEX = /(https?:\/\/[^\s]+)/g;
+
+function useAuthenticatedMedia(url: string, enabled: boolean) {
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) {
+      setObjectUrl(null);
+      setFailed(false);
+      return;
+    }
+    let active = true;
+    let createdUrl: string | null = null;
+    setObjectUrl(null);
+    setFailed(false);
+    fetch(url, { credentials: "include", cache: "no-store" })
+      .then(response => {
+        if (!response.ok) throw new Error(`media-${response.status}`);
+        return response.blob();
+      })
+      .then(blob => {
+        if (!active) return;
+        createdUrl = URL.createObjectURL(blob);
+        setObjectUrl(createdUrl);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+      if (createdUrl) URL.revokeObjectURL(createdUrl);
+    };
+  }, [url, enabled]);
+
+  return { objectUrl, failed };
+}
 
 function renderText(text: string, searchTerm?: string): ReactNode {
   const term = searchTerm?.trim();
@@ -105,6 +141,8 @@ export function MessageBubble({
   const [playbackRateIndex, setPlaybackRateIndex] = useState(0);
   const playbackRates = [1, 1.5, 2] as const;
   const playbackRate = playbackRates[playbackRateIndex];
+  const fileUrl = attachmentUrl(message);
+  const media = useAuthenticatedMedia(fileUrl, Boolean(message.attachmentMime && message.kind !== "file"));
   if (message.kind === "system") {
     return (
       <div className="flex justify-center py-1">
@@ -116,8 +154,6 @@ export function MessageBubble({
   }
 
   const own = message.mine;
-  const fileUrl = attachmentUrl(message);
-
   return (
     <div className={cn("group flex w-full gap-2", own ? "flex-row-reverse" : "flex-row")}>
       <div className={cn("flex max-w-[86%] flex-col sm:max-w-[72%]", own ? "items-end" : "items-start")}>
@@ -157,28 +193,45 @@ export function MessageBubble({
           ) : (
             <>
               {message.kind === "image" && message.attachmentMime ? (
-                <a href={fileUrl} target="_blank" rel="noreferrer" className="block">
-                  <img
-                    src={fileUrl}
-                    alt={message.body || "Imagem enviada"}
-                    className="mb-1.5 max-h-72 w-auto max-w-full rounded-xl border border-white/10 object-cover"
-                    loading="lazy"
-                  />
-                </a>
+                media.objectUrl ? (
+                  <a href={media.objectUrl} target="_blank" rel="noreferrer" className="block">
+                    <img
+                      src={media.objectUrl}
+                      alt={message.body || "Imagem enviada"}
+                      className="mb-1.5 max-h-72 w-auto max-w-full rounded-xl border border-white/10 object-cover"
+                    />
+                  </a>
+                ) : (
+                  <div className="mb-1.5 rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-[11px] text-muted-foreground">
+                    {media.failed ? "Não foi possível carregar a imagem" : "Carregando imagem…"}
+                  </div>
+                )
               ) : null}
 
               {message.kind === "video" && message.attachmentMime ? (
-                <video
-                  src={fileUrl}
-                  controls
-                  preload="none"
-                  className="mb-1.5 max-h-72 w-full max-w-sm rounded-xl border border-white/10"
-                />
+                media.objectUrl ? (
+                  <video
+                    src={media.objectUrl}
+                    controls
+                    preload="metadata"
+                    className="mb-1.5 max-h-72 w-full max-w-sm rounded-xl border border-white/10"
+                  />
+                ) : (
+                  <div className="mb-1.5 rounded-xl border border-white/10 bg-black/15 px-3 py-2 text-[11px] text-muted-foreground">
+                    {media.failed ? "Não foi possível carregar o vídeo" : "Carregando vídeo…"}
+                  </div>
+                )
               ) : null}
 
               {message.kind === "audio" && message.attachmentMime ? (
                 <div className="mb-1 flex items-center gap-2">
-                  <audio ref={audioRef} src={fileUrl} controls preload="none" className="h-9 max-w-[240px]" />
+                  {media.objectUrl ? (
+                    <audio ref={audioRef} src={media.objectUrl} controls preload="metadata" className="h-9 max-w-[240px]" />
+                  ) : (
+                    <span className="text-[11px] text-muted-foreground">
+                      {media.failed ? "Não foi possível carregar o áudio" : "Carregando áudio…"}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => {

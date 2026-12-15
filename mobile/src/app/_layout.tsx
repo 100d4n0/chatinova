@@ -234,7 +234,8 @@ function Navigator() {
           tag_name?: string;
           assets?: { name?: string; browser_download_url?: string }[];
         };
-        const latest = (release.tag_name ?? "").replace(/^v/i, "").split(".").map(Number);
+        const versionMatch = (release.tag_name ?? "").match(/(\d+)\.(\d+)\.(\d+)/);
+        const latest = versionMatch ? versionMatch.slice(1).map(Number) : [];
         const current = String(Constants.expoConfig?.version ?? "0.0.0").split(".").map(Number);
         const newer = latest.length >= 2 && latest.some((part, index) => part > (current[index] ?? 0));
         const apk = release.assets?.find(asset => asset.name?.endsWith(".apk"))?.browser_download_url;

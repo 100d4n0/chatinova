@@ -22,17 +22,17 @@ jobs:
       - name: Baixar código
         uses: actions/checkout@v4
 
+      - name: Ativar pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.18.0
+
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: pnpm
           cache-dependency-path: mobile/pnpm-lock.yaml
-
-      - name: Ativar pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10.18.0
 
       - name: Configurar Java
         uses: actions/setup-java@v4

@@ -14,7 +14,7 @@ import * as SecureStore from "expo-secure-store";
 import { Page, colors } from "../components/ui";
 import { Avatar } from "../components/Avatar";
 import { StoriesTray } from "../components/StoriesTray";
-import { trpc } from "../lib/api";
+import { clearPendingOtp, trpc } from "../lib/api";
 import { PUSH_TOKEN_KEY, useSession } from "./_layout";
 
 type Folder = { id: number; name: string; conversationIds: number[] };
@@ -94,6 +94,7 @@ export default function ConversationsScreen() {
     try {
       await trpc.auth.logout.mutate();
     } catch {}
+    await clearPendingOtp();
     await setToken(null);
     router.replace("/login");
   };

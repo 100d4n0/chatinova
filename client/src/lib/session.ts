@@ -36,7 +36,7 @@ export function clearSessionToken(): void {
  * navigation in first-party deployments.
  */
 export function attachmentUrl(message: { id: number; fileToken?: string | null }): string {
-  const base = `/api/files/${message.id}`;
+  const base = `${getServerOrigin()}/api/files/${message.id}`;
   return message.fileToken ? `${base}?ft=${encodeURIComponent(message.fileToken)}` : base;
 }
 

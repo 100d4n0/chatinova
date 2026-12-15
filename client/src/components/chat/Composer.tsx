@@ -346,32 +346,32 @@ export function Composer({
               <Paperclip className="h-5 w-5" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="border-cyan-200/15 bg-[#0c2038]">
-            <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-              <FileText className="mr-2 h-4 w-4" /> Documento
+          <DropdownMenuContent align="end" className="grid w-[280px] grid-cols-3 gap-1.5 border-cyan-200/15 bg-[#0c2038] p-2">
+            <DropdownMenuItem onClick={() => fileInputRef.current?.click()} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
+              <FileText className="h-9 w-9 rounded-full bg-sky-500/20 p-2 text-sky-300" /> Documento
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => stickerInputRef.current?.click()}>
-              <ImageIcon className="mr-2 h-4 w-4" /> Galeria
+            <DropdownMenuItem onClick={() => stickerInputRef.current?.click()} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
+              <ImageIcon className="h-9 w-9 rounded-full bg-violet-500/20 p-2 text-violet-300" /> Galeria
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => cameraInputRef.current?.click()}>
-              <Camera className="mr-2 h-4 w-4" /> Câmera
+            <DropdownMenuItem onClick={() => cameraInputRef.current?.click()} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
+              <Camera className="h-9 w-9 rounded-full bg-rose-500/20 p-2 text-rose-300" /> Câmera
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void startRecording()}>
-              <Mic className="mr-2 h-4 w-4" /> Áudio
+            <DropdownMenuItem onClick={() => void startRecording()} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
+              <Mic className="h-9 w-9 rounded-full bg-emerald-500/20 p-2 text-emerald-300" /> Áudio
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setLocationOpen(true)}>
-              <MapPin className="mr-2 h-4 w-4" /> Localização ao vivo
+            <DropdownMenuItem onClick={() => setLocationOpen(true)} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
+              <MapPin className="h-9 w-9 rounded-full bg-amber-500/20 p-2 text-amber-300" /> Localização
             </DropdownMenuItem>
             {allowPolls ? (
-              <DropdownMenuItem onClick={() => setPollOpen(true)}>
-                <span className="mr-2 w-4 text-center text-[10px] font-bold">ENQ</span> Enquete
+              <DropdownMenuItem onClick={() => setPollOpen(true)} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-cyan-500/20 text-[10px] font-bold text-cyan-300">ENQ</span> Enquete
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem onClick={() => setTemporaryOpen(true)}>
-              <Timer className="mr-2 h-4 w-4" /> Mensagens temporárias
+            <DropdownMenuItem onClick={() => setTemporaryOpen(true)} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
+              <Timer className="h-9 w-9 rounded-full bg-orange-500/20 p-2 text-orange-300" /> Temporárias
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setScheduleOpen(true)}>
-              <Clock3 className="mr-2 h-4 w-4" /> Agendar mensagem ({scheduledMessages.length})
+            <DropdownMenuItem onClick={() => setScheduleOpen(true)} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
+              <Clock3 className="h-9 w-9 rounded-full bg-indigo-500/20 p-2 text-indigo-300" /> Agendar ({scheduledMessages.length})
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

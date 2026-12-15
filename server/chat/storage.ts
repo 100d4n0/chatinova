@@ -14,20 +14,17 @@ export const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
 const PREVIEW_AVATAR_DIR = join(tmpdir(), "chatinova-preview-avatars");
 const PREVIEW_STORY_DIR = join(tmpdir(), "chatinova-preview-stories");
 const PREVIEW_CHAT_DIR = join(tmpdir(), "chatinova-preview-chat");
-const ALLOWED_MIME_PREFIXES = ["image/", "video/", "audio/"];
-const ALLOWED_MIME_EXACT = new Set([
-  "application/pdf", "application/zip", "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "text/plain", "text/csv",
-]);
 
 export function isAllowedMime(mime: string): boolean {
   const value = mime.toLowerCase();
-  return ALLOWED_MIME_PREFIXES.some(prefix => value.startsWith(prefix)) || ALLOWED_MIME_EXACT.has(value);
+  // Conversas aceitam qualquer tipo de arquivo. O MIME pode ser desconhecido
+  // no navegador (application/octet-stream); autenticação e limite de tamanho
+  // continuam sendo aplicados pela rota de upload.
+  return value.length > 0 && value.length <= 120 && !/[\r\n]/.test(value);
 }
 
 export function safeExtension(fileName: string, mime: string): string {
-  const fromName = /\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1]?.toLowerCase();
+  const fromName = /\.([a-z0-9][a-z0-9._-]{0,31})$/i.exec(fileName)?.[1]?.toLowerCase();
   if (fromName) return fromName;
   const normalizedMime = normalizeAudioMimeType(mime);
   const map: Record<string, string> = {
@@ -60,7 +57,7 @@ export function chatAttachmentKey(conversationId: number, fileName: string, mime
   return `private/chat/${conversationId}/${Date.now()}-${randomBytes(8).toString("hex")}.${safeExtension(fileName, mime)}`;
 }
 
-const CHAT_ATTACHMENT_KEY = /^private\/chat\/(\d+)\/\d{10,}-[a-f0-9]{16}\.[a-z0-9]{1,8}$/;
+const CHAT_ATTACHMENT_KEY = /^private\/chat\/(\d+)\/\d{10,}-[a-f0-9]{16}\.[a-z0-9][a-z0-9._-]{0,31}$/;
 
 /**
  * A message may only reference an attachment key generated for its own

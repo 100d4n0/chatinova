@@ -53,29 +53,30 @@ function useAuthenticatedMedia(url: string, enabled: boolean) {
       return;
     }
     let active = true;
+    let createdObjectUrl: string | null = null;
     setObjectUrl(null);
     setFailed(false);
-    const downloadUrl = `${url}${url.includes("?") ? "&" : "?"}url=1`;
     const token = getSessionToken();
-    fetch(downloadUrl, {
+    fetch(url, {
       credentials: "include",
       cache: "no-store",
       headers: token ? { "x-nexo-token": token } : undefined,
     })
       .then(response => {
         if (!response.ok) throw new Error(`media-${response.status}`);
-        return response.json() as Promise<{ url?: string }>;
+        return response.blob();
       })
-      .then(payload => {
-        if (!payload.url) throw new Error("media-url-missing");
+      .then(blob => {
         if (!active) return;
-        setObjectUrl(payload.url);
+        createdObjectUrl = URL.createObjectURL(blob);
+        setObjectUrl(createdObjectUrl);
       })
       .catch(() => {
         if (active) setFailed(true);
       });
     return () => {
       active = false;
+      if (createdObjectUrl) URL.revokeObjectURL(createdObjectUrl);
     };
   }, [url, enabled]);
 

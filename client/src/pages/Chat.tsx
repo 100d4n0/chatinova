@@ -259,7 +259,10 @@ export default function Chat() {
       ...(activeIsGroup ? { topicId: activeTopicId } : {}),
     });
     setReplyTo(null);
-    refreshChat();
+    await Promise.all([
+      utils.chat.messages.invalidate({ conversationId: activeId }),
+      utils.chat.conversations.invalidate(),
+    ]);
   };
 
   const sendAttachment = (file: File, kind: "image" | "video" | "file") =>

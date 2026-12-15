@@ -13,7 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Clock3, Image as ImageIcon, Loader2, MapPin, Mic, Paperclip, Plus, Send, Square, Timer, Video, X } from "lucide-react";
+import { Camera, Clock3, FileText, Image as ImageIcon, Loader2, MapPin, Mic, Paperclip, Plus, Send, Square, Timer, Video, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -62,6 +62,7 @@ export function Composer({
 }: ComposerProps) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const stickerInputRef = useRef<HTMLInputElement | null>(null);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState<string | null>(null);
@@ -295,7 +296,19 @@ export function Composer({
         <input
           ref={stickerInputRef}
           type="file"
-          accept="image/gif,image/png,image/jpeg,image/webp"
+          accept="image/*,video/*"
+          className="hidden"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            if (file) void handleFile(file);
+            event.currentTarget.value = "";
+          }}
+        />
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*,video/*"
+          capture="environment"
           className="hidden"
           onChange={event => {
             const file = event.target.files?.[0];
@@ -335,17 +348,25 @@ export function Composer({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="border-cyan-200/15 bg-[#0c2038]">
             <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-              <ImageIcon className="mr-2 h-4 w-4" /> Foto ou vídeo
+              <FileText className="mr-2 h-4 w-4" /> Documento
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => stickerInputRef.current?.click()}>
-              <ImageIcon className="mr-2 h-4 w-4" /> Figurinha ou GIF do dispositivo
+              <ImageIcon className="mr-2 h-4 w-4" /> Galeria
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-              <Paperclip className="mr-2 h-4 w-4" /> Documento
+            <DropdownMenuItem onClick={() => cameraInputRef.current?.click()}>
+              <Camera className="mr-2 h-4 w-4" /> Câmera
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => void startRecording()}>
+              <Mic className="mr-2 h-4 w-4" /> Áudio
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setLocationOpen(true)}>
               <MapPin className="mr-2 h-4 w-4" /> Localização ao vivo
             </DropdownMenuItem>
+            {allowPolls ? (
+              <DropdownMenuItem onClick={() => setPollOpen(true)}>
+                <span className="mr-2 w-4 text-center text-[10px] font-bold">ENQ</span> Enquete
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onClick={() => setTemporaryOpen(true)}>
               <Timer className="mr-2 h-4 w-4" /> Mensagens temporárias
             </DropdownMenuItem>

@@ -398,6 +398,13 @@ async function startServer() {
         return;
       }
       if (req.query.url === "1") {
+        if (process.env.NODE_ENV === "development") {
+          const forwardedProto = String(req.headers["x-forwarded-proto"] ?? "").split(",")[0].trim();
+          const origin = `${forwardedProto || req.protocol}://${req.get("host")}`;
+          const tokenQuery = fileToken ? `?ft=${encodeURIComponent(fileToken)}` : "";
+          res.set("Cache-Control", "no-store").json({ url: `${origin}/api/files/${messageId}${tokenQuery}` });
+          return;
+        }
         const url = await presignDownload(message.attachmentKey, Math.min(300, remainingSeconds));
         res.set("Cache-Control", "no-store").json({ url });
         return;

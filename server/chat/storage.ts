@@ -13,6 +13,7 @@ export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 export const MAX_AVATAR_BYTES = 4 * 1024 * 1024;
 const PREVIEW_AVATAR_DIR = join(tmpdir(), "chatinova-preview-avatars");
 const PREVIEW_STORY_DIR = join(tmpdir(), "chatinova-preview-stories");
+const PREVIEW_CHAT_DIR = join(tmpdir(), "chatinova-preview-chat");
 const ALLOWED_MIME_PREFIXES = ["image/", "video/", "audio/"];
 const ALLOWED_MIME_EXACT = new Set([
   "application/pdf", "application/zip", "application/msword",
@@ -178,6 +179,19 @@ export async function presignUpload(
 export async function getAttachmentObject(key: string, range?: string) {
   assertStorageKey(key);
   if (!key.startsWith("private/chat/")) throw new Error("Chave de anexo inválida");
+  if (process.env.NODE_ENV === "development") {
+    const filePath = localChatPath(key);
+    try {
+      const [body, contentType] = await Promise.all([readFile(filePath), readFile(`${filePath}.mime`, "utf8")]);
+      const ranged = range ? applyByteRange(body, range) : { body, contentRange: undefined };
+      return { Body: Readable.from(ranged.body), ContentType: contentType.trim().toLowerCase(), ContentLength: ranged.body.length, ContentRange: ranged.contentRange };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        throw Object.assign(new Error("Anexo não encontrado"), { name: "NoSuchKey", $metadata: { httpStatusCode: 404 } });
+      }
+      throw error;
+    }
+  }
   const { client, bucket } = s3(true);
   return client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: range }));
 }
@@ -193,6 +207,13 @@ export async function putAttachmentObject(
     throw new Error("Tamanho de anexo inválido");
   }
   if (!key.startsWith("private/chat/")) throw new Error("Chave de anexo inválida");
+  if (process.env.NODE_ENV === "development") {
+    const filePath = localChatPath(key);
+    await mkdir(join(PREVIEW_CHAT_DIR, key.split("/")[2]), { recursive: true, mode: 0o700 });
+    await writeFile(filePath, body, { mode: 0o600 });
+    await writeFile(`${filePath}.mime`, mimeType, { mode: 0o600 });
+    return;
+  }
   const { client, bucket } = s3(true);
   await client.send(new PutObjectCommand({
     Bucket: bucket,
@@ -334,6 +355,26 @@ function localStoryPath(key: string): string {
     parts[3] !== basename(parts[3])
   ) throw new Error("Chave de Story inválida");
   return join(PREVIEW_STORY_DIR, parts[2], parts[3]);
+}
+
+function localChatPath(key: string): string {
+  const parts = key.split("/");
+  if (parts.length !== 4 || parts[0] !== "private" || parts[1] !== "chat" || !/^\d+$/.test(parts[2]) || !parts[3] || parts[3] !== basename(parts[3])) {
+    throw new Error("Chave de anexo inválida");
+  }
+  return join(PREVIEW_CHAT_DIR, parts[2], parts[3]);
+}
+
+function applyByteRange(body: Buffer, range: string): { body: Buffer; contentRange?: string } {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!match) return { body };
+  const start = match[1] ? Number(match[1]) : 0;
+  const requestedEnd = match[2] ? Number(match[2]) : body.length - 1;
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(requestedEnd) || start < 0 || start >= body.length || requestedEnd < start) {
+    throw Object.assign(new Error("Faixa inválida"), { $metadata: { httpStatusCode: 416 } });
+  }
+  const end = Math.min(requestedEnd, body.length - 1);
+  return { body: body.subarray(start, end + 1), contentRange: `bytes ${start}-${end}/${body.length}` };
 }
 
 function localAvatarPath(key: string): string {

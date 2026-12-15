@@ -243,6 +243,8 @@ export function Composer({
     }
   };
 
+  const hasText = Boolean(text.trim());
+
   if (readOnly) {
     return (
       <div className="border-t border-cyan-200/10 bg-[#0a1b2f]/80 px-4 py-3 text-center text-[12.5px] text-muted-foreground">
@@ -274,38 +276,6 @@ export function Composer({
             textareaRef.current?.focus();
           }}
         />
-
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label="Anexar arquivo"
-              className="shrink-0 rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200"
-            >
-              <Paperclip className="h-5 w-5" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="border-cyan-200/15 bg-[#0c2038]">
-            <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-              <ImageIcon className="mr-2 h-4 w-4" /> Foto ou vídeo
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => stickerInputRef.current?.click()}>
-              <ImageIcon className="mr-2 h-4 w-4" /> Figurinha ou GIF do dispositivo
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
-              <Paperclip className="mr-2 h-4 w-4" /> Documento
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setLocationOpen(true)}>
-              <MapPin className="mr-2 h-4 w-4" /> Localização ao vivo
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setTemporaryOpen(true)}>
-              <Timer className="mr-2 h-4 w-4" /> Mensagens temporárias
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setScheduleOpen(true)}>
-              <Clock3 className="mr-2 h-4 w-4" /> Agendar mensagem ({scheduledMessages.length})
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
 
         {allowPolls ? (
           <button type="button" onClick={() => setPollOpen(true)} className="rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200" aria-label="Criar enquete">
@@ -353,6 +323,38 @@ export function Composer({
           aria-label="Mensagem"
         />
 
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Anexar arquivo"
+              className="shrink-0 rounded-full p-2 text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200"
+            >
+              <Paperclip className="h-5 w-5" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="border-cyan-200/15 bg-[#0c2038]">
+            <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+              <ImageIcon className="mr-2 h-4 w-4" /> Foto ou vídeo
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => stickerInputRef.current?.click()}>
+              <ImageIcon className="mr-2 h-4 w-4" /> Figurinha ou GIF do dispositivo
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => fileInputRef.current?.click()}>
+              <Paperclip className="mr-2 h-4 w-4" /> Documento
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setLocationOpen(true)}>
+              <MapPin className="mr-2 h-4 w-4" /> Localização ao vivo
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setTemporaryOpen(true)}>
+              <Timer className="mr-2 h-4 w-4" /> Mensagens temporárias
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setScheduleOpen(true)}>
+              <Clock3 className="mr-2 h-4 w-4" /> Agendar mensagem ({scheduledMessages.length})
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
         {recording ? (
           <Button
             type="button"
@@ -364,7 +366,7 @@ export function Composer({
           >
             <Square className="h-4 w-4" />
           </Button>
-        ) : (
+        ) : !hasText ? (
           <button
             type="button"
             onClick={startRecording}
@@ -374,18 +376,18 @@ export function Composer({
           >
             <Mic className="h-5 w-5" />
           </button>
+        ) : (
+          <Button
+            type="button"
+            size="icon"
+            onClick={() => void submit()}
+            disabled={sending}
+            className="h-9 w-9 shrink-0 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300 disabled:opacity-40"
+            aria-label="Enviar mensagem"
+          >
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          </Button>
         )}
-
-        <Button
-          type="button"
-          size="icon"
-          onClick={() => void submit()}
-          disabled={!text.trim() || sending}
-          className="h-9 w-9 shrink-0 rounded-full bg-cyan-400 text-[#04121f] hover:bg-cyan-300 disabled:opacity-40"
-          aria-label="Enviar mensagem"
-        >
-          {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        </Button>
       </div>
 
       <div className="mt-1 flex items-center justify-between px-1 text-[10px] text-muted-foreground">

@@ -54,12 +54,15 @@ function useAuthenticatedMedia(url: string, enabled: boolean) {
     }
     let active = true;
     let createdObjectUrl: string | null = null;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
     setObjectUrl(null);
     setFailed(false);
     const token = getSessionToken();
     fetch(url, {
       credentials: "include",
       cache: "no-store",
+      signal: controller.signal,
       headers: token ? { "x-nexo-token": token } : undefined,
     })
       .then(response => {
@@ -76,6 +79,8 @@ function useAuthenticatedMedia(url: string, enabled: boolean) {
       });
     return () => {
       active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
       if (createdObjectUrl) URL.revokeObjectURL(createdObjectUrl);
     };
   }, [url, enabled]);

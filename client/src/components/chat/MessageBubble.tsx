@@ -1,6 +1,6 @@
 import { EmojiPicker } from "@/components/chat/EmojiPicker";
 import { formatBytes, formatDuration, formatTime, type MessageView } from "@/lib/format";
-import { attachmentUrl, getSessionToken } from "@/lib/session";
+import { attachmentUrl, getServerOrigin, getSessionToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
   CornerUpLeft,
@@ -152,8 +152,10 @@ export function MessageBubble({
   const playbackRates = [1, 1.5, 2] as const;
   const playbackRate = playbackRates[playbackRateIndex];
   const fileUrl = attachmentUrl(message);
-  // Todos os anexos usam a URL assinada do storage, como os Stories.
-  const media = useAuthenticatedMedia(fileUrl, Boolean(message.attachmentMime && message.kind !== "file"));
+  // A consulta de mensagens renova o fileToken periodicamente. Para players,
+  // use uma URL estável e autentique pelo cabeçalho da sessão, evitando reinício.
+  const mediaUrl = `${getServerOrigin()}/api/files/${message.id}`;
+  const media = useAuthenticatedMedia(mediaUrl, Boolean(message.attachmentMime && message.kind !== "file"));
   if (message.kind === "system") {
     return (
       <div className="flex justify-center py-1">

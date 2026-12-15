@@ -164,8 +164,9 @@ function Navigator() {
           ?? Constants.easConfig?.projectId
           ?? process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
         if (!projectId) return;
-        const current = await Notifications.getPermissionsAsync();
-        const permission = current.granted ? current : await Notifications.requestPermissionsAsync();
+        // Não interrompa o fluxo do usuário com um pedido ao abrir o app.
+        // A permissão só deve ser solicitada por uma ação explícita de notificações.
+        const permission = await Notifications.getPermissionsAsync();
         if (!permission.granted || !active) return;
         const nextPushToken = await Notifications.getExpoPushTokenAsync({
           projectId,

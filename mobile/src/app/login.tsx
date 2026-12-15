@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Button, ErrorText, Field, Page, colors } from "../components/ui";
-import { api } from "../lib/api";
+import { api, clearPendingOtp, readPendingOtp, writePendingOtp } from "../lib/api";
 import { apiHost } from "../lib/config";
 import { toAppError } from "../lib/errors";
 import { useSession } from "./_layout";
@@ -18,6 +18,18 @@ export default function LoginScreen() {
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void readPendingOtp().then(pendingPhone => {
+      if (!active || !pendingPhone) return;
+      setPhone(pendingPhone);
+      setStage("code");
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -39,6 +51,7 @@ export default function LoginScreen() {
       setCode("");
       setStage("code");
       setCooldown(result.retryAfterSeconds || 0);
+      await writePendingOtp(value);
     } catch (e) {
       setError(toAppError(e).message);
     } finally {
@@ -59,6 +72,7 @@ export default function LoginScreen() {
     setError("");
     try {
       const result = await api.verifyOtp(phone, code, name.trim() || undefined);
+      await clearPendingOtp();
       await setToken(result.token);
     } catch (e) {
       setError(toAppError(e).message);
@@ -131,8 +145,9 @@ export default function LoginScreen() {
               <Text style={{ color: colors.muted }}>Número incorreto? </Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => {
+                onClick={() => {
                   setStage("phone");
+                  void clearPendingOtp();
                   setCode("");
                   setName("");
                   setCooldown(0);

@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { Page, colors } from "../components/ui";
 import { ServerForm } from "../components/ServerForm";
 import { getApiConfig } from "../lib/config";
+import { clearPendingOtp } from "../lib/api";
 import { useSession } from "./_layout";
 
 export default function SettingsScreen() {
@@ -29,6 +30,7 @@ export default function SettingsScreen() {
           initialValue={getApiConfig().url ?? ""}
           onConfigured={() => {
             void (async () => {
+              await clearPendingOtp();
               await setToken(null);
               router.replace("/login");
             })();

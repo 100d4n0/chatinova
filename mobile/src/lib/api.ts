@@ -1,4 +1,5 @@
 import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import superjson from "superjson";
 import * as SecureStore from "expo-secure-store";
 import { getApiConfig } from "./config";
@@ -6,6 +7,7 @@ import type { MobileRouter } from "./contract";
 import { AppError, isUnauthorized, toAppError } from "./errors";
 
 export const TOKEN_KEY = "nexo-session-token";
+export const PENDING_OTP_KEY = "nexo-pending-otp";
 
 let unauthorizedHandler: (() => void) | null = null;
 
@@ -25,6 +27,33 @@ export async function readToken(): Promise<string | null> {
 export async function writeToken(token: string | null): Promise<void> {
   if (token) await SecureStore.setItemAsync(TOKEN_KEY, token);
   else await SecureStore.deleteItemAsync(TOKEN_KEY);
+}
+
+export async function readPendingOtp(): Promise<string | null> {
+  try {
+    const raw = await AsyncStorage.getItem(PENDING_OTP_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as { phone?: unknown; createdAt?: unknown };
+    if (typeof value.phone !== "string" || typeof value.createdAt !== "number" || Date.now() - value.createdAt > 10 * 60 * 1000) {
+      await AsyncStorage.removeItem(PENDING_OTP_KEY);
+      return null;
+    }
+    return value.phone;
+  } catch {
+    return null;
+  }
+}
+
+export async function writePendingOtp(phone: string): Promise<void> {
+  await AsyncStorage.setItem(PENDING_OTP_KEY, JSON.stringify({ phone, createdAt: Date.now() }));
+}
+
+export async function clearPendingOtp(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(PENDING_OTP_KEY);
+  } catch {
+    // Um OTP antigo nunca deve bloquear a tela de login.
+  }
 }
 
 type Client = ReturnType<typeof createTRPCClient<MobileRouter>>;

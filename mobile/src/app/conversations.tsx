@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { Avatar, Badge, Button, ErrorText, Field, Page, colors } from "../components/ui";
-import { api } from "../lib/api";
+import { api, clearPendingOtp } from "../lib/api";
 import type { ConversationSummary, PublicUser } from "../lib/contract";
 import { toAppError } from "../lib/errors";
 import { firstName, formatListDate } from "../lib/format";
@@ -118,6 +118,7 @@ export default function ConversationsScreen() {
             } catch {
               // Mesmo sem rede, a sessão local é removida.
             }
+            await clearPendingOtp();
             await setToken(null);
             router.replace("/login");
           })();

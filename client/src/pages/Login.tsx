@@ -11,6 +11,8 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
+const PENDING_OTP_KEY = "nexo-pending-otp-web";
+
 export default function Login() {
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -18,11 +20,33 @@ export default function Login() {
   const [step, setStep] = useState<"phone" | "code">("phone");
   const [cooldown, setCooldown] = useState(0);
   const utils = trpc.useUtils();
+
+  const clearPendingOtp = () => {
+    try {
+      window.localStorage.removeItem(PENDING_OTP_KEY);
+    } catch {
+      // O login continua funcionando mesmo se o navegador bloquear o storage.
+    }
+  };
+
+  const savePendingOtp = (nextPhone: string, cooldownUntil: number) => {
+    try {
+      window.localStorage.setItem(
+        PENDING_OTP_KEY,
+        JSON.stringify({ phone: nextPhone, cooldownUntil, createdAt: Date.now() })
+      );
+    } catch {
+      // O contador em memória ainda funciona nesta aba.
+    }
+  };
+
   const requestOtp = trpc.auth.requestOtp.useMutation({
     onSuccess: result => {
       setStep("code");
       setCode("");
-      setCooldown(Math.max(0, result.retryAfterSeconds));
+      const cooldownSeconds = Math.max(0, result.retryAfterSeconds);
+      setCooldown(cooldownSeconds);
+      savePendingOtp(normalizedPhone, Date.now() + cooldownSeconds * 1000);
       toast.success("Se o número puder receber um código, enviaremos um SMS.");
     },
     onError: () =>
@@ -32,6 +56,7 @@ export default function Login() {
   });
   const verifyOtp = trpc.auth.verifyOtp.useMutation({
     onSuccess: async result => {
+      clearPendingOtp();
       setSessionToken(result.token);
       if (result.needsName)
         toast.info("Seu telefone será exibido até você escolher um nome.");
@@ -45,11 +70,47 @@ export default function Login() {
   });
 
   useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(PENDING_OTP_KEY);
+      if (raw) {
+        const pending = JSON.parse(raw) as {
+          phone?: unknown;
+          cooldownUntil?: unknown;
+          createdAt?: unknown;
+        };
+        if (
+          typeof pending.phone === "string" &&
+          typeof pending.cooldownUntil === "number" &&
+          typeof pending.createdAt === "number" &&
+          Date.now() - pending.createdAt <= 10 * 60 * 1000
+        ) {
+          setPhone(pending.phone);
+          setStep("code");
+          setCooldown(Math.max(0, Math.ceil((pending.cooldownUntil - Date.now()) / 1000)));
+        } else {
+          clearPendingOtp();
+        }
+      }
+    } catch {
+      // Storage indisponível: iniciar normalmente na tela de telefone.
+    }
+  }, []);
+
+  useEffect(() => {
     if (cooldown <= 0) return;
-    const timer = window.setTimeout(
-      () => setCooldown(seconds => Math.max(0, seconds - 1)),
-      1000
-    );
+    const timer = window.setTimeout(() => {
+      try {
+        const raw = window.localStorage.getItem(PENDING_OTP_KEY);
+        const pending = raw ? (JSON.parse(raw) as { cooldownUntil?: unknown }) : null;
+        if (pending && typeof pending.cooldownUntil === "number") {
+          setCooldown(Math.max(0, Math.ceil((pending.cooldownUntil - Date.now()) / 1000)));
+          return;
+        }
+      } catch {
+        // Usa a contagem local abaixo se o storage não estiver disponível.
+      }
+      setCooldown(seconds => Math.max(0, seconds - 1));
+    }, 1000);
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
@@ -239,6 +300,7 @@ export default function Login() {
                     setStep("phone");
                     setCode("");
                     setDisplayName("");
+                    clearPendingOtp();
                   }}
                   className="h-9 px-1.5 text-[11.5px] text-cyan-100"
                 >

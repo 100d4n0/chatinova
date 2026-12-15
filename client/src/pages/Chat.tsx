@@ -261,7 +261,7 @@ export default function Chat() {
   return (
     <CallManager userId={user.id}>
     <GroupCallManager>
-    <div className="flex h-[100dvh] w-full overflow-hidden">
+    <div className="flex h-[100dvh] min-h-0 w-full overflow-hidden overscroll-none">
       <SideRail
         account={user}
         unreadTotal={unreadQuery.data ?? 0}
@@ -277,7 +277,7 @@ export default function Chat() {
 
       <div
         className={cn(
-          "w-full shrink-0 border-r border-cyan-200/10 bg-[#081829]/60 lg:block lg:w-[340px]",
+          "min-h-0 w-full shrink-0 border-r border-cyan-200/10 bg-[#081829]/60 lg:block lg:w-[340px]",
           mobileChat ? "hidden" : "block"
         )}
       >
@@ -293,7 +293,7 @@ export default function Chat() {
         />
       </div>
 
-      <main className={cn("min-w-0 flex-1 bg-[#061424]/40", mobileChat ? "block" : "hidden lg:block")}>
+      <main className={cn("nexo-chat-main min-h-0 min-w-0 flex-1 flex-col bg-[#061424]/40 pb-0 lg:pb-0", mobileChat ? "flex" : "hidden lg:flex")}>
         {activeId ? (
           <ConversationView
             header={headerQuery.data}
@@ -439,14 +439,16 @@ export default function Chat() {
         </div>
       ) : null}
 
-      <MobileNav
-        account={user}
-        unreadTotal={unreadQuery.data ?? 0}
-        notificationCount={notificationCount}
-        onNewChat={() => setNewChatOpen(true)}
-        onOpenNotifications={() => setNotificationsOpen(true)}
-        onOpenProfile={() => setProfileOpen(true)}
-      />
+      {!mobileChat && !activeId ? (
+        <MobileNav
+          account={user}
+          unreadTotal={unreadQuery.data ?? 0}
+          notificationCount={notificationCount}
+          onNewChat={() => setNewChatOpen(true)}
+          onOpenNotifications={() => setNotificationsOpen(true)}
+          onOpenProfile={() => setProfileOpen(true)}
+        />
+      ) : null}
 
       <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onStarted={id => { openConversation(id); refreshChat(); }} />
       <CreateConversationDialog

@@ -131,7 +131,7 @@ export function ConversationView({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="flex items-center gap-2 border-b border-cyan-200/10 bg-[#091a2d]/70 px-2 py-2 backdrop-blur sm:px-4">
+      <header className="nexo-chat-header flex items-center gap-1 border-b border-cyan-200/10 bg-[#091a2d]/70 px-1.5 py-2 backdrop-blur sm:gap-2 sm:px-4">
         <Button
           variant="ghost"
           size="icon"
@@ -173,7 +173,7 @@ export function ConversationView({
             variant="ghost"
             size="icon"
             onClick={onToggleSearch}
-            className={cn("h-9 w-9", searchOpen && "bg-cyan-400/10 text-cyan-200")}
+            className={cn("inline-flex h-9 w-9", searchOpen && "bg-cyan-400/10 text-cyan-200")}
             aria-label="Buscar na conversa"
           >
             <Search className="h-4 w-4" />
@@ -182,12 +182,12 @@ export function ConversationView({
             variant="ghost"
             size="icon"
             onClick={onOpenAssistant}
-            className="h-9 w-9 text-cyan-200/80 hover:text-cyan-200"
+            className="hidden h-9 w-9 text-cyan-200/80 hover:text-cyan-200 sm:inline-flex"
             aria-label="Assistente de atendimento"
           >
             <Sparkles className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" onClick={onOpenDetails} className="h-9 w-9" aria-label="Detalhes da conversa">
+          <Button variant="ghost" size="icon" onClick={onOpenDetails} className="h-9 w-9 shrink-0" aria-label="Detalhes da conversa">
             <Info className="h-4 w-4" />
           </Button>
         </div>
@@ -224,7 +224,7 @@ export function ConversationView({
         </button>
       ) : null}
 
-      <div ref={scrollRef} className="chat-scroll flex-1 overflow-y-auto px-2 py-3 sm:px-6">
+      <div ref={scrollRef} className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 py-3 sm:px-6">
         {loading ? (
           <div className="mx-auto max-w-3xl space-y-4 pt-6">
             {[0, 1, 2, 3].map(item => (

@@ -1,50 +1,101 @@
-# NexoChat Mobile (cliente Android nativo)
+# NexoChat Mobile (Android)
 
-Cliente Android nativo em Expo + React Native + TypeScript + Expo Router. A interface usa componentes React Native, sem WebView. O MVP cobre cadastro/login, lista de conversas, leitura e envio de mensagens de texto. Chamadas, recursos avançados de grupo, notificações, criptografia e anexos ainda não estão integrados neste cliente.
+Cliente Android nativo em Expo + React Native + TypeScript + Expo Router, sem WebView.
 
-## Gerar um APK de teste no Ubuntu/Debian
+Cobre autenticação por telefone com código OTP, lista de conversas com busca de pessoas, leitura e envio de mensagens de texto, com histórico paginado. Chamadas, anexos, notificações e criptografia continuam exclusivos da versão web.
 
-O repositório inclui `scripts/build-android-apk.sh`. O APK é compilado no computador em que você executar o script; não há APK atualizado incluído neste pacote.
-
-### Pré-requisitos
-
-- Ubuntu/Debian de 64 bits, Node.js 20 ou superior e Corepack/pnpm 10.18.0.
-- JDK 17 ou superior.
-- Android Studio com Android SDK instalado, ao menos uma plataforma SDK Android e as licenças aceitas no SDK Manager.
-- Espaço livre para dependências e para o Gradle/Android SDK baixarem componentes durante a primeira compilação.
-
-No Android Studio, abra **SDK Manager**, instale o SDK recomendado pelo projeto/Expo e aceite as licenças. Configure `ANDROID_HOME` (ou `ANDROID_SDK_ROOT`) para o diretório do SDK. Exemplo comum no Linux: `export ANDROID_HOME="$HOME/Android/Sdk"`.
-
-### Configurar e compilar
-
-A URL deve ser HTTPS e acessível pelo telefone/emulador; inclua o endpoint tRPC completo `/api/trpc`.
+## Gerar um APK
 
 ```bash
 cd mobile
-cp .env.example .env
-# Edite .env e troque api.example.com pela URL real da API
-chmod +x scripts/build-android-apk.sh
-./scripts/build-android-apk.sh
+pnpm install
+pnpm build:apk --configure-on-device                   # APK que pede o servidor na 1ª abertura
+pnpm build:apk https://chat.seudominio.com/api/trpc    # APK já apontando para o servidor
 ```
 
-Também é possível passar a URL diretamente, sem gravá-la em `.env`:
+O script gera um **APK de release** com o JavaScript embutido — abre e funciona sem o Metro. O arquivo sai em `build-apk/NexoChat.apk`, com SHA-256 impresso ao final. Para um build de desenvolvimento (que exige `pnpm start` rodando), use `pnpm build:apk:debug`.
+
+Também é possível informar a URL em `mobile/.env` (`EXPO_PUBLIC_API_URL`) e rodar apenas `pnpm build:apk`.
+
+## Atualizações automáticas pelo GitHub
+
+O workflow `.github/workflows/android-release.yml` gera um APK release e cria uma GitHub Release a cada commit em `main` ou `fix/android-app`. Ao abrir, o app consulta a última Release; se encontrar uma versão maior, mostra um botão para baixar o APK e abrir o instalador do Android. O usuário confirma tocando em **Instalar**, pois o Android não permite instalação silenciosa em um aparelho comum.
+
+Os quatro secrets de assinatura (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` e `ANDROID_KEY_PASSWORD`) precisam existir no repositório. Eles são necessários para que os APKs futuros tenham a mesma assinatura do APK instalado e possam atualizar por cima. A chave nunca deve ser commitada no código.
+
+Esse fluxo gera um novo APK para cada alteração, inclusive telas e regras JavaScript. Alterações nativas também funcionam, desde que o APK seja instalado; permissões, módulos Expo, ícone, splash e React Native não podem ser trocados sem instalar a nova versão.
+
+### Pré-requisitos
+
+- Node.js 20 ou superior e pnpm 10.18 (via Corepack).
+- JDK 17 ou superior.
+- Android SDK com pelo menos uma plataforma instalada, `ANDROID_HOME` configurado e licenças aceitas.
+- Conexão de internet na primeira compilação (Gradle e dependências são baixados).
+
+A primeira compilação demora bastante; as seguintes reaproveitam o cache do Gradle.
+
+### Compilar em Linux ARM64
+
+O plugin do React Native só reconhece Linux x86_64 ao montar o caminho do compilador Hermes. Em máquinas ARM64 (servidores ARM, containers `aarch64`), o script detecta a arquitetura e troca `hermesc/%OS-BIN%/hermesc` por `hermesc/linux64-bin/hermesc` no `android/app/build.gradle` logo após o prebuild. O binário x86_64 do pacote `hermes-compiler` precisa conseguir rodar por emulação (por exemplo, `qemu-user` ou FEX registrado no `binfmt_misc`); sem isso, a etapa de gerar o bundle falha com erro de formato executável.
+
+### Assinatura
+
+O template do Expo assina o release com a chave de debug. Isso serve para testes e distribuição interna por `adb install` ou link direto, mas **não** para publicar na Play Store. Para isso, crie um keystore próprio e configure `signingConfigs` em `android/app/build.gradle` (ou use EAS Build).
+
+## Primeira abertura e troca de servidor
+
+O endereço da API termina em `/api/trpc` e fica salvo no `expo-secure-store` do aparelho:
+
+- se o APK foi gerado com `EXPO_PUBLIC_API_URL`, o app já abre conectado;
+- se foi gerado com `--configure-on-device`, mostra a tela "Conectar ao servidor" na primeira abertura;
+- a tela de login tem o atalho **Servidor: dominio.com** para conferir ou trocar o endereço (trocar encerra a sessão atual).
+
+A validação rejeita endereço sem `/api/trpc`, placeholder `example.com` e HTTP em builds de produção fora de localhost. O plugin `expo-build-properties` libera tráfego HTTP apenas quando a URL configurada no build é `http://`, para testes em rede local.
+
+## Autenticação e sessão
+
+- `auth.requestOtp` solicita um código de 6 dígitos por SMS; `auth.verifyOtp` confirma o número e cria a conta automaticamente no primeiro acesso.
+- O nome exibido é opcional no primeiro acesso e pode ser definido depois no perfil. Não há cadastro separado, e-mail ou senha nesta versão.
+- O token fica no `expo-secure-store` e segue no header `x-nexo-token`.
+- Respostas `UNAUTHORIZED` em qualquer chamada limpam o token e voltam ao login automaticamente.
+- Erros de rede são traduzidos para "Sem conexão com o servidor…" em vez de "Failed to fetch".
+
+## Sincronização
+
+O backend não expõe WebSocket; o app usa polling com `useFocusEffect`:
+
+- conversas: 5 s;
+- conversa aberta: 4 s;
+- o polling pausa quando a tela perde foco ou o app vai para segundo plano, e atualiza ao voltar.
+
+## Estrutura
+
+```
+src/app/_layout.tsx       sessão, guarda de rotas e configuração de servidor
+src/app/login.tsx         telefone, solicitação e verificação do OTP
+src/app/register.tsx      redirecionamento para o login (cadastro automático)
+src/app/conversations.tsx lista, busca e abertura de conversas
+src/app/chat/[id].tsx     mensagens, envio otimista e histórico paginado
+src/app/settings.tsx      troca de servidor
+src/components/ui.tsx     componentes base (safe area, campos, botões)
+src/lib/contract.ts       contrato tipado do tRPC (espelha server/routers.ts)
+src/lib/api.ts            cliente tRPC, token e normalização de erros
+src/lib/config.ts         validação da URL da API
+src/lib/use-polling.ts    polling consciente de foco e segundo plano
+```
+
+### Contrato de tipos
+
+`src/lib/contract.ts` declara as procedures usadas pelo app com `@trpc/server` e Zod, mas é importado apenas como tipo: o Metro remove o arquivo do bundle (por isso `@trpc/server` e `zod` estão em `devDependencies`). Ao criar ou alterar uma procedure em `server/routers.ts` que o app consome, atualize o contrato — `pnpm check` acusa inconsistências internas, mas a comparação com o servidor é manual.
+
+## Desenvolvimento
 
 ```bash
-./scripts/build-android-apk.sh "https://chat.seudominio.com/api/trpc"
+pnpm start            # Expo + Metro
+pnpm android          # compila e instala em um dispositivo/emulador
+pnpm check            # tsc --noEmit
+pnpm bundle:android   # gera o bundle JS sem APK (valida o Metro)
+pnpm doctor           # checagem de dependências do Expo
 ```
 
-O script instala exatamente as dependências do lockfile, gera os arquivos nativos Android com Expo Prebuild e executa `gradlew assembleDebug`. O resultado fica em `build-apk/NexoChat-debug.apk`. A primeira compilação pode demorar e baixar componentes do Android SDK/Gradle. O comando `prebuild --clean` recria a pasta `android/`; faça backup de alterações nativas manuais antes de executar novamente.
-
-Para instalar em um aparelho conectado com depuração USB habilitada, use `adb install -r build-apk/NexoChat-debug.apk`. O pacote é de debug/teste; não serve como versão assinada para publicação na Play Store.
-
-## Desenvolvimento e validações
-
-Na pasta `mobile/`, instale as dependências com `pnpm install` e inicie o Expo com `pnpm start`. Para validar tipos, execute `pnpm check`. A exportação `pnpm exec expo export --platform android` gera o bundle JavaScript, não um APK.
-
-`EXPO_PUBLIC_API_URL` é uma configuração pública que será incorporada ao aplicativo; não coloque senhas, tokens ou outros segredos nessa variável. O arquivo `.env.example` contém somente um endereço de exemplo.
-
-## Autenticação e sincronização
-
-Login usa `auth.login` e cadastro `auth.register`; a sessão fica em `expo-secure-store` e segue como header `x-nexo-token` no tRPC. O código de recuperação informado no cadastro aparece apenas no alerta de confirmação e não é persistido. Conversas atualizam aproximadamente a cada 5 s e mensagens a cada 2 s, pois o backend atual não fornece WebSocket. Esta implementação não envia anexos.
-
-Os tipos do router são mantidos manuais/minimais no app para evitar importar dependências Node/Drizzle do servidor no bundle nativo.
+`EXPO_PUBLIC_API_URL` é pública e vai para o bundle: não coloque senhas nem chaves nela.

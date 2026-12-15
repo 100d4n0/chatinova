@@ -39,7 +39,13 @@ queryClient.getMutationCache().subscribe(event => {
 const trpcClient = trpc.createClient({
   links: [
     httpBatchLink({
-      url: "/api/trpc",
+      url: (() => {
+        try {
+          return window.localStorage.getItem("nexo.api.url") || "/api/trpc";
+        } catch {
+          return "/api/trpc";
+        }
+      })(),
       transformer: superjson,
       fetch(input, init) {
         const token = getSessionToken();

@@ -69,8 +69,8 @@ export function ConversationList({
   const unreadTotal = conversations.reduce((sum, item) => sum + (item.archived ? 0 : item.unread), 0);
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between px-4 pb-2 pt-4">
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="nexo-list-header flex items-center justify-between px-4 pb-2 pt-4">
         <div>
           <h1 className="text-[19px] font-semibold tracking-tight">Conversas</h1>
           <p className="text-[11.5px] text-muted-foreground">
@@ -134,7 +134,7 @@ export function ConversationList({
         </div>
       </div>
 
-      <div className="chat-scroll mt-1 flex-1 overflow-y-auto px-2 pb-24 lg:pb-4">
+      <div className="chat-scroll mt-1 min-h-0 flex-1 overflow-y-auto px-2 pb-24 lg:pb-4">
         {loading ? (
           <div className="space-y-2 p-2">
             {[0, 1, 2, 3, 4].map(item => (

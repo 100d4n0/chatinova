@@ -74,8 +74,8 @@ export function DetailsPanel({
   };
 
   return (
-    <aside className="flex h-full w-full flex-col border-l border-cyan-200/10 bg-[#081829]/80 lg:w-[320px]">
-      <header className="flex items-center justify-between border-b border-cyan-200/10 px-4 py-3">
+    <aside className="nexo-details-panel flex h-full max-h-[100dvh] w-full min-h-0 flex-col border-l border-cyan-200/10 bg-[#081829]/95 lg:w-[320px]">
+      <header className="nexo-details-header flex items-center justify-between border-b border-cyan-200/10 px-4 py-3">
         <h3 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Detalhes</h3>
         <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8" aria-label="Fechar detalhes">
           <X className="h-4 w-4" />
@@ -227,7 +227,7 @@ export function DetailsPanel({
         </div>
       </div>
 
-      <div className="border-t border-cyan-200/10 p-3">
+      <div className="nexo-details-footer border-t border-cyan-200/10 p-3">
         <Button
           variant="outline"
           onClick={onLeave}

@@ -1,7 +1,7 @@
 import React from "react";
 import { Redirect } from "expo-router";
 
-/** O servidor usa cadastro automático após a confirmação do OTP por telefone. */
+/** Cadastro e login compartilham uma única entrada: telefone e confirmação por SMS. */
 export default function RegisterScreen() {
   return <Redirect href="/login" />;
 }

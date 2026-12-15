@@ -1,9 +1,10 @@
 import { EmojiPicker } from "@/components/chat/EmojiPicker";
 import { formatBytes, formatDuration, formatTime, type MessageView } from "@/lib/format";
-import { getServerOrigin, withSessionToken } from "@/lib/session";
+import { attachmentUrl } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
   CornerUpLeft,
+  CheckCheck,
   Download,
   FileText,
   MoreHorizontal,
@@ -11,9 +12,10 @@ import {
   Pin,
   PinOff,
   Share2,
+  Timer,
   Trash2,
 } from "lucide-react";
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +35,9 @@ type MessageBubbleProps = {
   onForward: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onDeleteForMe: () => void;
+  onVotePoll: (optionId: number) => void;
+  onClosePoll: () => void;
 };
 
 const URL_REGEX = /(https?:\/\/[^\s]+)/g;
@@ -92,7 +97,14 @@ export function MessageBubble({
   onForward,
   onEdit,
   onDelete,
+  onDeleteForMe,
+  onVotePoll,
+  onClosePoll,
 }: MessageBubbleProps) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playbackRateIndex, setPlaybackRateIndex] = useState(0);
+  const playbackRates = [1, 1.5, 2] as const;
+  const playbackRate = playbackRates[playbackRateIndex];
   if (message.kind === "system") {
     return (
       <div className="flex justify-center py-1">
@@ -104,7 +116,7 @@ export function MessageBubble({
   }
 
   const own = message.mine;
-  const fileUrl = withSessionToken(`${getServerOrigin()}/api/files/${message.id}`);
+  const fileUrl = attachmentUrl(message);
 
   return (
     <div className={cn("group flex w-full gap-2", own ? "flex-row-reverse" : "flex-row")}>
@@ -166,7 +178,20 @@ export function MessageBubble({
 
               {message.kind === "audio" && message.attachmentMime ? (
                 <div className="mb-1 flex items-center gap-2">
-                  <audio src={fileUrl} controls preload="none" className="h-9 max-w-[240px]" />
+                  <audio ref={audioRef} src={fileUrl} controls preload="none" className="h-9 max-w-[240px]" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextIndex = (playbackRateIndex + 1) % playbackRates.length;
+                      setPlaybackRateIndex(nextIndex);
+                      if (audioRef.current) audioRef.current.playbackRate = playbackRates[nextIndex];
+                    }}
+                    className="rounded-md border border-cyan-200/15 px-2 py-1 font-mono text-[10px] text-cyan-100 hover:bg-cyan-300/10"
+                    aria-label={`Velocidade do áudio: ${playbackRate}×; alterar velocidade`}
+                    title="Alterar velocidade do áudio"
+                  >
+                    {playbackRate}×
+                  </button>
                   <span className="font-mono text-[10px] text-cyan-100/60">{formatDuration(message.durationSec)}</span>
                 </div>
               ) : null}
@@ -193,7 +218,33 @@ export function MessageBubble({
                 </a>
               ) : null}
 
-              {message.body ? (
+              {message.kind === "poll" && message.poll ? (
+                <section className="min-w-[220px] space-y-2" aria-label="Enquete">
+                  <p className="font-semibold text-cyan-50">{message.body}</p>
+                  {message.poll.options.map(option => (
+                    <div key={option.id} className="space-y-0.5">
+                      <button
+                        type="button"
+                        disabled={Boolean(message.poll?.closedAt)}
+                        onClick={() => onVotePoll(option.id)}
+                        className={cn("w-full rounded-lg border px-2.5 py-2 text-left transition", message.poll?.myOptionId === option.id ? "border-cyan-300/60 bg-cyan-300/15" : "border-white/10 bg-black/10 hover:border-cyan-300/30", message.poll?.closedAt && "cursor-default")}
+                      >
+                        <span className="flex justify-between gap-3 text-[12px]">
+                          <span>{option.label}{message.poll?.myOptionId === option.id ? " · seu voto" : ""}</span>
+                          <span className="font-mono text-cyan-100/70">{option.voteCount}</span>
+                        </span>
+                      </button>
+                      {option.voters.length ? <p className="px-1 text-[10px] text-cyan-100/60">Votaram: {option.voters.map(voter => voter.name).join(", ")}</p> : null}
+                    </div>
+                  ))}
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-cyan-100/60">
+                    <span>{message.poll.totalVotes} voto(s) · {message.poll.closedAt ? "encerrada" : "aberta"}</span>
+                    {(own || canModerate) && !message.poll.closedAt ? <button type="button" onClick={onClosePoll} className="underline hover:text-cyan-100">Encerrar</button> : null}
+                  </div>
+                </section>
+              ) : null}
+
+              {message.body && message.kind !== "poll" ? (
                 <p className="whitespace-pre-wrap break-words">{renderText(message.body, searchTerm)}</p>
               ) : null}
             </>
@@ -202,6 +253,12 @@ export function MessageBubble({
           <div className={cn("mt-1 flex items-center gap-1.5 text-[10px]", own ? "justify-end text-cyan-100/60" : "text-muted-foreground")}>
             <span className="font-mono">{formatTime(message.createdAt)}</span>
             {message.edited ? <span>editada</span> : null}
+            {message.expiresAt ? <span className="inline-flex items-center gap-0.5" title={`Expira em ${new Date(message.expiresAt).toLocaleString("pt-BR")}`}><Timer className="h-3 w-3" /> temporária</span> : null}
+            {own && message.readByPeer !== null ? (
+              <span aria-label={message.readByPeer ? "Lida" : "Enviada"} title={message.readByPeer ? "Lida" : "Enviada"}>
+                <CheckCheck className={cn("h-3 w-3", message.readByPeer ? "text-cyan-200" : "text-cyan-100/40")} />
+              </span>
+            ) : null}
           </div>
         </div>
 
@@ -259,8 +316,13 @@ export function MessageBubble({
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align={own ? "end" : "start"} className="border-cyan-200/15 bg-[#0c2038]">
-                <DropdownMenuItem onClick={onForward}>
-                  <Share2 className="mr-2 h-4 w-4" /> Encaminhar
+                {message.kind !== "poll" ? (
+                  <DropdownMenuItem onClick={onForward}>
+                    <Share2 className="mr-2 h-4 w-4" /> Encaminhar
+                  </DropdownMenuItem>
+                ) : null}
+                <DropdownMenuItem onClick={onDeleteForMe}>
+                  <Trash2 className="mr-2 h-4 w-4" /> Apagar para mim
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onTogglePin}>
                   {message.pinned ? (

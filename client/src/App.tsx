@@ -1,20 +1,34 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
+import { Suspense, lazy } from "react";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import Admin from "./pages/Admin";
-import Chat from "./pages/Chat";
+
+// The chat screen (LiveKit, media players, emoji picker) dominates the bundle;
+// loading it on demand keeps the first paint of the login screen small.
+const Chat = lazy(() => import("./pages/Chat"));
+const Admin = lazy(() => import("./pages/Admin"));
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-[#0B1B33] text-cyan-100/70">
+      <span className="animate-pulse font-mono text-xs uppercase tracking-widest">Carregando</span>
+    </div>
+  );
+}
 
 function Router() {
   return (
-    <Switch>
-      <Route path="/" component={Chat} />
-      <Route path="/admin" component={Admin} />
-      <Route path="/404" component={NotFound} />
-      <Route component={NotFound} />
-    </Switch>
+    <Suspense fallback={<RouteFallback />}>
+      <Switch>
+        <Route path="/" component={Chat} />
+        <Route path="/admin" component={Admin} />
+        <Route path="/404" component={NotFound} />
+        <Route component={NotFound} />
+      </Switch>
+    </Suspense>
   );
 }
 

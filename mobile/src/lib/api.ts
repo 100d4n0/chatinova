@@ -6,10 +6,10 @@ import type { MobileRouter } from "./contract";
 import { AppError, isUnauthorized, toAppError } from "./errors";
 
 export const TOKEN_KEY = "nexo-session-token";
+/** Compatibilidade para telas que precisam exibir a origem embutida no build. */
+export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL || "https://api.example.com/api/trpc").replace(/\/api\/trpc\/?$/, "");
 
 let unauthorizedHandler: (() => void) | null = null;
-
-/** Registra o tratamento de sessão expirada (limpa o token e volta ao login). */
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
@@ -28,13 +28,9 @@ export async function writeToken(token: string | null): Promise<void> {
 }
 
 type Client = ReturnType<typeof createTRPCClient<MobileRouter>>;
-
 let cached: { url: string; client: Client } | null = null;
 
-/**
- * O servidor pode ser trocado no aparelho, então o cliente é recriado quando a URL muda.
- * O tRPC v11 exige a URL no momento da criação do link.
- */
+/** Recria o cliente quando o servidor selecionado no aparelho muda. */
 function client(): Client {
   const { url, error } = getApiConfig();
   if (!url) throw new AppError(error ?? "Informe o endereço do servidor.");
@@ -67,38 +63,68 @@ async function call<T>(operation: (trpc: Client) => Promise<T>): Promise<T> {
   }
 }
 
-/** Operações usadas pelo app, já com tipos, erros normalizados e sessão tratada. */
+/**
+ * Proxy para as telas da branch (stories, áudio, contatos, pastas, tópicos e
+ * segurança). As chamadas continuam usando a URL dinâmica, o token seguro e
+ * o mesmo tratamento centralizado de sessão expirada das operações tipadas.
+ */
+function makeTrpcProxy(path: string[]): any {
+  return new Proxy(function () {}, {
+    get(target, property) {
+      if (property === "then") return undefined;
+      if (typeof property === "symbol") return Reflect.get(target, property);
+      return makeTrpcProxy([...path, String(property)]);
+    },
+    apply(_target, _thisArg, args) {
+      const method = path[path.length - 1];
+      const procedurePath = path.slice(0, -1);
+      return call(async trpcClient => {
+        let procedure: any = trpcClient;
+        for (const part of procedurePath) procedure = procedure[part];
+        if (!method || typeof procedure[method] !== "function") {
+          throw new AppError(`Procedimento mobile inválido: ${procedurePath.join(".")}.${method ?? ""}`);
+        }
+        return procedure[method](...args);
+      });
+    },
+  });
+}
+
+export const trpc: any = makeTrpcProxy([]);
+
+/** Operações principais com contrato local tipado e erros normalizados. */
 export const api = {
-  me: () => call(trpc => trpc.auth.me.query()),
-
-  requestOtp: (phone: string) => call(trpc => trpc.auth.requestOtp.mutate({ phone })),
-
+  me: () => call(trpcClient => trpcClient.auth.me.query()),
+  requestOtp: (phone: string) => call(trpcClient => trpcClient.auth.requestOtp.mutate({ phone })),
   verifyOtp: (phone: string, code: string, name?: string) =>
-    call(trpc => trpc.auth.verifyOtp.mutate({ phone, code, ...(name ? { name } : {}) })),
-
-  logout: () => call(trpc => trpc.auth.logout.mutate()),
-
-  conversations: () => call(trpc => trpc.chat.conversations.query()),
-
-  searchUsers: (query: string) => call(trpc => trpc.chat.searchUsers.query({ query })),
-
-  startDirect: (peerId: number) => call(trpc => trpc.chat.startDirect.mutate({ peerId })),
-
-  header: (conversationId: number) => call(trpc => trpc.chat.header.query({ conversationId })),
-
+    call(trpcClient => trpcClient.auth.verifyOtp.mutate({ phone, code, ...(name ? { name } : {}) })),
+  logout: () => call(trpcClient => trpcClient.auth.logout.mutate()),
+  conversations: () => call(trpcClient => trpcClient.chat.conversations.query()),
+  searchUsers: (query: string) => call(trpcClient => trpcClient.chat.searchUsers.query({ query })),
+  startDirect: (peerId: number) => call(trpcClient => trpcClient.chat.startDirect.mutate({ peerId })),
+  header: (conversationId: number) => call(trpcClient => trpcClient.chat.header.query({ conversationId })),
   messages: (conversationId: number, beforeId?: number) =>
-    call(trpc =>
-      trpc.chat.messages.query({
-        conversationId,
-        limit: 100,
-        ...(beforeId ? { beforeId } : {}),
-      })
-    ),
-
+    call(trpcClient => trpcClient.chat.messages.query({ conversationId, limit: 100, ...(beforeId ? { beforeId } : {}) })),
   send: (conversationId: number, body: string) =>
-    call(trpc => trpc.chat.send.mutate({ conversationId, body, kind: "text" })),
-
-  react: (messageId: number, emoji: string) => call(trpc => trpc.chat.react.mutate({ messageId, emoji })),
-
-  markRead: (conversationId: number) => call(trpc => trpc.chat.markRead.mutate({ conversationId })),
+    call(trpcClient => trpcClient.chat.send.mutate({ conversationId, body, kind: "text" })),
+  react: (messageId: number, emoji: string) => call(trpcClient => trpcClient.chat.react.mutate({ messageId, emoji })),
+  markRead: (conversationId: number) => call(trpcClient => trpcClient.chat.markRead.mutate({ conversationId })),
 };
+
+/** Upload autenticado compatível com endpoints HTTP que exigem token. */
+export async function uploadWithToken(
+  url: string,
+  body: BodyInit,
+  contentType?: string,
+  method: "POST" | "PUT" = "PUT",
+) {
+  const token = await readToken();
+  return fetch(url, {
+    method,
+    body,
+    headers: {
+      ...(token ? { "x-nexo-token": token } : {}),
+      ...(contentType ? { "Content-Type": contentType } : {}),
+    },
+  });
+}

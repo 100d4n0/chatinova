@@ -67,6 +67,14 @@ export function getApiConfig(): ApiConfig {
   return activeConfig;
 }
 
+/** Resolve uma rota HTTP usando sempre o host selecionado no momento da chamada. */
+export function getApiHttpUrl(path: string): string {
+  const { url, error } = getApiConfig();
+  if (!url) throw new Error(error ?? "Informe o endereço do servidor.");
+  const origin = new URL(url).origin;
+  return new URL(path, `${origin}/`).toString();
+}
+
 export function setApiConfig(config: ApiConfig): void {
   activeConfig = config;
 }

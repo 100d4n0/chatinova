@@ -9,7 +9,7 @@ Stack do template `web-db-user`:
 - **Frontend**: React 19 + Vite + Tailwind CSS 4, componentes Radix/shadcn em `client/src/components/ui`, roteamento com `wouter`, estado de servidor com React Query via tRPC.
 - **Backend**: Express + tRPC v11 (`server/routers.ts`), contexto por requisição com sessão de aplicação.
 - **Banco**: MySQL gerenciado + Drizzle ORM (`drizzle/schema.ts`, consultas em `server/db.ts` e módulos `server/chat/*`).
-- **Arquivos**: MinIO auto-hospedado, compatível com S3, integrado pelo AWS SDK v3 e URLs assinadas. O serviço usa volume Docker persistente e não publica sua porta na Internet; o Caddy encaminha o bucket em path-style no domínio do chat. Anexos ficam em `private/chat/...` e continuam privados, com upload autorizado por membership e download via endpoint autenticado que verifica membership antes de emitir URL curta; só `public/avatars/...` permite leitura anônima. Uploads/downloads não dependem da Manus.
+- **Arquivos**: MinIO auto-hospedado, compatível com S3, integrado pelo AWS SDK v3 e URLs assinadas. O serviço usa volume Docker persistente e não publica sua porta na Internet; o Caddy encaminha o bucket em path-style no domínio do chat. Anexos ficam em `private/chat/...`; Stories em `private/stories/...`, com leitura restrita ao autor ou a contatos diretos. No deployment normal, uploads/downloads usam S3/MinIO e Caddy; somente `NODE_ENV=development` usa `/tmp` e rotas autenticadas no backend para contornar a ausência desse proxy no Preview. O storage local do Preview é efêmero e não é caminho de produção. Só `public/avatars/...` permite leitura anônima. Uploads/downloads não dependem de serviços externos.
 - **IA**: `invokeLLM` da plataforma (`server/_core/llm.ts`) para resumo de conversas e sugestões de resposta.
 - **PWA**: manifest da plataforma (`platform_default`) + service worker próprio para shell offline e cache leve.
 - **Android nativo**: app independente em `mobile/`, com Expo/React Native, TypeScript e Expo Router. Usa `expo-secure-store` para o token de sessão e o endereço do servidor (configurável no aparelho ou embutido no build via `EXPO_PUBLIC_API_URL`) e chama o backend existente em `/api/trpc` com `x-nexo-token`; polling consciente de foco e segundo plano atualiza conversas e mensagens. A interface usa componentes nativos, sem WebView; cobre login, cadastro, recuperação por código, lista de conversas, busca por username/telefone e mensagens de texto com histórico paginado. O contrato tipado fica em `mobile/src/lib/contract.ts` e é importado apenas como tipo. Chamadas nativas e anexos ainda precisam de integração específica.
@@ -30,19 +30,21 @@ Isso entrega a sensação de tempo real sem depender de WebSocket, que o proxy d
 
 ## Autenticação
 
-O produto é vendido para os clientes da empresa, então o login é **e-mail e senha** (não Manus OAuth, que atenderia contas Manus, não clientes do SaaS).
+O cadastro e o login são feitos somente por telefone: a pessoa informa o número em formato E.164 e confirma um código SMS de uso único. O fluxo não pede e-mail nem senha. Durante a confirmação, pode informar um nome de exibição; se deixar em branco, o telefone verificado é exibido até a escolha de um nome. O perfil web solicita o nome novamente quando o telefone ainda é o fallback, e a migration `0007_phone_display_name.sql` corrige nomes aleatórios ou ausentes antigos sem alterar nomes escolhidos.
 
-- Senha: `scrypt` (`node:crypto`), formato `scrypt$salt$hash`, comparação em tempo constante.
+- OTP: código aleatório de seis dígitos, válido por cinco minutos; o banco armazena HMAC-SHA-256, não o código em texto puro. Há limite de cinco tentativas de verificação e consumo atômico de uso único.
+- Nome: o username aleatório permanece como identificador técnico; o nome público é o nome escolhido ou, enquanto isso, o telefone da conta verificada.
+- SMS: `server/auth/sms-gateway.ts` envia ao gateway próprio por HTTPS, com `X-API-Key`; o gateway pode aceitar a mensagem na fila antes de o Android/SIM efetivamente enviá-la. A chave e `OTP_CODE_SECRET` são segredos apenas do servidor.
 - Sessão: token aleatório de 32 bytes; o banco guarda apenas o SHA-256. Cookie `nexo_session` (`HttpOnly`, `SameSite=None`, `Secure`, 30 dias) — necessário porque o Preview é HTTPS cross-site.
-- Recuperação de acesso: no cadastro é gerado um **código de recuperação** exibido uma única vez; e-mail + código permitem redefinir a senha e encerrar todas as sessões. Não há envio de e-mail configurado, então o código é o caminho determinístico e verificável.
-- Rate limit simples em memória para login/cadastro (5 tentativas por 10 min por e-mail + IP).
-- Papéis: `user` e `admin` (admin acessa `/admin`).
+- Rate limit de autenticação: oito tentativas por 10 minutos para cada combinação de telefone e IP; usa Redis quando configurado e memória do processo como fallback.
+- Papéis: `user` e `admin`; a primeira conta criada recebe `admin` sob lock no banco e o papel permite acesso a `/admin`.
+- Compatibilidade: campos legados de e-mail e senha continuam no schema como opcionais para preservar dados antigos, mas não participam do fluxo atual de autenticação.
 
 ## Modelo de dados
 
 | Tabela | Papel |
 | --- | --- |
-| `users` | conta, perfil, presença, papel, hash de senha e código de recuperação |
+| `users` | conta, perfil, telefone verificado e papel; colunas legadas de e-mail/senha são opcionais |
 | `sessions` | sessões ativas (hash do token, expiração) |
 | `conversations` | `direct`, `group` ou `channel`; título, descrição, avatar, dono, `inviteCode`, `directKey` único para deduplicar 1:1 |
 | `conversation_members` | vínculo usuário↔conversa, papel (`owner`/`admin`/`member`), último lido, arquivada, silenciada |
@@ -66,12 +68,13 @@ Regras principais:
 drizzle/schema.ts            esquema Drizzle em TypeScript (fonte única)
 db/*.sql + db/meta/          migrations SQL, snapshots e journal versionados (sem dados de clientes)
 server/db.ts                 pool + usuários
-server/auth/*.ts             senha, sessão, cookie, rate limit
+server/auth/*.ts             OTP, gateway SMS, sessão, cookie e rate limit
 server/chat/*.ts             conversas, mensagens, presença, permissões, arquivos
 server/chat/group-calls.ts   autorização, estado da sala e tokens temporários LiveKit
-server/routers.ts            tRPC: auth, chat, files, assistant, admin, notifications
-server/_core/index.ts        Express, health, /api/files/:id, estáticos
-client/src/pages/Login.tsx   cadastro/login/recuperação
+server/auth/router.ts        procedimentos tRPC de autenticação, perfil e avatar
+server/routers.ts            composição tRPC: auth, chat, files, assistant e admin
+server/_core/index.ts        Express, health, rotas autenticadas de arquivos/Stories, estáticos
+client/src/pages/Login.tsx   login/cadastro por telefone e código SMS
 client/src/pages/Chat.tsx    app principal (lista + conversa + detalhes)
 client/src/pages/Admin.tsx   painel da empresa
 client/src/components/chat/* bolhas, compositor, mídia, painéis e gerenciador de chamadas

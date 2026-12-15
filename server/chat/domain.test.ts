@@ -14,17 +14,17 @@ import { canManageConversation, canModerateMessages, canPost, directKeyFor } fro
 import { messagePreview, searchUsers } from "./service";
 
 describe("password", () => {
-  it("hashes and verifies without storing the plain text", () => {
-    const hash = hashPassword("Nexo12345");
+  it("hashes and verifies without storing the plain text", async () => {
+    const hash = await hashPassword("Nexo12345");
     expect(hash.startsWith("scrypt$")).toBe(true);
     expect(hash).not.toContain("Nexo12345");
-    expect(verifyPassword("Nexo12345", hash)).toBe(true);
-    expect(verifyPassword("errada", hash)).toBe(false);
+    await expect(verifyPassword("Nexo12345", hash)).resolves.toBe(true);
+    await expect(verifyPassword("errada", hash)).resolves.toBe(false);
   });
 
-  it("rejects malformed stored hashes", () => {
-    expect(verifyPassword("x", "plain-text")).toBe(false);
-    expect(verifyPassword("x", "")).toBe(false);
+  it("rejects malformed stored hashes", async () => {
+    await expect(verifyPassword("x", "plain-text")).resolves.toBe(false);
+    await expect(verifyPassword("x", "")).resolves.toBe(false);
   });
 
   it("enforces the password policy", () => {
@@ -109,7 +109,9 @@ describe("user discovery privacy", () => {
 
   it("accepts only a username-shaped search term", () => {
     expect(normalizeUsernameSearch("@Breno.suporte")).toBe("breno.suporte");
-    expect(normalizeUsernameSearch("%%%")).toBeNull();
+    expect(normalizeUsernameSearch("@+5511999991234")).toBe("+5511999991234");
+    expect(normalizeUsernameSearch("@+551199")).toBeNull();
+    expect(normalizeUsernameSearch("%%%" )).toBeNull();
     expect(normalizeUsernameSearch("ab")).toBeNull();
   });
 
@@ -120,15 +122,16 @@ describe("user discovery privacy", () => {
 });
 
 describe("login rate limit", () => {
-  it("blocks after too many attempts and resets on success", () => {
+  it("blocks after too many attempts and resets on success", async () => {
     const key = `test-${Date.now()}`;
     for (let i = 0; i < 8; i++) {
-      expect(registerAttempt(key).allowed).toBe(true);
+      expect((await registerAttempt(key)).allowed).toBe(true);
     }
-    const blocked = registerAttempt(key);
+    const blocked = await registerAttempt(key);
     expect(blocked.allowed).toBe(false);
     expect(blocked.retryAfterSec).toBeGreaterThan(0);
-    clearAttempts(key);
-    expect(registerAttempt(key).allowed).toBe(true);
+    await clearAttempts(key);
+    expect((await registerAttempt(key)).allowed).toBe(true);
+    await clearAttempts(key);
   });
 });

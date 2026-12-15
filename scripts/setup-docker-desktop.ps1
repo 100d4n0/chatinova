@@ -114,6 +114,10 @@ OBJECT_STORE_IMAGE=pgsty/minio:latest
 OBJECT_STORE_CLI_IMAGE=pgsty/mc:latest
 MANUS_API_URL=
 MANUS_API_KEY=
+# Configure estes valores apenas no .env privado, com seu gateway autohospedado.
+SMS_GATEWAY_URL=
+SMS_GATEWAY_API_KEY=
+OTP_CODE_SECRET=
 "@
 
 $livekitContent = @"

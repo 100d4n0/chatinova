@@ -11,7 +11,7 @@ import {
   EditMessageDialog,
   ForwardDialog,
   JoinDialog,
-  NewChatDialog,
+  ContactsDialog,
   ProfileDialog,
 } from "@/components/chat/Dialogs";
 import { MobileNav, SideRail } from "@/components/chat/SideRail";
@@ -24,7 +24,7 @@ import { audioFileExtension, normalizeAudioMimeType } from "@shared/audio";
 import { trpc } from "@/lib/trpc";
 import { getServerOrigin, getSessionToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { Bell, Loader2, MessageSquarePlus } from "lucide-react";
+import { Bell, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -33,6 +33,8 @@ export default function Chat() {
   const utils = trpc.useUtils();
 
   const [activeId, setActiveId] = useState<number | null>(null);
+  const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
+  const [activeTopicId, setActiveTopicId] = useState<number | null>(null);
   const [mobileChat, setMobileChat] = useState(false);
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<MessageView | null>(null);
@@ -40,7 +42,7 @@ export default function Chat() {
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [newChatOpen, setNewChatOpen] = useState(false);
+  const [contactsOpen, setContactsOpen] = useState(false);
   const [createMode, setCreateMode] = useState<"group" | "channel" | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -52,18 +54,52 @@ export default function Chat() {
   const lastUnreadRef = useRef(0);
   const readTimerRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    const generatedName = user ? `Usuário ${user.username.slice(1, 7)}` : "";
+    if (
+      user?.phone &&
+      (!user.name || user.name === user.phone || user.name === generatedName)
+    )
+      setProfileOpen(true);
+  }, [user?.id, user?.name, user?.phone]);
+
   const conversationsQuery = trpc.chat.conversations.useQuery(undefined, {
     enabled: Boolean(user),
-    refetchInterval: 4000,
+    retry: 1,
+    refetchInterval: query => query.state.status === "error" ? false : 4000,
     refetchIntervalInBackground: false,
   });
   const headerQuery = trpc.chat.header.useQuery(
     { conversationId: activeId ?? 0 },
     { enabled: Boolean(user && activeId), refetchInterval: 6000 }
   );
+  const blockStatusQuery = trpc.chat.blockStatus.useQuery(
+    { targetUserId: headerQuery.data?.peer?.id ?? 0 },
+    { enabled: Boolean(user && activeId && headerQuery.data?.peer?.id) }
+  );
+  const activeIsGroup =
+    conversationsQuery.data?.find(item => item.id === activeId)?.kind === "group";
+  const topicsQuery = trpc.topics.list.useQuery(
+    { conversationId: activeId ?? 0 },
+    { enabled: Boolean(user && activeId && activeIsGroup) }
+  );
+  const createTopicMutation = trpc.topics.create.useMutation();
+
   const messagesQuery = trpc.chat.messages.useQuery(
-    { conversationId: activeId ?? 0, limit: 60 },
+    {
+      conversationId: activeId ?? 0,
+      limit: 60,
+      ...(activeIsGroup ? { topicId: activeTopicId } : {}),
+    },
     { enabled: Boolean(user && activeId), refetchInterval: 2200, refetchIntervalInBackground: false }
+  );
+  const scheduledMessagesQuery = trpc.chat.scheduledMessages.useQuery(
+    { conversationId: activeId ?? 0 },
+    { enabled: Boolean(user && activeId), refetchInterval: 15000, refetchIntervalInBackground: false }
+  );
+  const messageSearchQuery = trpc.chat.searchMessages.useQuery(
+    { conversationId: activeId ?? 0, query: searchTerm.trim() },
+    { enabled: Boolean(user && activeId && searchOpen && searchTerm.trim().length >= 2), staleTime: 10_000 }
   );
   const membersQuery = trpc.chat.members.useQuery(
     { conversationId: activeId ?? 0 },
@@ -78,8 +114,19 @@ export default function Chat() {
     refetchInterval: 8000,
   });
   const unreadQuery = trpc.chat.unreadTotal.useQuery(undefined, { enabled: Boolean(user), refetchInterval: 6000 });
+  const foldersQuery = trpc.folders.list.useQuery(undefined, {
+    enabled: Boolean(user),
+    refetchInterval: 30_000,
+  });
+  const createFolderMutation = trpc.folders.create.useMutation();
+  const renameFolderMutation = trpc.folders.rename.useMutation();
+  const deleteFolderMutation = trpc.folders.remove.useMutation();
+  const moveToFolderMutation = trpc.folders.moveConversation.useMutation();
 
   const send = trpc.chat.send.useMutation();
+  const createPollMutation = trpc.chat.pollCreate.useMutation();
+  const votePollMutation = trpc.chat.pollVote.useMutation();
+  const closePollMutation = trpc.chat.pollClose.useMutation();
   const markRead = trpc.chat.markRead.useMutation();
   const ping = trpc.chat.ping.useMutation();
   const conversations = conversationsQuery.data ?? [];
@@ -94,12 +141,6 @@ export default function Chat() {
     setSearchTerm("");
     setDetailsOpen(false);
   }, [activeId]);
-
-  useEffect(() => {
-    if (conversationsQuery.isSuccess && activeId === null && conversations.length > 0) {
-      setActiveId(conversations[0].id);
-    }
-  }, [activeId, conversations, conversationsQuery.isSuccess]);
 
   // Mark the open conversation as read shortly after new messages arrive.
   useEffect(() => {
@@ -138,13 +179,20 @@ export default function Chat() {
   const pin = trpc.chat.pin.useMutation();
   const edit = trpc.chat.edit.useMutation();
   const remove = trpc.chat.remove.useMutation();
+  const removeForMe = trpc.chat.removeForMe.useMutation();
   const leave = trpc.chat.leave.useMutation();
   const flags = trpc.chat.setFlags.useMutation();
+  const setDisappearing = trpc.chat.setDisappearing.useMutation();
+  const scheduleMessage = trpc.chat.scheduleMessage.useMutation();
+  const cancelScheduled = trpc.chat.cancelScheduledMessage.useMutation();
   const updateConversation = trpc.chat.update.useMutation();
   const addMembers = trpc.chat.addMembers.useMutation();
   const removeMember = trpc.chat.removeMember.useMutation();
   const setRole = trpc.chat.setMemberRole.useMutation();
   const startDirect = trpc.chat.startDirect.useMutation();
+  const blockUser = trpc.chat.blockUser.useMutation();
+  const unblockUser = trpc.chat.unblockUser.useMutation();
+  const reportUser = trpc.chat.reportUser.useMutation();
   const markNotifications = trpc.chat.markNotificationsRead.useMutation();
 
   const ensureNotificationPermission = () => {
@@ -156,13 +204,33 @@ export default function Chat() {
   const sendText = async (text: string) => {
     if (!activeId) return;
     ensureNotificationPermission();
-    await send.mutateAsync({ conversationId: activeId, body: text, replyToId: replyTo?.id ?? null });
+    await send.mutateAsync({
+      conversationId: activeId,
+      body: text,
+      replyToId: replyTo?.id ?? null,
+      ...(activeIsGroup ? { topicId: activeTopicId } : {}),
+    });
     setReplyTo(null);
     refreshChat();
   };
 
+  const scheduleText = async (text: string, scheduledAt: string) => {
+    if (!activeId) return;
+    await scheduleMessage.mutateAsync({ conversationId: activeId, body: text, scheduledAt });
+    await utils.chat.scheduledMessages.invalidate({ conversationId: activeId });
+    setReplyTo(null);
+  };
+
+  const cancelScheduledText = async (scheduledId: number) => {
+    if (!activeId) return;
+    await cancelScheduled.mutateAsync({ scheduledId });
+    await utils.chat.scheduledMessages.invalidate({ conversationId: activeId });
+    toast.success("Agendamento cancelado");
+  };
+
   const uploadAndSend = async (file: Blob, kind: "image" | "video" | "file" | "audio", name: string, mime: string, durationSec?: number) => {
     if (!activeId) return;
+    if (file.size > 25 * 1024 * 1024) throw new Error("O arquivo pode ter até 25 MB");
     const serverOrigin = getServerOrigin();
     const response = await fetch(`${serverOrigin}/api/files/upload/${activeId}`, {
       method: "PUT",
@@ -188,6 +256,7 @@ export default function Chat() {
       attachmentSize: file.size,
       durationSec: durationSec ?? null,
       replyToId: replyTo?.id ?? null,
+      ...(activeIsGroup ? { topicId: activeTopicId } : {}),
     });
     setReplyTo(null);
     refreshChat();
@@ -207,6 +276,7 @@ export default function Chat() {
 
   const openConversation = (id: number) => {
     setActiveId(id);
+    setActiveTopicId(null);
     setMobileChat(true);
     setNotificationsOpen(false);
   };
@@ -217,6 +287,30 @@ export default function Chat() {
       utils.chat.messages.invalidate();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível reagir");
+    }
+  };
+
+  const createPollInChat = async (question: string, options: string[]) => {
+    if (!activeId) return;
+    await createPollMutation.mutateAsync({ conversationId: activeId, question, options });
+    refreshChat();
+  };
+
+  const handlePollVote = async (message: MessageView, optionId: number) => {
+    try {
+      await votePollMutation.mutateAsync({ messageId: message.id, optionId });
+      await utils.chat.messages.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível registrar o voto");
+    }
+  };
+
+  const handlePollClose = async (message: MessageView) => {
+    try {
+      await closePollMutation.mutateAsync({ messageId: message.id });
+      await utils.chat.messages.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível encerrar a enquete");
     }
   };
 
@@ -242,6 +336,17 @@ export default function Chat() {
     }
   };
 
+  const handleDeleteForMe = async (message: MessageView) => {
+    if (!window.confirm("Esta mensagem será ocultada apenas para você. Continuará visível para as outras pessoas. Continuar?")) return;
+    try {
+      await removeForMe.mutateAsync({ messageId: message.id });
+      toast.success("Mensagem apagada para você");
+      refreshChat();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível apagar para você");
+    }
+  };
+
   const handleLeave = async () => {
     if (!activeId) return;
     if (!window.confirm(activeConversation?.kind === "direct" ? "Apagar esta conversa?" : "Sair desta conversa?")) return;
@@ -252,6 +357,34 @@ export default function Chat() {
       refreshChat();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível sair");
+    }
+  };
+
+  const handleBlockToggle = async () => {
+    const targetUserId = headerQuery.data?.peer?.id;
+    if (!targetUserId) return;
+    const isBlocked = blockStatusQuery.data?.blockedByMe ?? false;
+    if (!window.confirm(isBlocked ? "Desbloquear esta pessoa?" : "Bloquear esta pessoa? Ela não poderá continuar falando com você nesta conversa.")) return;
+    try {
+      if (isBlocked) await unblockUser.mutateAsync({ targetUserId });
+      else await blockUser.mutateAsync({ targetUserId });
+      await blockStatusQuery.refetch();
+      toast.success(isBlocked ? "Pessoa desbloqueada" : "Pessoa bloqueada");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível atualizar o bloqueio");
+    }
+  };
+
+  const handleReport = async () => {
+    const targetUserId = headerQuery.data?.peer?.id;
+    if (!targetUserId || !activeId) return;
+    const details = window.prompt("Conte brevemente por que você está denunciando esta pessoa (opcional):");
+    if (details === null) return;
+    try {
+      await reportUser.mutateAsync({ targetUserId, conversationId: activeId, reason: "other", details });
+      toast.success("Denúncia enviada para análise");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a denúncia");
     }
   };
 
@@ -277,7 +410,7 @@ export default function Chat() {
         account={user}
         unreadTotal={unreadQuery.data ?? 0}
         notifications={notificationsQuery.data}
-        onNewChat={() => setNewChatOpen(true)}
+        onOpenContacts={() => setContactsOpen(true)}
         onOpenProfile={() => setProfileOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onMarkNotificationsRead={() => {
@@ -294,10 +427,53 @@ export default function Chat() {
       >
         <ConversationList
           conversations={conversations}
+          folders={foldersQuery.data ?? []}
+          activeFolderId={activeFolderId}
+          onSelectFolder={setActiveFolderId}
+          onCreateFolder={name => {
+            createFolderMutation.mutate(
+              { name },
+              {
+                onSuccess: () => void foldersQuery.refetch(),
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
+          onRenameFolder={(folderId, name) => {
+            renameFolderMutation.mutate(
+              { folderId, name },
+              {
+                onSuccess: () => void foldersQuery.refetch(),
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
+          onDeleteFolder={folderId => {
+            deleteFolderMutation.mutate(
+              { folderId },
+              {
+                onSuccess: () => void foldersQuery.refetch(),
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
+          onMoveToFolder={(conversationId, folderId) => {
+            moveToFolderMutation.mutate(
+              { conversationId, folderId },
+              {
+                onSuccess: () => {
+                  void foldersQuery.refetch();
+                  toast.success(folderId ? "Conversa movida para a pasta" : "Conversa removida da pasta");
+                },
+                onError: error => toast.error(error.message),
+              }
+            );
+          }}
           activeId={activeId}
           loading={conversationsQuery.isLoading}
+          loadError={conversationsQuery.isError}
           onSelect={openConversation}
-          onNewChat={() => setNewChatOpen(true)}
+          onRetry={() => { void conversationsQuery.refetch(); }}
           onNewGroup={() => setCreateMode("group")}
           onNewChannel={() => setCreateMode("channel")}
           onJoin={() => setJoinOpen(true)}
@@ -311,6 +487,19 @@ export default function Chat() {
             messages={messages}
             loading={messagesQuery.isLoading}
             hasMore={messagesQuery.data?.hasMore ?? false}
+            topics={activeIsGroup ? topicsQuery.data ?? [] : []}
+            activeTopicId={activeTopicId}
+            onSelectTopic={setActiveTopicId}
+            onCreateTopic={name => {
+              if (!activeId) return Promise.reject(new Error("Nenhuma conversa aberta"));
+              return createTopicMutation.mutateAsync(
+                { conversationId: activeId, name },
+                {
+                  onSuccess: () => void topicsQuery.refetch(),
+                  onError: error => toast.error(error.message),
+                }
+              );
+            }}
             loadingOlder={loadingOlder}
             onLoadOlder={() => {
               const first = messages[0];
@@ -328,7 +517,10 @@ export default function Chat() {
             }}
             typingNames={typingNames}
             meId={user.id}
-            onBack={() => setMobileChat(false)}
+            onBack={() => {
+              setMobileChat(false);
+              setActiveId(null);
+            }}
             onOpenDetails={() => setDetailsOpen(open => !open)}
             onOpenAssistant={() => setAssistantOpen(true)}
             searchOpen={searchOpen}
@@ -338,6 +530,8 @@ export default function Chat() {
             }}
             searchTerm={searchTerm}
             onSearchTerm={setSearchTerm}
+            searchResults={messageSearchQuery.data ?? []}
+            searchingMessages={messageSearchQuery.isFetching}
             draft={draft}
             onDraftChange={setDraft}
             replyTo={replyTo}
@@ -346,6 +540,16 @@ export default function Chat() {
             onSendText={sendText}
             onSendAttachment={sendAttachment}
             onSendAudio={sendAudio}
+            allowPolls={activeConversation?.kind === "group" || activeConversation?.kind === "channel"}
+            onCreatePoll={createPollInChat}
+            scheduledMessages={scheduledMessagesQuery.data ?? []}
+            onScheduleText={scheduleText}
+            onCancelScheduled={cancelScheduledText}
+            onSetDisappearing={async ttlSeconds => {
+              if (!activeId) throw new Error("Nenhuma conversa selecionada");
+              await setDisappearing.mutateAsync({ conversationId: activeId, ttlSeconds: ttlSeconds as 86_400 | 604_800 | 7_776_000 | null });
+              refreshChat();
+            }}
             onTyping={() => {
               if (!activeId) return;
               ping.mutateAsync({ conversationId: activeId }).catch(() => undefined);
@@ -355,6 +559,9 @@ export default function Chat() {
             onForward={setForwardTarget}
             onEdit={setEditTarget}
             onDelete={handleDelete}
+            onDeleteForMe={handleDeleteForMe}
+            onVotePoll={handlePollVote}
+            onClosePoll={handlePollClose}
             onJumpToPinned={() => {
               const pinned = headerQuery.data?.pinned[0];
               if (!pinned) return;
@@ -363,7 +570,7 @@ export default function Chat() {
             }}
           />
         ) : (
-          <EmptyState onNewChat={() => setNewChatOpen(true)} onNewGroup={() => setCreateMode("group")} />
+          <EmptyState onNewGroup={() => setCreateMode("group")} />
         )}
       </main>
 
@@ -434,6 +641,19 @@ export default function Chat() {
                 }
               );
             }}
+            onSetDisappearing={ttlSeconds => {
+              if (!activeId) return;
+              setDisappearing.mutate(
+                { conversationId: activeId, ttlSeconds: ttlSeconds as 86_400 | 604_800 | 7_776_000 | null },
+                {
+                  onSuccess: () => {
+                    refreshChat();
+                    toast.success(ttlSeconds ? "Mensagens temporárias atualizadas" : "Mensagens temporárias desativadas");
+                  },
+                  onError: error => toast.error(error.message),
+                }
+              );
+            }}
             onOpenDirect={member => {
               startDirect.mutate(
                 { peerId: member.id },
@@ -446,6 +666,9 @@ export default function Chat() {
                 }
               );
             }}
+            blockedByMe={blockStatusQuery.data?.blockedByMe ?? false}
+            onBlockToggle={() => void handleBlockToggle()}
+            onReport={() => void handleReport()}
           />
         </div>
       ) : null}
@@ -455,13 +678,19 @@ export default function Chat() {
           account={user}
           unreadTotal={unreadQuery.data ?? 0}
           notificationCount={notificationCount}
-          onNewChat={() => setNewChatOpen(true)}
+          onOpenContacts={() => setContactsOpen(true)}
           onOpenNotifications={() => setNotificationsOpen(true)}
           onOpenProfile={() => setProfileOpen(true)}
         />
       ) : null}
 
-      <NewChatDialog open={newChatOpen} onOpenChange={setNewChatOpen} onStarted={id => { openConversation(id); refreshChat(); }} />
+      <ContactsDialog
+        open={contactsOpen}
+        onOpenChange={setContactsOpen}
+        conversations={conversations}
+        onStarted={id => { openConversation(id); refreshChat(); }}
+        onOpenConversation={openConversation}
+      />
       <CreateConversationDialog
         open={createMode !== null}
         mode={createMode ?? "group"}
@@ -473,7 +702,10 @@ export default function Chat() {
         open={profileOpen}
         onOpenChange={setProfileOpen}
         account={user}
-        onSaved={() => utils.auth.me.invalidate()}
+        onSaved={() => {
+          setProfileOpen(false);
+          void utils.auth.me.invalidate();
+        }}
         onLogout={async () => {
           await logout();
           setProfileOpen(false);
@@ -564,7 +796,7 @@ export default function Chat() {
   );
 }
 
-function EmptyState({ onNewChat, onNewGroup }: { onNewChat: () => void; onNewGroup: () => void }) {
+function EmptyState({ onNewGroup }: { onNewGroup: () => void }) {
   return (
     <div className="flex h-full flex-col items-center justify-center px-6 text-center">
       <div className="relative mb-6 flex h-40 w-40 items-center justify-center">
@@ -579,9 +811,6 @@ function EmptyState({ onNewChat, onNewGroup }: { onNewChat: () => void; onNewGro
         direta.
       </p>
       <div className="mt-5 flex gap-2">
-        <Button onClick={onNewChat} className="h-9 rounded-full bg-cyan-400 text-[12.5px] text-[#04121f] hover:bg-cyan-300">
-          <MessageSquarePlus className="mr-2 h-4 w-4" /> Nova conversa
-        </Button>
         <Button variant="outline" onClick={onNewGroup} className="h-9 rounded-full border-cyan-200/15 text-[12.5px]">
           Criar grupo
         </Button>

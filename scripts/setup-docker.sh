@@ -75,11 +75,13 @@ write_caddyfile() {
     cat > deploy/Caddyfile <<'EOF'
 {$CADDY_APP_ADDRESS} {
   encode zstd gzip
-  handle /{$S3_BUCKET}/* {
+  handle /{$S3_BUCKET} /{$S3_BUCKET}/* {
     reverse_proxy minio:9000
   }
   handle {
-    reverse_proxy app:3000
+    reverse_proxy app:3000 {
+      header_up X-Forwarded-For {remote_host}
+    }
   }
 }
 EOF
@@ -87,11 +89,13 @@ EOF
     cat > deploy/Caddyfile <<'EOF'
 {$CADDY_APP_ADDRESS} {
   encode zstd gzip
-  handle /{$S3_BUCKET}/* {
+  handle /{$S3_BUCKET} /{$S3_BUCKET}/* {
     reverse_proxy minio:9000
   }
   handle {
-    reverse_proxy app:3000
+    reverse_proxy app:3000 {
+      header_up X-Forwarded-For {remote_host}
+    }
   }
 }
 
@@ -153,6 +157,18 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
       local name="$1" value="$2"
       if ! grep -q "^${name}=" .env; then printf '%s=%s\n' "$name" "$value" >> .env; fi
     }
+    ensure_env_secret() {
+      local name="$1" existing generated
+      existing="$(grep -m1 "^${name}=" .env | cut -d= -f2- || true)"
+      if ((${#existing} < 32)); then
+        generated="$(openssl rand -hex 32)"
+        if grep -q "^${name}=" .env; then
+          sed -i "s|^${name}=.*|${name}=${generated}|" .env
+        else
+          printf '%s=%s\n' "$name" "$generated" >> .env
+        fi
+      fi
+    }
     append_env_if_missing S3_BUCKET nexochat-files
     append_env_if_missing S3_REGION us-east-1
     append_env_if_missing MINIO_ROOT_USER "nxroot$(openssl rand -hex 8)"
@@ -166,7 +182,13 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing CADDY_LIVEKIT_ADDRESS "$CADDY_LIVEKIT_ADDRESS"
     append_env_if_missing LIVEKIT_URL "$LIVEKIT_URL"
     append_env_if_missing LIVEKIT_SIGNALING_BIND "$LIVEKIT_SIGNALING_BIND"
+    append_env_if_missing SMS_GATEWAY_URL ""
+    append_env_if_missing SMS_GATEWAY_API_KEY ""
+    append_env_if_missing BOOTSTRAP_ADMIN_PHONE ""
     sed -i "s|^APP_DOMAIN=.*|APP_DOMAIN=${APP_DOMAIN}|; s|^LIVEKIT_DOMAIN=.*|LIVEKIT_DOMAIN=${LIVEKIT_DOMAIN}|; s|^CADDY_APP_ADDRESS=.*|CADDY_APP_ADDRESS=${CADDY_APP_ADDRESS}|; s|^CADDY_LIVEKIT_ADDRESS=.*|CADDY_LIVEKIT_ADDRESS=${CADDY_LIVEKIT_ADDRESS}|; s|^LIVEKIT_URL=.*|LIVEKIT_URL=${LIVEKIT_URL}|; s|^LIVEKIT_SIGNALING_BIND=.*|LIVEKIT_SIGNALING_BIND=${LIVEKIT_SIGNALING_BIND}|" .env
+    ensure_env_secret SESSION_SECRET
+    ensure_env_secret OTP_CODE_SECRET
+    append_env_if_missing COOKIE_SAME_SITE lax
     append_env_if_missing LIVEKIT_UDP_PORT_START 50000
     append_env_if_missing LIVEKIT_UDP_PORT_END 50009
     if grep -q '^LIVEKIT_UDP_PORT_END=\(51000\|60000\)$' .env; then
@@ -214,6 +236,9 @@ CADDY_APP_ADDRESS="${CADDY_APP_ADDRESS}"
 CADDY_LIVEKIT_ADDRESS="${CADDY_LIVEKIT_ADDRESS}"
 LIVEKIT_URL="${LIVEKIT_URL}"
 LIVEKIT_SIGNALING_BIND="${LIVEKIT_SIGNALING_BIND}"
+# Signs short-lived attachment tokens; rotating it only invalidates open links.
+SESSION_SECRET="$(openssl rand -hex 32)"
+OTP_CODE_SECRET="$(openssl rand -hex 32)"
 
 umask 077
 cat > .env <<EOF
@@ -223,6 +248,11 @@ CADDY_APP_ADDRESS=${CADDY_APP_ADDRESS}
 CADDY_LIVEKIT_ADDRESS=${CADDY_LIVEKIT_ADDRESS}
 LIVEKIT_URL=${LIVEKIT_URL}
 LIVEKIT_SIGNALING_BIND=${LIVEKIT_SIGNALING_BIND}
+SESSION_SECRET=${SESSION_SECRET}
+# SameSite do cookie de sessão: use "none" apenas em previews incorporados cross-site.
+COOKIE_SAME_SITE=lax
+# Telefone E.164 opcional para indicar o admin de bootstrap.
+BOOTSTRAP_ADMIN_PHONE=
 MYSQL_DATABASE=${MYSQL_DATABASE}
 MYSQL_USER=${MYSQL_USER}
 MYSQL_PASSWORD=${MYSQL_PASSWORD}
@@ -245,6 +275,10 @@ LIVEKIT_UDP_PORT_END=${LIVEKIT_UDP_PORT_END}
 # Opcionais: habilitam recursos de IA que ainda usam os serviços Manus.
 MANUS_API_URL=
 MANUS_API_KEY=
+# Configure somente o gateway próprio e mantenha a chave apenas neste arquivo local.
+SMS_GATEWAY_URL=
+SMS_GATEWAY_API_KEY=
+OTP_CODE_SECRET=${OTP_CODE_SECRET}
 EOF
 
 cat > deploy/livekit.yaml <<EOF

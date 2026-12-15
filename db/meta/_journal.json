@@ -36,6 +36,125 @@
       "when": 1797073755212,
       "tag": "0004_safe_runaways",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797110000000,
+      "tag": "0005_phone_only_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797111000000,
+      "tag": "0006_otp_challenges",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1797164050550,
+      "tag": "0007_phone_display_name",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1797165512153,
+      "tag": "0008_hide_phone_from_non_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1797176492419,
+      "tag": "0009_block_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1797177132871,
+      "tag": "0010_keen_lionheart",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1797201560637,
+      "tag": "0011_hidden_messages",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1797204089373,
+      "tag": "0012_polls",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1797205224172,
+      "tag": "0013_woozy_betty_brant",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1797205620591,
+      "tag": "0014_demonic_maelstrom",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1797205899299,
+      "tag": "0015_clean_bullseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1797206521597,
+      "tag": "0016_white_skreet",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1797207281235,
+      "tag": "0017_live_location_sessions",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "5",
+      "when": 1797208561962,
+      "tag": "0018_closed_blindfold",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1797208924923,
+      "tag": "0019_happy_mephistopheles",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1797209046342,
+      "tag": "0020_first_wasp",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "5",
+      "when": 1797215084881,
+      "tag": "0021_story_views",
+      "breakpoints": true
     }
   ]
 }

@@ -1,11 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import * as Device from "expo-device";
+import * as Notifications from "expo-notifications";
 import { Stack, router, useRootNavigationState, useSegments } from "expo-router";
 import Constants from "expo-constants";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import { readToken, setUnauthorizedHandler, writeToken } from "../lib/api";
+import { readToken, setUnauthorizedHandler, trpc, writeToken } from "../lib/api";
 import { getApiConfig, parseApiUrl, setApiConfig } from "../lib/config";
 import { readServerUrl } from "../lib/settings";
 import { ServerForm } from "../components/ServerForm";
@@ -16,6 +19,16 @@ const queryClient = new QueryClient({
 });
 
 const PUBLIC_ROUTES = new Set(["login", "register", "settings"]);
+export const PUSH_TOKEN_KEY = "nexo-expo-push-token";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 type SessionValue = {
   token: string | null;
@@ -109,6 +122,13 @@ function Navigator() {
   }, []);
 
   const setToken = useCallback(async (next: string | null) => {
+    if (!next) {
+      const pushToken = await SecureStore.getItemAsync(PUSH_TOKEN_KEY).catch(() => null);
+      if (pushToken) {
+        await trpc.notifications.unregisterPushDevice.mutate({ token: pushToken }).catch(() => {});
+        await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY).catch(() => {});
+      }
+    }
     await writeToken(next);
     setTokenState(next);
     queryClient.clear();
@@ -117,10 +137,77 @@ function Navigator() {
   // Sessão expirada em qualquer chamada: limpa o token e a guarda abaixo leva ao login.
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      void setToken(null);
+      // Não faça nova chamada autenticada ao limpar uma sessão já expirada.
+      void writeToken(null).then(() => {
+        setTokenState(null);
+        queryClient.clear();
+      });
     });
     return () => setUnauthorizedHandler(null);
   }, [setToken]);
+
+  // Registra push somente em aparelho real, quando o servidor e a sessão estão prontos.
+  useEffect(() => {
+    if (!ready || !configured || !token || Platform.OS === "web" || !Device.isDevice) return;
+    let active = true;
+    const register = async () => {
+      try {
+        if (Platform.OS === "android") {
+          await Notifications.setNotificationChannelAsync("messages", {
+            name: "Mensagens",
+            importance: Notifications.AndroidImportance.HIGH,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: "#31C5D2",
+          });
+        }
+        const projectId = Constants.expoConfig?.extra?.eas?.projectId
+          ?? Constants.easConfig?.projectId
+          ?? process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
+        if (!projectId) return;
+        const current = await Notifications.getPermissionsAsync();
+        const permission = current.granted ? current : await Notifications.requestPermissionsAsync();
+        if (!permission.granted || !active) return;
+        const nextPushToken = await Notifications.getExpoPushTokenAsync({
+          projectId,
+          deviceId: Device.osInternalBuildId ?? undefined,
+        });
+        const previous = await SecureStore.getItemAsync(PUSH_TOKEN_KEY);
+        if (previous && previous !== nextPushToken.data) {
+          await trpc.notifications.unregisterPushDevice.mutate({ token: previous }).catch(() => {});
+        }
+        await trpc.notifications.registerPushDevice.mutate({
+          token: nextPushToken.data,
+          platform: Platform.OS === "ios" ? "ios" : "android",
+          deviceId: Device.osInternalBuildId ?? Device.modelId ?? null,
+        });
+        if (active) await SecureStore.setItemAsync(PUSH_TOKEN_KEY, nextPushToken.data);
+      } catch (error) {
+        console.warn("[Push] Não foi possível registrar notificações neste dispositivo:", error);
+      }
+    };
+    void register();
+    return () => { active = false; };
+  }, [ready, configured, token]);
+
+  useEffect(() => {
+    let lastHandledResponse = "";
+    const openConversation = (response: Notifications.NotificationResponse) => {
+      const key = `${response.notification.request.identifier}:${response.actionIdentifier}`;
+      if (key === lastHandledResponse) return;
+      lastHandledResponse = key;
+      const id = response.notification.request.content.data?.conversationId;
+      const conversationId = Number(id);
+      if (Number.isInteger(conversationId) && conversationId > 0) {
+        router.push({ pathname: "/chat/[id]", params: { id: String(conversationId) } });
+      }
+      void Notifications.clearLastNotificationResponseAsync().catch(() => {});
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener(openConversation);
+    void Notifications.getLastNotificationResponseAsync().then(response => {
+      if (response) openConversation(response);
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     if (!ready || !configured || !navigationState?.key) return;

@@ -1,11 +1,20 @@
 import React, { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, Text, View } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { Button, ErrorText, Field, Page, colors } from "../components/ui";
 import { api } from "../lib/api";
 import { apiHost } from "../lib/config";
 import { toAppError } from "../lib/errors";
 import { useSession } from "./_layout";
+import { colors, Page } from "../components/ui";
 
 type Stage = "phone" | "code";
 
@@ -21,14 +30,19 @@ export default function LoginScreen() {
 
   useEffect(() => {
     if (cooldown <= 0) return;
-    const timer = setTimeout(() => setCooldown(value => Math.max(0, value - 1)), 1000);
+    const timer = setTimeout(
+      () => setCooldown(value => Math.max(0, value - 1)),
+      1000
+    );
     return () => clearTimeout(timer);
   }, [cooldown]);
 
   const requestCode = async () => {
     const value = phone.trim();
     if (!value) {
-      setError("Informe seu número com DDD. Para outros países, use + e o código do país.");
+      setError(
+        "Informe seu número com DDD. Para outros países, use + e o código do país."
+      );
       return;
     }
     setBusy(true);
@@ -67,90 +81,441 @@ export default function LoginScreen() {
     }
   };
 
-  return (
-    <Page>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Text style={{ color: colors.cyan, fontSize: 25, fontWeight: "800", marginBottom: 20 }}>
-          NexoChat
-        </Text>
-        <Text style={{ color: colors.text, fontSize: 30, fontWeight: "800", marginBottom: 8 }}>
-          {stage === "phone" ? "Boas-vindas" : "Confira seu SMS"}
-        </Text>
-        <Text style={{ color: colors.muted, fontSize: 16, lineHeight: 23, marginBottom: 26 }}>
-          {stage === "phone"
-            ? "Brasil: informe DDD e número. Para outros países, use + e o código."
-            : `Enviamos um código para ${phone}.`}
-        </Text>
+  const inputStyle = {
+    minHeight: 44,
+    flex: 1,
+    color: colors.text,
+    fontSize: 14,
+    paddingVertical: 10,
+  } as const;
 
-        {stage === "phone" ? (
-          <>
-            <Field
-              label="Número de telefone"
-              placeholder="(11) 99999-0000"
-              value={phone}
-              onChangeText={setPhone}
-              keyboardType="phone-pad"
-              textContentType="telephoneNumber"
-              editable={!busy}
-              onSubmitEditing={() => void requestCode()}
-            />
-            <ErrorText>{error}</ErrorText>
-            <Button title={busy ? "Enviando…" : "Enviar código por SMS"} onPress={() => void requestCode()} disabled={busy || !phone.trim()} loading={busy} />
-          </>
-        ) : (
-          <>
-            <Field
-              label="Nome para aparecer (opcional)"
-              placeholder="Seu nome"
-              value={name}
-              onChangeText={setName}
-              autoCapitalize="words"
-              maxLength={80}
-              editable={!busy}
-            />
-            <Field
-              label="Código de 6 dígitos"
-              placeholder="Código recebido por SMS"
-              value={code}
-              onChangeText={value => setCode(value.replace(/\D/g, "").slice(0, 6))}
-              keyboardType="number-pad"
-              textContentType="oneTimeCode"
-              maxLength={6}
-              editable={!busy}
-              onSubmitEditing={() => void verifyCode()}
-            />
-            <ErrorText>{error}</ErrorText>
-            <Button title={busy ? "Verificando…" : "Verificar código"} onPress={() => void verifyCode()} disabled={busy || code.length !== 6} loading={busy} />
-            <Button
-              title={cooldown > 0 ? `Reenviar código em ${cooldown}s` : "Reenviar código"}
-              onPress={() => void requestCode()}
-              disabled={busy || cooldown > 0}
-              quiet
-            />
-            <View style={{ flexDirection: "row", justifyContent: "center", marginTop: 18 }}>
-              <Text style={{ color: colors.muted }}>Número incorreto? </Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  setStage("phone");
-                  setCode("");
-                  setName("");
-                  setCooldown(0);
-                  setError("");
+  return (
+    <Page style={{ paddingHorizontal: 0 }}>
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: "center",
+            paddingHorizontal: 20,
+            paddingTop: 24,
+            paddingBottom: 18,
+          }}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={{ width: "100%", maxWidth: 400, alignSelf: "center" }}>
+            <View
+              style={{
+                padding: 22,
+                borderRadius: 24,
+                backgroundColor: "#0B1D33",
+                borderWidth: 1,
+                borderColor: "rgba(124,184,232,0.16)",
+                shadowColor: "#000000",
+                shadowOpacity: 0.2,
+                shadowRadius: 20,
+                shadowOffset: { width: 0, height: 12 },
+                elevation: 5,
+              }}
+            >
+              <View
+                style={{
+                  width: 44,
+                  height: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  borderRadius: 16,
+                  backgroundColor: "rgba(38,198,218,0.17)",
                 }}
               >
-                <Text style={{ color: colors.cyan, fontWeight: "700" }}>Alterar telefone</Text>
-              </Pressable>
-            </View>
-          </>
-        )}
+                <MaterialCommunityIcons
+                  name="shield-check-outline"
+                  size={21}
+                  color="#A8F0F4"
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                />
+              </View>
+              <Text
+                style={{
+                  color: colors.text,
+                  fontSize: 21,
+                  fontWeight: "800",
+                  marginTop: 16,
+                }}
+              >
+                Acesse com seu telefone
+              </Text>
+              <Text
+                style={{
+                  color: colors.muted,
+                  fontSize: 13,
+                  lineHeight: 19,
+                  marginTop: 5,
+                }}
+              >
+                {stage === "phone"
+                  ? "Informe seu número para receber um código de acesso por SMS."
+                  : "Digite o código de 6 dígitos enviado por SMS."}
+              </Text>
 
-        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 28 }}>
-          O cadastro é criado automaticamente no primeiro acesso confirmado. Esta versão oferece conversas por texto.
-        </Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push("/settings")} hitSlop={8} style={{ alignSelf: "center", marginTop: 22 }}>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>Servidor: <Text style={{ color: colors.cyan }}>{apiHost() || "não configurado"}</Text></Text>
-        </Pressable>
+              <View
+                accessibilityLabel={`Etapa ${stage === "phone" ? "1 de 2" : "2 de 2"}`}
+                style={{
+                  flexDirection: "row",
+                  gap: 8,
+                  marginTop: 19,
+                  marginBottom: 20,
+                }}
+              >
+                <View
+                  style={{
+                    flex: 1,
+                    height: 5,
+                    borderRadius: 4,
+                    backgroundColor: "#47D5E2",
+                  }}
+                />
+                <View
+                  style={{
+                    flex: 1,
+                    height: 5,
+                    borderRadius: 4,
+                    backgroundColor:
+                      stage === "code" ? "#47D5E2" : "rgba(143,170,196,0.2)",
+                  }}
+                />
+              </View>
+
+              {stage === "phone" ? (
+                <>
+                  <Text
+                    style={{
+                      color: colors.muted,
+                      fontSize: 11,
+                      letterSpacing: 0.7,
+                      marginBottom: 7,
+                    }}
+                  >
+                    NÚMERO DE TELEFONE
+                  </Text>
+                  <View
+                    style={{
+                      minHeight: 48,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 10,
+                      paddingHorizontal: 12,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: "#2F8199",
+                      backgroundColor: "#122A43",
+                    }}
+                  >
+                    <MaterialCommunityIcons
+                      name="message-text-outline"
+                      size={17}
+                      color={colors.muted}
+                      accessibilityElementsHidden
+                      importantForAccessibility="no"
+                    />
+                    <TextInput
+                      accessibilityLabel="Número de telefone"
+                      value={phone}
+                      onChangeText={setPhone}
+                      placeholder="(11) 99999-9999"
+                      placeholderTextColor={colors.muted}
+                      keyboardType="phone-pad"
+                      textContentType="telephoneNumber"
+                      autoComplete="tel"
+                      editable={!busy}
+                      returnKeyType="send"
+                      onSubmitEditing={() => void requestCode()}
+                      style={inputStyle}
+                    />
+                  </View>
+                  <Text
+                    style={{
+                      color: colors.muted,
+                      fontSize: 11,
+                      lineHeight: 16,
+                      marginTop: 8,
+                    }}
+                  >
+                    Brasil: informe o DDD; o +55 será aplicado automaticamente.
+                    Para outros países, comece com + e o código do país. Não
+                    informaremos se o número já tem conta.
+                  </Text>
+                  <Text
+                    style={{ color: colors.danger, fontSize: 12, marginTop: 8 }}
+                  >
+                    {error}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      disabled: busy || !phone.trim(),
+                      busy,
+                    }}
+                    onPress={() => void requestCode()}
+                    disabled={busy || !phone.trim()}
+                    style={({ pressed }) => ({
+                      minHeight: 45,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: 14,
+                      backgroundColor: "#078092",
+                      opacity:
+                        busy || !phone.trim() ? 0.55 : pressed ? 0.82 : 1,
+                      marginTop: 16,
+                    })}
+                  >
+                    <Text
+                      style={{
+                        color: "#062337",
+                        fontSize: 13,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {busy ? "Enviando código…" : "Enviar código por SMS"}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : (
+                <>
+                  <Text
+                    style={{ color: "#D6E6F5", fontSize: 12, marginBottom: 14 }}
+                  >
+                    Número informado:{" "}
+                    <Text style={{ color: "#B9F2F5", fontWeight: "700" }}>
+                      {phone.trim()}
+                    </Text>
+                  </Text>
+                  <Text
+                    style={{
+                      color: colors.muted,
+                      fontSize: 11,
+                      letterSpacing: 0.7,
+                      marginBottom: 6,
+                    }}
+                  >
+                    NOME PARA APARECER (OPCIONAL)
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="Nome para aparecer (opcional)"
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="Seu nome"
+                    placeholderTextColor={colors.muted}
+                    autoComplete="name"
+                    autoCapitalize="words"
+                    maxLength={80}
+                    editable={!busy}
+                    style={{
+                      minHeight: 42,
+                      color: colors.text,
+                      backgroundColor: "#122A43",
+                      borderColor: colors.line,
+                      borderWidth: 1,
+                      borderRadius: 12,
+                      paddingHorizontal: 12,
+                      paddingVertical: 9,
+                      fontSize: 13,
+                      marginBottom: 5,
+                    }}
+                  />
+                  <Text
+                    style={{
+                      color: colors.muted,
+                      fontSize: 11,
+                      lineHeight: 15,
+                      marginBottom: 14,
+                    }}
+                  >
+                    {name.trim().length === 1
+                      ? "O nome precisa ter pelo menos 2 caracteres."
+                      : "Se deixar em branco, seu telefone será exibido até você escolher um nome."}
+                  </Text>
+                  <Text
+                    style={{
+                      color: colors.muted,
+                      fontSize: 11,
+                      letterSpacing: 0.7,
+                      marginBottom: 6,
+                    }}
+                  >
+                    CÓDIGO DE VERIFICAÇÃO
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="Código de verificação de 6 dígitos"
+                    value={code}
+                    onChangeText={value =>
+                      setCode(value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    placeholder="0 0 0 0 0 0"
+                    placeholderTextColor={colors.muted}
+                    keyboardType="number-pad"
+                    textContentType="oneTimeCode"
+                    autoComplete="sms-otp"
+                    maxLength={6}
+                    editable={!busy}
+                    returnKeyType="done"
+                    onSubmitEditing={() => void verifyCode()}
+                    style={{
+                      minHeight: 48,
+                      color: colors.text,
+                      backgroundColor: "#122A43",
+                      borderColor: "#38A7C0",
+                      borderWidth: 1.5,
+                      borderRadius: 12,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      fontSize: 18,
+                      fontVariant: ["tabular-nums"],
+                      letterSpacing: 5,
+                      textAlign: "center",
+                    }}
+                  />
+                  <Text
+                    style={{ color: colors.muted, fontSize: 11, marginTop: 8 }}
+                    accessibilityLiveRegion="polite"
+                  >
+                    {cooldown > 0
+                      ? `Você poderá pedir outro código em ${cooldown} s.`
+                      : "Se o SMS não chegou, você pode solicitar outro código."}
+                  </Text>
+                  <Text
+                    style={{ color: colors.danger, fontSize: 12, marginTop: 7 }}
+                  >
+                    {error}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{
+                      disabled: busy || code.length !== 6,
+                      busy,
+                    }}
+                    onPress={() => void verifyCode()}
+                    disabled={busy || code.length !== 6}
+                    style={({ pressed }) => ({
+                      minHeight: 45,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      borderRadius: 14,
+                      backgroundColor: "#078092",
+                      opacity:
+                        busy || code.length !== 6 ? 0.55 : pressed ? 0.82 : 1,
+                      marginTop: 9,
+                    })}
+                  >
+                    <Text
+                      style={{
+                        color: "#062337",
+                        fontSize: 13,
+                        fontWeight: "700",
+                      }}
+                    >
+                      {busy ? "Verificando…" : "Verificar código"}
+                    </Text>
+                  </Pressable>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      marginTop: 12,
+                    }}
+                  >
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setStage("phone");
+                        setCode("");
+                        setName("");
+                        setCooldown(0);
+                        setError("");
+                      }}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        minHeight: 36,
+                        paddingRight: 8,
+                      }}
+                    >
+                      <MaterialCommunityIcons
+                        name="arrow-left"
+                        size={17}
+                        color="#B9F2F5"
+                      />
+                      <Text
+                        style={{
+                          color: "#B9F2F5",
+                          fontSize: 12,
+                          fontWeight: "600",
+                          marginLeft: 5,
+                        }}
+                      >
+                        Alterar telefone
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{
+                        disabled: busy || cooldown > 0,
+                        busy,
+                      }}
+                      onPress={() => void requestCode()}
+                      disabled={busy || cooldown > 0}
+                      style={{
+                        minHeight: 36,
+                        justifyContent: "center",
+                        paddingLeft: 8,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          color: colors.muted,
+                          fontSize: 12,
+                          opacity: busy || cooldown > 0 ? 0.5 : 1,
+                        }}
+                      >
+                        {busy ? "Enviando…" : "Reenviar código"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
+              )}
+            </View>
+            <Text
+              style={{
+                color: colors.muted,
+                fontSize: 10.5,
+                lineHeight: 16,
+                textAlign: "center",
+                marginTop: 17,
+              }}
+            >
+              Ao continuar você concorda com o uso interno da sua empresa. As
+              mensagens ficam no banco do projeto e os anexos em armazenamento
+              privado.
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push("/settings")}
+              hitSlop={8}
+              style={{ alignSelf: "center", marginTop: 13, padding: 4 }}
+            >
+              <Text style={{ color: colors.muted, fontSize: 11 }}>
+                Servidor:{" "}
+                <Text style={{ color: colors.cyan }}>
+                  {apiHost() || "não configurado"}
+                </Text>
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </Page>
   );

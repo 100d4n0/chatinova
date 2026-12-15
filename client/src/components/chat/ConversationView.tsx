@@ -18,6 +18,10 @@ import { useEffect, useMemo, useRef } from "react";
 
 type ConversationViewProps = {
   header: ConversationHeader | undefined;
+  topics: Array<{ id: number; name: string }>;
+  activeTopicId: number | null;
+  onSelectTopic: (topicId: number | null) => void;
+  onCreateTopic: (name: string) => Promise<unknown>;
   messages: MessageView[];
   loading: boolean;
   hasMore: boolean;
@@ -32,6 +36,8 @@ type ConversationViewProps = {
   onToggleSearch: () => void;
   searchTerm: string;
   onSearchTerm: (value: string) => void;
+  searchResults: Array<{ id: number; body: string; createdAt: string; mine: boolean }>;
+  searchingMessages: boolean;
   draft: string;
   onDraftChange: (value: string) => void;
   replyTo: MessageView | null;
@@ -40,17 +46,30 @@ type ConversationViewProps = {
   onSendText: (text: string) => Promise<unknown>;
   onSendAttachment: (file: File, kind: "image" | "video" | "file") => Promise<unknown>;
   onSendAudio: (blob: Blob, durationSec: number) => Promise<unknown>;
+  allowPolls: boolean;
+  onCreatePoll: (question: string, options: string[]) => Promise<unknown>;
+  scheduledMessages: Array<{ id: number; body: string; scheduledAt: string; status: "scheduled" | "failed"; lastError: string | null }>;
+  onScheduleText: (text: string, scheduledAt: string) => Promise<unknown>;
+  onCancelScheduled: (scheduledId: number) => Promise<unknown>;
+  onSetDisappearing: (ttlSeconds: number | null) => Promise<unknown>;
   onTyping: () => void;
   onReact: (message: MessageView, emoji: string) => void;
   onTogglePin: (message: MessageView) => void;
   onForward: (message: MessageView) => void;
   onEdit: (message: MessageView) => void;
   onDelete: (message: MessageView) => void;
+  onDeleteForMe: (message: MessageView) => void;
+  onVotePoll: (message: MessageView, optionId: number) => void;
+  onClosePoll: (message: MessageView) => void;
   onJumpToPinned: () => void;
 };
 
 export function ConversationView({
   header,
+  topics,
+  activeTopicId,
+  onSelectTopic,
+  onCreateTopic,
   messages,
   loading,
   hasMore,
@@ -65,6 +84,8 @@ export function ConversationView({
   onToggleSearch,
   searchTerm,
   onSearchTerm,
+  searchResults,
+  searchingMessages,
   draft,
   onDraftChange,
   replyTo,
@@ -73,12 +94,21 @@ export function ConversationView({
   onSendText,
   onSendAttachment,
   onSendAudio,
+  allowPolls,
+  onCreatePoll,
+  scheduledMessages,
+  onScheduleText,
+  onCancelScheduled,
+  onSetDisappearing,
   onTyping,
   onReact,
   onTogglePin,
   onForward,
   onEdit,
   onDelete,
+  onDeleteForMe,
+  onVotePoll,
+  onClosePoll,
   onJumpToPinned,
 }: ConversationViewProps) {
   const startCall = useCallStart();
@@ -88,11 +118,13 @@ export function ConversationView({
 
   const visibleMessages = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
+    if (term.length >= 2) return [];
     if (!term) return messages;
     return messages.filter(
       message => message.body?.toLowerCase().includes(term) || message.senderName?.toLowerCase().includes(term)
     );
   }, [messages, searchTerm]);
+  const remoteSearchActive = searchTerm.trim().length >= 2;
 
   useEffect(() => {
     lastCountRef.current = 0;
@@ -204,7 +236,9 @@ export function ConversationView({
             className="h-8 border-0 bg-transparent px-0 text-[12.5px] shadow-none focus-visible:ring-0"
           />
           <span className="font-mono text-[10px] text-muted-foreground">
-            {visibleMessages.length}/{messages.length}
+            {remoteSearchActive
+              ? searchingMessages ? "buscando…" : `${searchResults.length} resultados`
+              : `${visibleMessages.length}/${messages.length}`}
           </span>
           <button type="button" onClick={onToggleSearch} aria-label="Fechar busca" className="text-muted-foreground hover:text-cyan-200">
             <X className="h-4 w-4" />
@@ -222,6 +256,62 @@ export function ConversationView({
           <span className="truncate">{header.pinned[0].preview || "Mensagem fixada"}</span>
           {header.pinned.length > 1 ? <span className="ml-auto font-mono text-[10px]">+{header.pinned.length - 1}</span> : null}
         </button>
+      ) : null}
+
+      {topics.length > 0 || (header.conversation.kind === "group" && !readOnly) ? (
+        <div className="chat-scroll flex items-center gap-1 overflow-x-auto border-b border-cyan-200/10 bg-[#081a2c]/60 px-3 py-1.5">
+          <button
+            type="button"
+            onClick={() => onSelectTopic(null)}
+            className={cn(
+              "shrink-0 rounded-full border px-2.5 py-1 text-[11px] transition",
+              activeTopicId === null
+                ? "border-cyan-300/50 bg-cyan-400/15 text-cyan-100"
+                : "border-white/8 bg-white/[0.02] text-muted-foreground hover:text-cyan-100"
+            )}
+          >
+            Geral
+          </button>
+          {topics.map(topic => (
+            <button
+              key={topic.id}
+              type="button"
+              onClick={() => onSelectTopic(topic.id)}
+              className={cn(
+                "shrink-0 rounded-full border px-2.5 py-1 text-[11px] transition",
+                activeTopicId === topic.id
+                  ? "border-cyan-300/50 bg-cyan-400/15 text-cyan-100"
+                  : "border-white/8 bg-white/[0.02] text-muted-foreground hover:text-cyan-100"
+              )}
+            >
+              {topic.name}
+            </button>
+          ))}
+          {header.conversation.kind === "group" && !readOnly ? (
+            <form
+              className="flex shrink-0 items-center gap-1"
+              onSubmit={async event => {
+                event.preventDefault();
+                const input = event.currentTarget.elements.namedItem("topic") as HTMLInputElement | null;
+                const name = input?.value.trim();
+                if (!name) return;
+                try {
+                  await onCreateTopic(name);
+                  if (input) input.value = "";
+                } catch {
+                  // The page already shows a toast with the server message.
+                }
+              }}
+            >
+              <Input
+                name="topic"
+                placeholder="Novo tópico"
+                className="h-7 w-28 text-[11px]"
+                aria-label="Nome do novo tópico"
+              />
+            </form>
+          ) : null}
+        </div>
       ) : null}
 
       <div ref={scrollRef} className="chat-scroll min-h-0 flex-1 overflow-y-auto px-2 py-3 sm:px-6">
@@ -266,7 +356,22 @@ export function ConversationView({
               </div>
             ) : null}
 
-            {visibleMessages.map((message, index) => {
+            {remoteSearchActive ? (
+              <div className="space-y-2 py-2">
+                {!searchingMessages && searchResults.length === 0 ? (
+                  <p className="py-6 text-center text-[12px] text-muted-foreground">Nenhuma mensagem encontrada no histórico.</p>
+                ) : null}
+                {searchResults.map(result => (
+                  <article key={result.id} className="rounded-xl border border-cyan-200/10 bg-white/[0.03] px-3 py-2">
+                    <div className="mb-1 flex items-center justify-between text-[10px] text-muted-foreground">
+                      <span>{result.mine ? "Você" : "Mensagem"}</span>
+                      <time>{new Date(result.createdAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</time>
+                    </div>
+                    <p className="whitespace-pre-wrap break-words text-[12.5px] text-slate-100">{result.body}</p>
+                  </article>
+                ))}
+              </div>
+            ) : visibleMessages.map((message, index) => {
               const previous = visibleMessages[index - 1];
               const showDay = !previous || dayKey(previous.createdAt) !== dayKey(message.createdAt);
               const showAuthor =
@@ -295,6 +400,9 @@ export function ConversationView({
                     onForward={() => onForward(message)}
                     onEdit={() => onEdit(message)}
                     onDelete={() => onDelete(message)}
+                    onDeleteForMe={() => onDeleteForMe(message)}
+                    onVotePoll={optionId => onVotePoll(message, optionId)}
+                    onClosePoll={() => onClosePoll(message)}
                   />
                 </div>
               );
@@ -317,6 +425,10 @@ export function ConversationView({
       </div>
 
       <Composer
+        conversationId={conversation.id}
+        conversationKind={conversation.kind}
+        disappearingTtlSeconds={conversation.disappearingTtlSeconds}
+        onSetDisappearing={onSetDisappearing}
         text={draft}
         onTextChange={onDraftChange}
         replyTo={replyTo}
@@ -324,6 +436,11 @@ export function ConversationView({
         onSendText={onSendText}
         onSendAttachment={onSendAttachment}
         onSendAudio={onSendAudio}
+        allowPolls={allowPolls && !readOnly}
+        onCreatePoll={onCreatePoll}
+        scheduledMessages={scheduledMessages}
+        onScheduleText={onScheduleText}
+        onCancelScheduled={onCancelScheduled}
         readOnly={readOnly}
         onTyping={onTyping}
       />

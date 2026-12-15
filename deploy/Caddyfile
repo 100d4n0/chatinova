@@ -1,10 +1,12 @@
 {$CADDY_APP_ADDRESS} {
 	encode zstd gzip
-	handle /{$S3_BUCKET}/* {
+	handle /{$S3_BUCKET} /{$S3_BUCKET}/* {
 		reverse_proxy minio:9000
 	}
 	handle {
-		reverse_proxy app:3000
+		reverse_proxy app:3000 {
+			header_up X-Forwarded-For {remote_host}
+		}
 	}
 }
 

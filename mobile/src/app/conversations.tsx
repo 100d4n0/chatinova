@@ -1,340 +1,439 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
   Text,
+  TextInput,
   View,
 } from "react-native";
-import { router } from "expo-router";
-import { Avatar, Badge, Button, ErrorText, Field, Page, colors } from "../components/ui";
-import { api } from "../lib/api";
-import type { ConversationSummary, PublicUser } from "../lib/contract";
-import { toAppError } from "../lib/errors";
-import { firstName, formatListDate } from "../lib/format";
-import { usePolling } from "../lib/use-polling";
-import { useSession } from "./_layout";
+import { router, useFocusEffect } from "expo-router";
+import * as SecureStore from "expo-secure-store";
+import { Page, colors } from "../components/ui";
+import { Avatar } from "../components/Avatar";
+import { StoriesTray } from "../components/StoriesTray";
+import { trpc } from "../lib/api";
+import { PUSH_TOKEN_KEY, useSession } from "./_layout";
 
-const POLL_INTERVAL = 5_000;
-type Filter = "all" | "unread" | "group" | "channel";
-const FILTERS: { key: Filter; label: string }[] = [
-  { key: "all", label: "Todas" },
-  { key: "unread", label: "Não lidas" },
-  { key: "group", label: "Grupos" },
-  { key: "channel", label: "Canais" },
-];
+type Folder = { id: number; name: string; conversationIds: number[] };
+
+const chip = {
+  borderColor: colors.line,
+  borderWidth: 1,
+  borderRadius: 999,
+  paddingHorizontal: 12,
+  paddingVertical: 7,
+  marginRight: 8,
+};
 
 export default function ConversationsScreen() {
   const { setToken } = useSession();
-  const [items, setItems] = useState<ConversationSummary[]>([]);
-  const [people, setPeople] = useState<PublicUser[]>([]);
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [searching, setSearching] = useState(false);
-  const [openingId, setOpeningId] = useState<number | null>(null);
+  const [items, setItems] = useState<any[]>([]);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [greeting, setGreeting] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
-
+  const [creating, setCreating] = useState(false);
+  const [folderDraft, setFolderDraft] = useState("");
+  const [movingItem, setMovingItem] = useState<any | null>(null);
+  const [busy, setBusy] = useState(false);
+  const focused = useRef(false);
   const inFlight = useRef(false);
-  const searchGeneration = useRef(0);
 
   const load = useCallback(async () => {
-    if (inFlight.current) return;
+    if (!focused.current || inFlight.current) return;
     inFlight.current = true;
     try {
-      const data = await api.conversations();
-      setItems(data);
-      setError("");
-    } catch (e) {
-      setError(toAppError(e).message);
+      const [data, folderData] = await Promise.all([
+        trpc.chat.conversations.query(),
+        trpc.folders.list.query(),
+      ]);
+      if (focused.current) {
+        setItems(data as any[]);
+        setFolders((folderData as Folder[]) ?? []);
+        setError("");
+      }
+    } catch (e: any) {
+      if (focused.current)
+        setError(e.message || "Falha ao carregar conversas.");
     } finally {
       inFlight.current = false;
-      setLoading(false);
+      if (focused.current) setRefreshing(false);
     }
   }, []);
 
-  usePolling(load, POLL_INTERVAL);
-
-  useEffect(() => {
-    let active = true;
-    api
-      .me()
-      .then(user => {
-        if (active && user) setGreeting(firstName(user.name, user.username));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Busca com debounce e descarte de respostas antigas.
-  useEffect(() => {
-    const generation = ++searchGeneration.current;
-    const query = search.trim();
-    if (!query) {
-      setPeople([]);
-      setSearching(false);
-      return;
-    }
-    setSearching(true);
-    const timer = setTimeout(async () => {
-      try {
-        const matches = await api.searchUsers(query);
-        if (searchGeneration.current === generation) setPeople(matches);
-      } catch (e) {
-        if (searchGeneration.current === generation) setError(toAppError(e).message);
-      } finally {
-        if (searchGeneration.current === generation) setSearching(false);
-      }
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [search]);
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    try {
-      await load();
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
-  const logout = () => {
-    Alert.alert("Sair da conta", "Deseja encerrar a sessão neste aparelho?", [
-      { text: "Cancelar", style: "cancel" },
-      {
-        text: "Sair",
-        style: "destructive",
-        onPress: () => {
-          void (async () => {
-            try {
-              await api.logout();
-            } catch {
-              // Mesmo sem rede, a sessão local é removida.
-            }
-            await setToken(null);
-            router.replace("/login");
-          })();
-        },
-      },
-    ]);
-  };
-
-  const startChat = async (person: PublicUser) => {
-    if (openingId !== null) return;
-    setOpeningId(person.id);
-    setError("");
-    try {
-      const result = await api.startDirect(person.id);
-      router.push({ pathname: "/chat/[id]", params: { id: String(result.conversationId) } });
-    } catch (e) {
-      setError(toAppError(e).message);
-    } finally {
-      setOpeningId(null);
-    }
-  };
-
-  const openConversation = (item: ConversationSummary) => {
-    router.push({ pathname: "/chat/[id]", params: { id: String(item.id) } });
-  };
-
-  const searchActive = search.trim().length > 0;
-  const filteredItems = useMemo(
-    () => items.filter(item => {
-      if (filter === "unread") return item.unread > 0;
-      if (filter === "group" || filter === "channel") return item.kind === filter;
-      return true;
-    }),
-    [filter, items]
+  useFocusEffect(
+    useCallback(() => {
+      focused.current = true;
+      void load();
+      const id = setInterval(() => void load(), 5000);
+      return () => {
+        focused.current = false;
+        clearInterval(id);
+      };
+    }, [load])
   );
-  const unreadTotal = items.reduce((total, item) => total + item.unread, 0);
+
+  const activeFolder = folders.find(folder => folder.id === activeFolderId) ?? null;
+  const visibleItems = useMemo(
+    () =>
+      activeFolder
+        ? items.filter(item => activeFolder.conversationIds.includes(Number(item.id)))
+        : items,
+    [activeFolder, items]
+  );
+
+  const logout = async () => {
+    const pushToken = await SecureStore.getItemAsync(PUSH_TOKEN_KEY).catch(() => null);
+    if (pushToken) {
+      await trpc.notifications.unregisterPushDevice.mutate({ token: pushToken }).catch(() => {});
+      await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY).catch(() => {});
+    }
+    try {
+      await trpc.auth.logout.mutate();
+    } catch {}
+    await setToken(null);
+    router.replace("/login");
+  };
+
+  const createFolder = async () => {
+    const name = folderDraft.trim();
+    if (!name || busy) return;
+    setBusy(true);
+    try {
+      await trpc.folders.create.mutate({ name });
+      setFolderDraft("");
+      setCreating(false);
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Não foi possível criar a pasta.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveToFolder = async (item: any, folderId: number | null) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await trpc.folders.moveConversation.mutate({
+        conversationId: Number(item.id),
+        folderId,
+      });
+      setMovingItem(null);
+      await load();
+    } catch (e: any) {
+      setError(e.message || "Não foi possível mover a conversa.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const folderOf = (conversationId: number) =>
+    folders.find(folder => folder.conversationIds.includes(conversationId)) ?? null;
 
   return (
-    <Page>
-      <View style={{ marginHorizontal: -20, paddingHorizontal: 20, paddingTop: 6, paddingBottom: 20, backgroundColor: "#0A2344" }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <View>
-            <Text style={{ color: colors.cyan, fontSize: 12, fontWeight: "800", letterSpacing: 2 }}>NEXOCHAT</Text>
-            <Text style={{ color: colors.text, fontSize: 27, fontWeight: "800", marginTop: 5 }}>
-              {greeting ? `Olá, ${greeting}` : "Suas mensagens"}
+    <Page style={{ paddingTop: 32 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "center",
+          marginBottom: 15,
+        }}
+      >
+        <View>
+          <Text
+            style={{
+              color: colors.cyan,
+              fontSize: 13,
+              fontWeight: "700",
+              letterSpacing: 2,
+            }}
+          >
+            NEXOCHAT
+          </Text>
+          <Text
+            style={{
+              color: colors.text,
+              fontSize: 27,
+              fontWeight: "800",
+              marginTop: 5,
+            }}
+          >
+            Conversas
+          </Text>
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
+          <Pressable
+            onPress={() => router.push("/web")}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir a versão Web completa"
+          >
+            <Text style={{ color: colors.cyan, fontWeight: "700" }}>Versão Web</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push("/profile")}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir meu perfil"
+          >
+            <Text style={{ color: colors.cyan, fontWeight: "700" }}>
+              Meu perfil
             </Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Sair da conta" onPress={logout} hitSlop={10} style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 20, paddingHorizontal: 13, paddingVertical: 8 }}>
-            <Text style={{ color: colors.muted, fontWeight: "700", fontSize: 12 }}>Sair</Text>
+          </Pressable>
+          <Pressable onPress={() => void logout()} accessibilityRole="button">
+            <Text style={{ color: colors.cyan, fontWeight: "700" }}>Sair</Text>
           </Pressable>
         </View>
-        <View style={{ flexDirection: "row", marginTop: 18 }}>
-          <View style={{ flex: 1 }}><Text style={{ color: colors.text, fontSize: 20, fontWeight: "800" }}>{items.length}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>conversas</Text></View>
-          <View style={{ flex: 1 }}><Text style={{ color: colors.cyan, fontSize: 20, fontWeight: "800" }}>{unreadTotal}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>não lidas</Text></View>
-          <View style={{ flex: 1 }}><Text style={{ color: colors.success, fontSize: 20, fontWeight: "800" }}>{items.filter(item => item.kind === "group").length}</Text><Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>grupos</Text></View>
-        </View>
       </View>
-
-      <Field
-        label="Buscar"
-        placeholder="Nome, @usuário ou telefone"
-        value={search}
-        onChangeText={setSearch}
-        autoCapitalize="none"
-        autoCorrect={false}
-        returnKeyType="search"
-        accessibilityLabel="Buscar pessoas por nome de usuário ou telefone"
-      />
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 14, gap: 8 }}>
-        {FILTERS.map(option => {
-          const selected = filter === option.key;
-          const count = option.key === "unread" ? unreadTotal : option.key === "group" ? items.filter(item => item.kind === "group").length : option.key === "channel" ? items.filter(item => item.kind === "channel").length : items.length;
-          return (
-            <Pressable key={option.key} onPress={() => setFilter(option.key)} accessibilityRole="tab" accessibilityState={{ selected }} style={{ flexDirection: "row", alignItems: "center", borderRadius: 18, paddingHorizontal: 14, paddingVertical: 9, backgroundColor: selected ? colors.cyan : colors.panel, borderWidth: 1, borderColor: selected ? colors.cyan : colors.line }}>
-              <Text style={{ color: selected ? colors.bg : colors.muted, fontSize: 13, fontWeight: "800" }}>{option.label}</Text>
-              <Text style={{ color: selected ? colors.bg : colors.cyan, fontSize: 12, fontWeight: "800", marginLeft: 6 }}>{count}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
       {error ? (
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <View style={{ flex: 1 }}>
-            <ErrorText>{error}</ErrorText>
-          </View>
-          <Button title="Tentar" quiet onPress={() => void load()} style={{ marginTop: 0, minHeight: 40, paddingHorizontal: 14 }} />
-        </View>
+        <Text style={{ color: "#FF8A8A", marginBottom: 12 }}>{error}</Text>
       ) : null}
-
-      {searchActive ? (
-        <View style={{ marginBottom: 12 }}>
-          <Text style={{ color: colors.cyan, fontWeight: "700", marginBottom: 8 }}>Pessoas encontradas</Text>
-          {searching ? (
-            <Text style={{ color: colors.muted, paddingVertical: 8 }}>Buscando…</Text>
-          ) : people.length ? (
-            people.map(person => (
-              <Pressable
-                key={person.id}
-                onPress={() => void startChat(person)}
-                disabled={openingId !== null}
-                accessibilityRole="button"
-                accessibilityLabel={`Conversar com ${person.name || person.username}, @${person.username}`}
-                accessibilityState={{ disabled: openingId !== null, busy: openingId === person.id }}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  backgroundColor: colors.panel,
-                  borderBottomColor: colors.line,
-                  borderBottomWidth: 1,
-                  paddingVertical: 12,
-                  opacity: openingId !== null && openingId !== person.id ? 0.6 : 1,
-                }}
-              >
-                <Avatar name={person.name || person.username} size={40} />
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={{ color: colors.text, fontWeight: "700" }} numberOfLines={1}>
-                    {person.name || person.username}
-                  </Text>
-                  <Text style={{ color: colors.muted, marginTop: 2 }} numberOfLines={1}>
-                    @{person.username}
-                    {person.online ? " · online" : person.lastSeenLabel ? ` · ${person.lastSeenLabel}` : ""}
-                  </Text>
-                </View>
-                {openingId === person.id ? <ActivityIndicator color={colors.cyan} /> : null}
-              </Pressable>
-            ))
-          ) : (
-            <Text style={{ color: colors.muted, paddingVertical: 8 }}>
-              Nenhuma pessoa encontrada. Digite o @username completo ou ao menos 8 dígitos do telefone.
+      <Pressable
+        onPress={() => router.push("/new-chat")}
+        accessibilityRole="button"
+        style={{ backgroundColor: "#164D68", borderRadius: 13, padding: 14, marginBottom: 14, alignItems: "center" }}
+      >
+        <Text style={{ color: colors.text, fontWeight: "700" }}>＋ Nova conversa por telefone ou @</Text>
+      </Pressable>
+      <Pressable
+        onPress={() => router.push("/contacts")}
+        accessibilityRole="button"
+        accessibilityLabel="Buscar contatos e contas do Chatinova"
+        style={{ backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 13, padding: 13, marginBottom: 14, alignItems: "center" }}
+      >
+        <Text style={{ color: colors.cyan, fontWeight: "700" }}>Buscar contatos e contas</Text>
+      </Pressable>
+      <Pressable
+        onPress={() => router.push("/new-group")}
+        accessibilityRole="button"
+        style={{ backgroundColor: colors.panel, borderColor: colors.line, borderWidth: 1, borderRadius: 13, padding: 13, marginBottom: 14, alignItems: "center" }}
+      >
+        <Text style={{ color: colors.cyan, fontWeight: "700" }}>Criar grupo/canal ou entrar com convite</Text>
+      </Pressable>
+      <StoriesTray />
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={{ flexGrow: 0, marginBottom: 12 }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Mostrar todas as conversas"
+          onPress={() => setActiveFolderId(null)}
+          style={[
+            chip,
+            activeFolderId === null
+              ? { backgroundColor: "#164D68", borderColor: colors.cyan }
+              : { backgroundColor: colors.panel },
+          ]}
+        >
+          <Text style={{ color: activeFolderId === null ? colors.text : colors.muted, fontWeight: "700" }}>
+            Todas
+          </Text>
+        </Pressable>
+        {folders.map(folder => (
+          <Pressable
+            key={folder.id}
+            accessibilityRole="button"
+            accessibilityLabel={`Pasta ${folder.name}, ${folder.conversationIds.length} conversas`}
+            onPress={() => setActiveFolderId(folder.id)}
+            style={[
+              chip,
+              activeFolderId === folder.id
+                ? { backgroundColor: "#164D68", borderColor: colors.cyan }
+                : { backgroundColor: colors.panel },
+            ]}
+          >
+            <Text style={{ color: activeFolderId === folder.id ? colors.text : colors.muted, fontWeight: "700" }}>
+              {folder.name} ({folder.conversationIds.length})
             </Text>
-          )}
-        </View>
-      ) : null}
-
-      {loading ? (
-        <ActivityIndicator color={colors.cyan} style={{ marginTop: 32 }} />
-      ) : (
-        <FlatList
-          style={{ flex: 1 }}
-          data={filteredItems}
-          keyExtractor={item => String(item.id)}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: 24 }}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={colors.cyan} colors={[colors.cyan]} />
-          }
-          ListEmptyComponent={
-            <Text style={{ color: colors.muted, marginTop: 24, lineHeight: 21 }}>
-              {error
-                ? "Não foi possível carregar suas conversas. Puxe a lista para tentar novamente."
-                : filter === "unread"
-                  ? "Tudo em dia. Não há mensagens não lidas."
-                  : filter === "group"
-                    ? "Seus grupos aparecerão aqui quando você participar de um."
-                    : filter === "channel"
-                      ? "Seus canais aparecerão aqui quando você seguir um."
-                      : "Nenhuma conversa por enquanto. Busque um colega pelo @username para começar."}
-            </Text>
-          }
-          renderItem={({ item }) => {
-            const preview = item.lastMessage
-              ? `${item.lastMessage.senderId === null ? "" : `${firstName(item.lastMessage.senderName, "Alguém")}: `}${item.lastMessage.preview}`
-              : "Abra para ver as mensagens";
-            return (
-              <Pressable
-                onPress={() => openConversation(item)}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.title}, ${preview}`}
-                accessibilityHint={item.unread > 0 ? `${item.unread} mensagens não lidas` : "Abre a conversa"}
-                style={({ pressed }) => ({
-                  flexDirection: "row",
-                  alignItems: "center",
-                  backgroundColor: pressed ? colors.raised : colors.panel,
-                  borderBottomColor: colors.line,
-                  borderBottomWidth: 1,
-                  paddingVertical: 15,
-                  paddingHorizontal: 12,
-                  marginBottom: 6,
-                  borderRadius: 14,
-                })}
-              >
-                <Avatar name={item.title} size={52} />
-                <View style={{ flex: 1, marginLeft: 12 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center" }}>
-                    <Text style={{ color: colors.text, fontWeight: "700", fontSize: 16, flex: 1 }} numberOfLines={1}>
-                      {item.title}
-                    </Text>
-                    <Text style={{ color: colors.muted, fontSize: 12, marginLeft: 8 }}>
-                      {formatListDate(item.lastMessageAt)}
-                    </Text>
-                  </View>
-                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: 4 }}>
-                    <Text
-                      numberOfLines={1}
-                      style={{ color: item.unread > 0 ? colors.text : colors.muted, flex: 1, fontSize: 14 }}
-                    >
-                      {preview}
-                    </Text>
-                    <View style={{ marginLeft: 8 }}>
-                      <Badge value={item.unread} />
-                    </View>
-                  </View>
-                  {item.kind !== "direct" ? (
-                    <Text style={{ color: colors.muted, fontSize: 12, marginTop: 3 }}>
-                      {item.kind === "channel" ? "Canal" : "Grupo"} · {item.memberCount}{" "}
-                      {item.memberCount === 1 ? "membro" : "membros"}
-                      {item.muted ? " · silenciada" : ""}
+          </Pressable>
+        ))}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Criar pasta"
+          onPress={() => {
+            setError("");
+            setCreating(true);
+          }}
+          style={[chip, { backgroundColor: "transparent", borderStyle: "dashed" }]}
+        >
+          <Text style={{ color: colors.cyan, fontWeight: "700" }}>＋ Pasta</Text>
+        </Pressable>
+      </ScrollView>
+      <FlatList
+        data={visibleItems}
+        keyExtractor={(item, index) =>
+          String(item.id ?? item.conversationId ?? index)
+        }
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            tintColor={colors.cyan}
+            onRefresh={() => {
+              setRefreshing(true);
+              void load();
+            }}
+          />
+        }
+        ListEmptyComponent={
+          <Text style={{ color: colors.muted, marginTop: 24 }}>
+            {error
+              ? "Verifique a conexão com a API e tente novamente."
+              : activeFolder
+                ? "Nenhuma conversa nesta pasta. Segure uma conversa para movê-la."
+                : "Nenhuma conversa por enquanto."}
+          </Text>
+        }
+        renderItem={({ item }) => {
+          const id = Number(item.id);
+          const title = item.title ?? "Conversa";
+          const preview =
+            item.lastMessage?.preview ?? "Abra para ver as mensagens";
+          const folder = folderOf(id);
+          return (
+            <Pressable
+              onPress={() =>
+                router.push({
+                  pathname: "/chat/[id]",
+                  params: { id: String(id) },
+                })
+              }
+              onLongPress={() => {
+                setError("");
+                setMovingItem(item);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`${title}${folder ? `, pasta ${folder.name}` : ""}`}
+              accessibilityHint="Segure para mover a conversa para uma pasta"
+              style={{
+                backgroundColor: colors.panel,
+                borderColor: "#193553",
+                borderWidth: 1,
+                borderRadius: 16,
+                padding: 16,
+                marginBottom: 11,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                <Avatar
+                  name={item.peer?.name ?? title}
+                  username={item.peer?.username}
+                  avatarUrl={item.avatarUrl ?? item.peer?.avatarUrl}
+                  size={48}
+                />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "700", fontSize: 16 }}>
+                    {title}
+                  </Text>
+                  <Text numberOfLines={1} style={{ color: item.peer?.online ? "#62D6A4" : colors.muted, marginTop: 5 }}>
+                    {item.kind === "direct" && item.peer?.online ? "online" : item.kind === "direct" ? item.peer?.lastSeenLabel || preview : preview}
+                  </Text>
+                  {folder ? (
+                    <Text numberOfLines={1} style={{ color: colors.cyan, marginTop: 3, fontSize: 12 }}>
+                      Pasta: {folder.name}
                     </Text>
                   ) : null}
+                  {item.kind === "direct" && item.peer?.online && preview ? (
+                    <Text numberOfLines={1} style={{ color: colors.muted, marginTop: 2, fontSize: 12 }}>{preview}</Text>
+                  ) : null}
                 </View>
+              </View>
+            </Pressable>
+          );
+        }}
+      />
+
+      <Modal
+        visible={creating}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setCreating(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: "#000A", justifyContent: "center", padding: 22 }}>
+          <View style={{ backgroundColor: colors.panel, borderRadius: 16, padding: 18 }}>
+            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 12 }}>
+              Nova pasta
+            </Text>
+            <TextInput
+              value={folderDraft}
+              onChangeText={setFolderDraft}
+              placeholder="Nome da pasta"
+              placeholderTextColor={colors.muted}
+              maxLength={40}
+              autoFocus
+              style={{ color: colors.text, backgroundColor: colors.bg, borderColor: colors.line, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 16, marginBottom: 12 }}
+            />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setCreating(false)}
+                style={{ flex: 1, padding: 13, borderRadius: 12, borderWidth: 1, borderColor: colors.line, alignItems: "center" }}
+              >
+                <Text style={{ color: colors.muted, fontWeight: "700" }}>Cancelar</Text>
               </Pressable>
-            );
-          }}
-        />
-      )}
+              <Pressable
+                accessibilityRole="button"
+                disabled={busy || !folderDraft.trim()}
+                onPress={() => void createFolder()}
+                style={{ flex: 1, padding: 13, borderRadius: 12, backgroundColor: colors.cyan, alignItems: "center", opacity: busy || !folderDraft.trim() ? 0.55 : 1 }}
+              >
+                <Text style={{ color: colors.bg, fontWeight: "800" }}>Criar</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={movingItem !== null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMovingItem(null)}
+      >
+        <View style={{ flex: 1, backgroundColor: "#000A", justifyContent: "center", padding: 22 }}>
+          <View style={{ backgroundColor: colors.panel, borderRadius: 16, padding: 18 }}>
+            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", marginBottom: 4 }}>
+              Mover conversa
+            </Text>
+            <Text numberOfLines={1} style={{ color: colors.muted, marginBottom: 12 }}>
+              {movingItem?.title ?? "Conversa"}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void moveToFolder(movingItem, null)}
+              style={{ padding: 13, borderRadius: 12, borderWidth: 1, borderColor: colors.line, marginBottom: 8 }}
+            >
+              <Text style={{ color: colors.text, fontWeight: "700" }}>Sem pasta</Text>
+            </Pressable>
+            {folders.map(folder => (
+              <Pressable
+                key={folder.id}
+                accessibilityRole="button"
+                onPress={() => void moveToFolder(movingItem, folder.id)}
+                style={{ padding: 13, borderRadius: 12, borderWidth: 1, borderColor: colors.line, marginBottom: 8 }}
+              >
+                <Text style={{ color: colors.text, fontWeight: "700" }}>{folder.name}</Text>
+              </Pressable>
+            ))}
+            {folders.length === 0 ? (
+              <Text style={{ color: colors.muted, marginBottom: 8 }}>
+                Crie uma pasta primeiro usando o chip “＋ Pasta”.
+              </Text>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setMovingItem(null)}
+              style={{ padding: 13, borderRadius: 12, alignItems: "center" }}
+            >
+              <Text style={{ color: colors.muted, fontWeight: "700" }}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </Page>
   );
 }

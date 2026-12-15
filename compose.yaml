@@ -1,9 +1,17 @@
+# Keeps container logs bounded so a chatty service cannot fill the disk.
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   minio:
     # The upstream Docker Hub images were retired. Silo is an S3-compatible
     # community-maintained fork; override these image names in .env if needed.
     image: ${OBJECT_STORE_IMAGE:-pgsty/minio:latest}
     restart: unless-stopped
+    logging: *default-logging
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Defina MINIO_ROOT_USER no .env}
@@ -11,7 +19,11 @@ services:
     volumes:
       - minio_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/ready >/dev/null"]
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:9000/minio/health/ready >/dev/null",
+        ]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -46,6 +58,7 @@ services:
   mysql:
     image: mysql:8.4
     restart: unless-stopped
+    logging: *default-logging
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:?Defina MYSQL_DATABASE no .env}
       MYSQL_USER: ${MYSQL_USER:?Defina MYSQL_USER no .env}
@@ -54,7 +67,11 @@ services:
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$${MYSQL_ROOT_PASSWORD}\" --silent"]
+      test:
+        [
+          "CMD-SHELL",
+          'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent',
+        ]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -65,13 +82,23 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    logging: *default-logging
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Defina REDIS_PASSWORD no .env}
-    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    command:
+      [
+        "sh",
+        "-c",
+        'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"',
+      ]
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG"]
+      test:
+        [
+          "CMD-SHELL",
+          'redis-cli --no-auth-warning -a "$${REDIS_PASSWORD}" ping | grep -q PONG',
+        ]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -82,6 +109,7 @@ services:
   livekit:
     image: livekit/livekit-server:latest
     restart: unless-stopped
+    logging: *default-logging
     command: ["--config", "/etc/livekit.yaml"]
     volumes:
       - ./deploy/livekit.yaml:/etc/livekit.yaml:ro
@@ -104,16 +132,31 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      # A aplicação só é publicada por Caddy; exatamente um hop confiável.
+      TRUSTED_PROXY_HOPS: "1"
       DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
       LIVEKIT_URL: ${LIVEKIT_URL:?Defina LIVEKIT_URL no .env}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?Defina LIVEKIT_API_KEY no .env}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?Defina LIVEKIT_API_SECRET no .env}
+      # Assina os tokens curtos de anexo; sem ela o servidor usa um segredo efêmero.
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      # "lax" para domínio próprio; "none" só em previews incorporados cross-site.
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
+      # Telefone E.164 opcional para indicar o admin de bootstrap.
+      BOOTSTRAP_ADMIN_PHONE: ${BOOTSTRAP_ADMIN_PHONE:-}
+      FRAME_ANCESTORS: "${FRAME_ANCESTORS:-'self'}"
+      CSP_CONNECT_SRC: "${CSP_CONNECT_SRC:-'self' https: wss:}"
       MANUS_API_URL: ${MANUS_API_URL:-}
       MANUS_API_KEY: ${MANUS_API_KEY:-}
+      SMS_GATEWAY_URL: ${SMS_GATEWAY_URL:-}
+      SMS_GATEWAY_API_KEY: ${SMS_GATEWAY_API_KEY:-}
+      OTP_CODE_SECRET: ${OTP_CODE_SECRET:-}
       APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no .env}
       APP_ORIGIN: ${APP_ORIGIN:-https://${APP_DOMAIN}}
       ALLOW_INSECURE_LOCAL_HTTP: ${ALLOW_INSECURE_LOCAL_HTTP:-false}
       S3_ENDPOINT: ${S3_ENDPOINT:-https://${APP_DOMAIN}}
+      S3_INTERNAL_ENDPOINT: http://minio:9000
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Defina S3_ACCESS_KEY_ID no .env}
@@ -122,20 +165,30 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       minio-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
       interval: 15s
       timeout: 5s
       retries: 10
       start_period: 45s
+    logging: *default-logging
     networks:
       - backend
 
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging: *default-logging
     environment:
       APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no .env}
       LIVEKIT_DOMAIN: ${LIVEKIT_DOMAIN:?Defina LIVEKIT_DOMAIN no .env}

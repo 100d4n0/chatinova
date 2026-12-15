@@ -6,6 +6,7 @@ import { AccessToken, RoomServiceClient } from "livekit-server-sdk";
 import { groupCallSessions, users, type ConversationMember } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { getMembership, isAdminRole, type MemberRole } from "./permissions";
+import { hasPhoneFallbackName, HIDDEN_PHONE_DISPLAY_NAME } from "./privacy";
 
 export type GroupCallMode = "audio" | "video";
 
@@ -114,11 +115,15 @@ async function requireGroupMembership(conversationId: number, userId: number) {
 async function getDisplayName(userId: number): Promise<string> {
   const d = await db();
   const rows = await d
-    .select({ name: users.name, username: users.username })
+    .select({ name: users.name, username: users.username, phone: users.phone, hidePhoneFromNonContacts: users.hidePhoneFromNonContacts })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
-  return rows[0]?.name?.trim() || rows[0]?.username || `Participante ${userId}`;
+  const user = rows[0];
+  if (user?.hidePhoneFromNonContacts && hasPhoneFallbackName({ name: user.name, username: user.username, phone: user.phone })) {
+    return HIDDEN_PHONE_DISPLAY_NAME;
+  }
+  return user?.name?.trim() || user?.username || `Participante ${userId}`;
 }
 
 async function readRoomPresence(service: RoomServiceClient, roomName: string): Promise<RoomPresence> {

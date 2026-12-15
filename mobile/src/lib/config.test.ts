@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiHost, parseApiUrl } from "./config";
+import { apiHost, getApiConfig, getApiHttpUrl, parseApiUrl, setApiConfig } from "./config";
 
 beforeEach(() => {
   vi.stubGlobal("__DEV__", false);
@@ -7,6 +7,33 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("getApiHttpUrl", () => {
+  it("segue o host selecionado ao trocar de servidor para endpoints protegidos", () => {
+    const originalConfig = getApiConfig();
+    try {
+      setApiConfig(parseApiUrl("https://antigo.empresa.com/api/trpc"));
+      expect(getApiHttpUrl("/api/avatars/upload")).toBe("https://antigo.empresa.com/api/avatars/upload");
+
+      setApiConfig(parseApiUrl("https://novo.empresa.com/api/trpc"));
+      expect(getApiHttpUrl("/api/avatars/upload")).toBe("https://novo.empresa.com/api/avatars/upload");
+      expect(getApiHttpUrl("/api/files/42?url=1")).toBe("https://novo.empresa.com/api/files/42?url=1");
+      expect(getApiHttpUrl("/api/files/43?url=1")).toBe("https://novo.empresa.com/api/files/43?url=1");
+    } finally {
+      setApiConfig(originalConfig);
+    }
+  });
+
+  it("não monta URL HTTP sem servidor configurado", () => {
+    const originalConfig = getApiConfig();
+    try {
+      setApiConfig({ url: null, error: null });
+      expect(() => getApiHttpUrl("/api/files/42?url=1")).toThrow(/Informe o endereço/);
+    } finally {
+      setApiConfig(originalConfig);
+    }
+  });
 });
 
 describe("parseApiUrl", () => {

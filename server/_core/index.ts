@@ -1,13 +1,38 @@
 import "dotenv/config";
 import express from "express";
 import { createServer } from "http";
+import { Readable } from "node:stream";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
+import { verifyFileToken } from "../auth/file-token";
+import { consume } from "../auth/rate-limit";
 import { getMembership } from "../chat/permissions";
-import { avatarKey, chatAttachmentKey, getAttachmentObject, isAllowedMime, publicAvatarUrl, putAttachmentObject } from "../chat/storage";
+import { purgeExpiredMessages } from "../chat/expiry";
+import { purgeExpiredStories } from "../chat/stories";
+import { startScheduledMessageWorker } from "../chat/scheduled";
+import { startLiveLocationCleanup } from "../chat/live-location";
+import { getStoryMediaForUser } from "../chat/stories";
+import {
+  avatarKey,
+  chatAttachmentKey,
+  getAttachmentObject,
+  getPreviewStoryObject,
+  getPublicAvatarObject,
+  isAllowedMime,
+  looksLikeImageBuffer,
+  MAX_ATTACHMENT_BYTES,
+  MAX_AVATAR_BYTES,
+  presignDownload,
+  publicAvatarUrl,
+  putAttachmentObject,
+  putPreviewStoryObject,
+  putPublicAvatarObject,
+  safeExtension,
+} from "../chat/storage";
 import { getDb } from "../db";
+import { csrfGuard, securityHeaders } from "./security";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -15,94 +40,339 @@ import { serveStatic, setupVite } from "./vite";
 
 async function startServer() {
   const app = express();
+  // Only the Docker deployment with a single Caddy hop opts in. In every
+  // other environment Express keeps its secure default: do not trust proxies.
+  if (process.env.TRUSTED_PROXY_HOPS === "1") app.set("trust proxy", 1);
+  app.disable("x-powered-by");
+  app.use(securityHeaders);
+  app.use(csrfGuard);
   const server = createServer(app);
-  // Configure body parser with larger size limit for file uploads
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  let expirySweepRunning = false;
+  const sweepExpiredMessages = async () => {
+    if (expirySweepRunning) return;
+    expirySweepRunning = true;
+    try {
+      const purged = await purgeExpiredMessages();
+      if (purged > 0) console.info(`[Expiry] Purged ${purged} expired message(s)`);
+    } catch (error) {
+      console.error("[Expiry] Message cleanup failed:", error);
+    }
+    try {
+      const purgedStories = await purgeExpiredStories();
+      if (purgedStories > 0) console.info(`[Expiry] Purged ${purgedStories} expired Story(ies)`);
+    } catch (error) {
+      console.error("[Expiry] Story cleanup failed:", error);
+    } finally {
+      expirySweepRunning = false;
+    }
+  };
+  void sweepExpiredMessages();
+  const expirySweepTimer = setInterval(() => void sweepExpiredMessages(), 60_000);
+  expirySweepTimer.unref();
+  startScheduledMessageWorker();
+  startLiveLocationCleanup();
+  // Uploads go straight to object storage; JSON bodies stay small on purpose.
+  app.use(express.json({ limit: "1mb" }));
+  app.use(express.urlencoded({ limit: "1mb", extended: true }));
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
 
-    app.put("/api/files/upload/:conversationId", express.raw({ type: "*/*", limit: "25mb" }), async (req, res) => {
+  // Retain main's authenticated raw upload contract; the parser and storage
+  // both enforce the 25 MB ceiling before accepting an attachment.
+  app.put(
+    "/api/files/upload/:conversationId",
+    express.raw({ type: "*/*", limit: MAX_ATTACHMENT_BYTES }),
+    async (req, res) => {
+      try {
+        const user = await getUserFromRequest(req);
+        if (!user) {
+          res.status(401).json({ error: "Faça login para enviar o arquivo" });
+          return;
+        }
+        const conversationId = Number(req.params.conversationId);
+        const mimeType = String(req.headers["content-type"] ?? "application/octet-stream")
+          .split(";", 1)[0].trim().toLowerCase();
+        const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
+        if (!Number.isSafeInteger(conversationId) || conversationId <= 0 || !isAllowedMime(mimeType)) {
+          res.status(400).json({ error: "Arquivo ou conversa inválidos" });
+          return;
+        }
+        if (body.length === 0 || body.length > MAX_ATTACHMENT_BYTES) {
+          res.status(413).json({ error: "O arquivo deve ter entre 1 byte e 25 MB" });
+          return;
+        }
+        const membership = await getMembership(conversationId, user.id);
+        if (!membership) {
+          res.status(403).json({ error: "Sem acesso a esta conversa" });
+          return;
+        }
+        const limit = await consume(`files:upload:${user.id}`, 15, 60_000);
+        if (!limit.allowed) {
+          res.set("Retry-After", String(limit.retryAfterSec));
+          res.status(429).json({ error: `Muitos envios. Tente novamente em ${limit.retryAfterSec}s.` });
+          return;
+        }
+        const encodedFileName = String(req.headers["x-file-name"] ?? "upload");
+        let fileName = "upload";
+        try {
+          fileName = decodeURIComponent(encodedFileName).slice(0, 160) || "upload";
+        } catch {
+          fileName = "upload";
+        }
+        const key = chatAttachmentKey(conversationId, fileName, mimeType);
+        await putAttachmentObject(key, body, mimeType);
+        res.status(201).json({ key });
+      } catch (error) {
+        const status = (error as { type?: string })?.type === "entity.too.large" ? 413 : 502;
+        console.error("[Files] upload failed:", error);
+        res.status(status).json({ error: status === 413 ? "O arquivo pode ter até 25 MB" : "Não foi possível enviar o arquivo" });
+      }
+    },
+  );
+
+  // Preserve the original PUT avatar path as an alias alongside the hardened
+  // POST /api/avatars/upload route below.
+  app.put("/api/profile/avatar", express.raw({ type: "image/*", limit: MAX_AVATAR_BYTES }), async (req, res) => {
     try {
       const user = await getUserFromRequest(req);
       if (!user) {
-        res.status(401).json({ error: "Faça login para enviar o arquivo" });
+        res.status(401).json({ error: "Faça login para enviar a foto" });
         return;
       }
-      const conversationId = Number(req.params.conversationId);
-      const mimeType = String(req.headers["content-type"] ?? "application/octet-stream").split(";", 1)[0].trim().toLowerCase();
+      const mimeType = String(req.headers["content-type"] ?? "").split(";", 1)[0].trim().toLowerCase();
       const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
-      if (!Number.isInteger(conversationId) || conversationId <= 0 || !isAllowedMime(mimeType)) {
-        res.status(400).json({ error: "Arquivo ou conversa inválidos" });
+      if (!Buffer.isBuffer(req.body) || body.length === 0) {
+        res.status(400).json({ error: "A foto deve ser uma imagem de até 4 MB" });
         return;
       }
-      if (body.length === 0 || body.length > 25 * 1024 * 1024) {
-        res.status(413).json({ error: "O arquivo deve ter entre 1 byte e 25 MB" });
+      if (body.length > MAX_AVATAR_BYTES) {
+        res.status(413).json({ error: "A foto deve ser uma imagem de até 4 MB" });
         return;
       }
-      const membership = await getMembership(conversationId, user.id);
-      if (!membership) {
-        res.status(403).json({ error: "Sem acesso a esta conversa" });
+      if (!isAllowedMime(mimeType) || !mimeType.startsWith("image/") || mimeType === "image/svg+xml" || !looksLikeImageBuffer(body, mimeType)) {
+        res.status(415).json({ error: "O arquivo não é uma imagem válida" });
         return;
       }
-      const encodedFileName = String(req.headers["x-file-name"] ?? "upload");
-      let fileName = "upload";
+      const limit = await consume(`avatars:upload:${user.id}`, 10, 60_000);
+      if (!limit.allowed) {
+        res.set("Retry-After", String(limit.retryAfterSec));
+        res.status(429).json({ error: `Muitos envios. Tente novamente em ${limit.retryAfterSec}s.` });
+        return;
+      }
+      const encodedFileName = String(req.headers["x-file-name"] ?? "avatar");
+      let fileName = "avatar";
       try {
-        fileName = decodeURIComponent(encodedFileName).slice(0, 160) || "upload";
+        fileName = decodeURIComponent(encodedFileName).slice(0, 160) || "avatar";
       } catch {
-        fileName = "upload";
+        fileName = "avatar";
       }
-      const key = chatAttachmentKey(conversationId, fileName, mimeType);
-      await putAttachmentObject(key, body, mimeType);
-      res.status(201).json({ key });
+      const key = avatarKey(user.id, fileName, mimeType);
+      await putPublicAvatarObject(key, body, mimeType);
+      res.status(201).json({ key, publicUrl: publicAvatarUrl(key) });
     } catch (error) {
-      console.error("[Files] upload failed:", error);
-      res.status(502).json({ error: "Não foi possível enviar o arquivo" });
+      console.error("[Profile] avatar upload failed:", error);
+      res.status(502).json({ error: "Não foi possível enviar a foto" });
     }
-    });
+  });
 
-    app.put("/api/profile/avatar", express.raw({ type: "image/*", limit: "4mb" }), async (req, res) => {
+  const avatarMimeTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif"];
+  app.post(
+    "/api/avatars/upload",
+    express.raw({ type: avatarMimeTypes, limit: MAX_AVATAR_BYTES }),
+    async (req, res) => {
       try {
         const user = await getUserFromRequest(req);
         if (!user) {
           res.status(401).json({ error: "Faça login para enviar a foto" });
           return;
         }
-        const mimeType = String(req.headers["content-type"] ?? "").split(";", 1)[0].trim().toLowerCase();
-        const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
-        if (!mimeType.startsWith("image/") || body.length === 0 || body.length > 4 * 1024 * 1024) {
-          res.status(400).json({ error: "A foto deve ser uma imagem de até 4 MB" });
+        const incomingMime = (req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+        if (!avatarMimeTypes.includes(incomingMime)) {
+          res.status(415).json({ error: "Formato de foto não suportado" });
           return;
         }
-      const encodedFileName = String(req.headers["x-file-name"] ?? "avatar");
-      let fileName = "avatar";
-      try {
-          fileName = decodeURIComponent(encodedFileName).slice(0, 160) || "avatar";
-      } catch {
-          fileName = "avatar";
-      }
-      const key = avatarKey(user.id, fileName, mimeType);
-      await putAttachmentObject(key, body, mimeType);
-      res.status(201).json({ key, publicUrl: publicAvatarUrl(key) });
-    } catch (error) {
-      console.error("[Profile] avatar upload failed:", error);
-      res.status(502).json({ error: "Não foi possível enviar a foto" });
-    }
-    });
+        if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+          res.status(400).json({ error: "O arquivo da foto está vazio" });
+          return;
+        }
+        if (req.body.length > MAX_AVATAR_BYTES) {
+          res.status(413).json({ error: "A foto pode ter até 4 MB" });
+          return;
+        }
 
-    // Private attachments: only conversation members receive a short-lived URL.
-  app.get("/api/files/:id", async (req, res) => {
+        const limit = await consume(`avatars:upload:${user.id}`, 10, 60_000);
+        if (!limit.allowed) {
+          res.set("Retry-After", String(limit.retryAfterSec));
+          res.status(429).json({ error: `Muitos envios. Tente novamente em ${limit.retryAfterSec}s.` });
+          return;
+        }
+        const mimeType = incomingMime === "image/jpg" ? "image/jpeg" : incomingMime;
+        if (!looksLikeImageBuffer(req.body, mimeType)) {
+          res.status(415).json({ error: "O arquivo não é uma imagem válida" });
+          return;
+        }
+        const key = avatarKey(user.id, `avatar.${safeExtension("avatar", mimeType)}`, mimeType);
+        await putPublicAvatarObject(key, req.body, mimeType);
+        res.status(201).json({ publicUrl: publicAvatarUrl(key) });
+      } catch (error) {
+        console.error("[Avatar] upload failed:", error);
+        res.status(502).json({ error: "Não foi possível enviar a foto. Tente novamente." });
+      }
+    },
+  );
+
+  // Avatar URLs already stored in profiles use /<bucket>/public/avatars/<key>.
+  // Serve those objects before the Vite/SPA fallback can return index.html.
+  app.use(async (req, res, next) => {
+    if (req.method !== "GET") return next();
+    const bucket = process.env.S3_BUCKET?.trim();
+    let segments: string[];
     try {
-      const user = await getUserFromRequest(req);
-      if (!user) {
-        res.status(401).json({ error: "Faça login para baixar o arquivo" });
+      segments = req.path.split("/").filter(Boolean).map(decodeURIComponent);
+    } catch {
+      return next();
+    }
+    if (
+      !bucket ||
+      segments.length !== 4 ||
+      segments[0] !== bucket ||
+      segments[1] !== "public" ||
+      segments[2] !== "avatars"
+    ) return next();
+    const key = segments.slice(1).join("/");
+    if (!key.startsWith("public/avatars/")) {
+      res.status(404).send("Not Found");
+      return;
+    }
+
+    try {
+      const object = await getPublicAvatarObject(key);
+      const body = object.Body as Readable | undefined;
+      if (
+        !body ||
+        typeof body.pipe !== "function" ||
+        !object.ContentType?.startsWith("image/") ||
+        object.ContentType.toLowerCase() === "image/svg+xml"
+      ) {
+        res.status(404).send("Not Found");
         return;
       }
+      res.set("Content-Type", object.ContentType);
+      res.set("Cache-Control", "public, max-age=300");
+      res.set("X-Content-Type-Options", "nosniff");
+      if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
+      body.once("error", (error) => {
+        console.error("[Avatar] stream failed:", error);
+        if (!res.headersSent) res.status(502);
+        res.end();
+      });
+      body.pipe(res);
+    } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+      if (status === 404 || (error as { name?: string })?.name === "NoSuchKey") {
+        res.status(404).send("Not Found");
+        return;
+      }
+      console.error("[Avatar] public read failed:", error);
+      res.status(502).send("Não foi possível abrir a foto");
+    }
+  });
+
+  if (process.env.NODE_ENV === "development") {
+    const parseStoryBody = express.raw({ type: ["image/*", "video/*"], limit: MAX_ATTACHMENT_BYTES });
+    app.post("/api/stories/upload", (req, res) => {
+      parseStoryBody(req, res, (parseError) => {
+        if (parseError) {
+          const tooLarge = (parseError as { type?: string }).type === "entity.too.large";
+          res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Story pode ter até 25 MB" : "Arquivo inválido" });
+          return;
+        }
+        void (async () => {
+          const user = await getUserFromRequest(req);
+          if (!user) {
+            res.status(401).json({ error: "Faça login para enviar a mídia do Story" });
+            return;
+          }
+          const key = req.get("x-story-key") ?? "";
+          const keyMatch = /^private\/stories\/(\d+)\/\d+-[a-f0-9]{16}\.[a-z0-9]{1,8}$/i.exec(key);
+          if (!keyMatch || Number(keyMatch[1]) !== user.id) {
+            res.status(403).json({ error: "Chave de Story inválida" });
+            return;
+          }
+          const incomingMime = (req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+          if ((!incomingMime.startsWith("image/") && !incomingMime.startsWith("video/")) || incomingMime === "image/svg+xml") {
+            res.status(415).json({ error: "Stories aceitam apenas fotos e vídeos" });
+            return;
+          }
+          if (!Buffer.isBuffer(req.body) || req.body.length === 0 || req.body.length > MAX_ATTACHMENT_BYTES) {
+            res.status(req.body?.length > MAX_ATTACHMENT_BYTES ? 413 : 400).json({ error: "Mídia de Story vazia ou maior que 25 MB" });
+            return;
+          }
+          const mime = incomingMime === "image/jpg" ? "image/jpeg" : incomingMime;
+          try {
+            await putPreviewStoryObject(key, req.body, mime);
+            res.status(201).json({ uploaded: true });
+          } catch {
+            res.status(500).json({ error: "Não foi possível salvar a mídia do Story" });
+          }
+        })().catch(() => {
+          if (!res.headersSent) res.status(500).json({ error: "Não foi possível enviar a mídia do Story" });
+        });
+      });
+    });
+
+    app.get("/api/stories/:id/media", async (req, res) => {
+      try {
+        const user = await getUserFromRequest(req);
+        if (!user) {
+          res.status(401).json({ error: "Faça login para abrir a mídia do Story" });
+          return;
+        }
+        const storyId = Number(req.params.id);
+        if (!Number.isSafeInteger(storyId) || storyId <= 0) {
+          res.status(400).json({ error: "Story inválido" });
+          return;
+        }
+        const media = await getStoryMediaForUser(user.id, storyId);
+        const object = await getPreviewStoryObject(media.key);
+        const body = object.Body as Readable | undefined;
+        if (!body || typeof body.pipe !== "function" || !object.ContentType) {
+          res.status(404).send("Not Found");
+          return;
+        }
+        res.set("Content-Type", object.ContentType);
+        res.set("Cache-Control", "private, no-store");
+        res.set("X-Content-Type-Options", "nosniff");
+        if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
+        body.once("error", () => {
+          if (!res.headersSent) res.status(502);
+          res.end();
+        });
+        body.pipe(res);
+      } catch (error) {
+        const code = (error as { code?: string })?.code;
+        const status = code === "FORBIDDEN" ? 403 : code === "NOT_FOUND" || (error as { name?: string })?.name === "NoSuchKey" ? 404 : 502;
+        res.status(status).json({ error: status === 403 ? "Sem acesso a este Story" : status === 404 ? "Story não encontrado" : "Não foi possível abrir a mídia do Story" });
+      }
+    });
+  }
+
+  // Private attachments stream directly (including Range requests) after
+  // current-session authentication or verification of a short-lived file token.
+  app.get("/api/files/:id", async (req, res) => {
+    try {
       const messageId = Number(req.params.id);
-      if (!Number.isInteger(messageId) || messageId <= 0) {
+      if (!Number.isSafeInteger(messageId) || messageId <= 0) {
         res.status(400).json({ error: "Arquivo inválido" });
+        return;
+      }
+      const fileToken = typeof req.query.ft === "string" ? req.query.ft : undefined;
+      const tokenPayload = fileToken ? verifyFileToken(fileToken, messageId) : null;
+      const user = tokenPayload ? { id: tokenPayload.userId } : await getUserFromRequest(req);
+      if (!user) {
+        res.status(401).json({ error: "Faça login para baixar o arquivo" });
         return;
       }
       const db = await getDb();
@@ -111,7 +381,7 @@ async function startServer() {
         return;
       }
       const [message] = await db.select().from(messages).where(eq(messages.id, messageId)).limit(1);
-      if (!message || message.deletedAt || !message.attachmentKey) {
+      if (!message || message.deletedAt || !message.attachmentKey || (message.expiresAt && message.expiresAt <= new Date())) {
         res.status(404).json({ error: "Arquivo não encontrado" });
         return;
       }
@@ -120,21 +390,39 @@ async function startServer() {
         res.status(403).json({ error: "Sem acesso a este arquivo" });
         return;
       }
+      const remainingSeconds = message.expiresAt
+        ? Math.floor((message.expiresAt.getTime() - Date.now()) / 1000)
+        : 300;
+      if (remainingSeconds < 1) {
+        res.status(404).json({ error: "Arquivo expirado" });
+        return;
+      }
+      if (req.query.url === "1") {
+        const url = await presignDownload(message.attachmentKey, Math.min(300, remainingSeconds));
+        res.set("Cache-Control", "no-store").json({ url });
+        return;
+      }
       const object = await getAttachmentObject(message.attachmentKey, req.headers.range);
       res.set({
         "Cache-Control": "private, no-store",
         "Accept-Ranges": "bytes",
         "Content-Type": message.attachmentMime || object.ContentType || "application/octet-stream",
         "Content-Disposition": "inline",
+        "X-Content-Type-Options": "nosniff",
       });
       if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
       if (object.ContentRange) res.status(206).set("Content-Range", object.ContentRange);
-      const body = object.Body as { pipe?: (destination: typeof res) => void; transformToByteArray?: () => Promise<Uint8Array> } | undefined;
+      const body = object.Body as { pipe?: (destination: typeof res) => void; once?: (event: string, listener: (error: unknown) => void) => unknown; transformToByteArray?: () => Promise<Uint8Array> } | undefined;
       if (!body) {
         res.status(404).end();
         return;
       }
       if (typeof body.pipe === "function") {
+        body.once?.("error", (error: unknown) => {
+          console.error("[Files] stream failed:", error);
+          if (!res.headersSent) res.status(502);
+          res.end();
+        });
         body.pipe(res);
       } else if (typeof body.transformToByteArray === "function") {
         res.end(Buffer.from(await body.transformToByteArray()));
@@ -142,8 +430,13 @@ async function startServer() {
         res.status(502).end();
       }
     } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
       console.error("[Files] download failed:", error);
-      res.status(502).json({ error: "Não foi possível abrir o arquivo" });
+      if (status === 416) {
+        res.status(416).end();
+        return;
+      }
+      res.status(status === 404 ? 404 : 502).json({ error: status === 404 ? "Arquivo não encontrado" : "Não foi possível abrir o arquivo" });
     }
   });
 

@@ -71,6 +71,12 @@ export async function getAttachmentObject(key: string, range?: string) {
   return client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: range }));
 }
 
+export async function putAttachmentObject(key: string, body: Uint8Array, mimeType: string): Promise<void> {
+  assertStorageKey(key);
+  const { client, bucket } = s3();
+  await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: mimeType }));
+}
+
 export function publicAvatarUrl(key: string): string {
   if (!key.startsWith("public/avatars/")) throw new Error("Chave de avatar inválida");
   return `${getAppOrigin()}/${setting("S3_BUCKET")}/${key.split("/").map(encodeURIComponent).join("/")}`;

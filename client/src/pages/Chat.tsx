@@ -21,6 +21,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import Login from "@/pages/Login";
 import { formatListTime, type MemberView, type MessageView } from "@/lib/format";
 import { trpc } from "@/lib/trpc";
+import { getSessionToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Bell, Loader2, MessageSquarePlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -143,7 +144,6 @@ export default function Chat() {
   const removeMember = trpc.chat.removeMember.useMutation();
   const setRole = trpc.chat.setMemberRole.useMutation();
   const startDirect = trpc.chat.startDirect.useMutation();
-  const presign = trpc.files.presign.useMutation();
   const markNotifications = trpc.chat.markNotificationsRead.useMutation();
 
   const ensureNotificationPermission = () => {
@@ -162,22 +162,27 @@ export default function Chat() {
 
   const uploadAndSend = async (file: Blob, kind: "image" | "video" | "file" | "audio", name: string, mime: string, durationSec?: number) => {
     if (!activeId) return;
-    const presigned = await presign.mutateAsync({
-      conversationId: activeId,
-      fileName: name,
-      mimeType: mime,
-      size: file.size,
-    });
-    const response = await fetch(presigned.uploadUrl, {
+    const configuredApi = window.localStorage.getItem("nexo.api.url")?.trim() ?? "";
+    const serverOrigin = (configuredApi.replace(/\/api\/trpc\/?$/, "") || window.location.origin).replace(/\/$/, "");
+    const response = await fetch(`${serverOrigin}/api/files/upload/${activeId}`, {
       method: "PUT",
-      headers: { "Content-Type": mime },
+      headers: {
+        "Content-Type": mime,
+        "x-nexo-token": getSessionToken() ?? "",
+        "x-file-name": encodeURIComponent(name),
+      },
       body: file,
     });
-    if (!response.ok) throw new Error("Falha no upload do arquivo");
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new Error(payload?.error ?? "Falha no upload do arquivo");
+    }
+    const uploaded = (await response.json()) as { key?: string };
+    if (!uploaded.key) throw new Error("O servidor não retornou o arquivo enviado");
     await send.mutateAsync({
       conversationId: activeId,
       kind,
-      attachmentKey: presigned.key,
+      attachmentKey: uploaded.key,
       attachmentName: name,
       attachmentMime: mime,
       attachmentSize: file.size,
@@ -191,8 +196,11 @@ export default function Chat() {
   const sendAttachment = (file: File, kind: "image" | "video" | "file") =>
     uploadAndSend(file, kind, file.name, file.type || "application/octet-stream");
 
-  const sendAudio = (blob: Blob, durationSec: number) =>
-    uploadAndSend(blob, "audio", `audio-${Date.now()}.webm`, "audio/webm", durationSec);
+  const sendAudio = (blob: Blob, durationSec: number) => {
+    const mime = blob.type || "audio/webm";
+    const extension = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
+    return uploadAndSend(blob, "audio", `audio-${Date.now()}.${extension}`, mime, durationSec);
+  };
 
   const openConversation = (id: number) => {
     setActiveId(id);

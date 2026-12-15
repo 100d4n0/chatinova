@@ -101,14 +101,17 @@ export function Composer({
   const startRecording = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      const supportedMime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(type =>
+        typeof MediaRecorder.isTypeSupported !== "function" || MediaRecorder.isTypeSupported(type)
+      );
+      const recorder = new MediaRecorder(stream, supportedMime ? { mimeType: supportedMime } : undefined);
       chunksRef.current = [];
       recorder.ondataavailable = event => {
         if (event.data.size > 0) chunksRef.current.push(event.data);
       };
       recorder.onstop = async () => {
         stream.getTracks().forEach(track => track.stop());
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || supportedMime || "audio/webm" });
         const duration = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
         setRecording(false);
         if (timerRef.current) window.clearInterval(timerRef.current);

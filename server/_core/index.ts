@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
-import { getAttachmentObject } from "../chat/storage";
+import { chatAttachmentKey, getAttachmentObject, isAllowedMime, putAttachmentObject } from "../chat/storage";
 import { getDb } from "../db";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
@@ -22,6 +22,45 @@ async function startServer() {
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }));
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
+  });
+
+  app.put("/api/files/upload/:conversationId", express.raw({ type: "*/*", limit: "25mb" }), async (req, res) => {
+    try {
+      const user = await getUserFromRequest(req);
+      if (!user) {
+        res.status(401).json({ error: "Faça login para enviar o arquivo" });
+        return;
+      }
+      const conversationId = Number(req.params.conversationId);
+      const mimeType = String(req.headers["content-type"] ?? "application/octet-stream").split(";", 1)[0].trim().toLowerCase();
+      const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
+      if (!Number.isInteger(conversationId) || conversationId <= 0 || !isAllowedMime(mimeType)) {
+        res.status(400).json({ error: "Arquivo ou conversa inválidos" });
+        return;
+      }
+      if (body.length === 0 || body.length > 25 * 1024 * 1024) {
+        res.status(413).json({ error: "O arquivo deve ter entre 1 byte e 25 MB" });
+        return;
+      }
+      const membership = await getMembership(conversationId, user.id);
+      if (!membership) {
+        res.status(403).json({ error: "Sem acesso a esta conversa" });
+        return;
+      }
+      const encodedFileName = String(req.headers["x-file-name"] ?? "upload");
+      let fileName = "upload";
+      try {
+        fileName = decodeURIComponent(encodedFileName).slice(0, 160) || "upload";
+      } catch {
+        fileName = "upload";
+      }
+      const key = chatAttachmentKey(conversationId, fileName, mimeType);
+      await putAttachmentObject(key, body, mimeType);
+      res.status(201).json({ key });
+    } catch (error) {
+      console.error("[Files] upload failed:", error);
+      res.status(502).json({ error: "Não foi possível enviar o arquivo" });
+    }
   });
 
   // Private attachments: only conversation members receive a short-lived URL.

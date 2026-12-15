@@ -22,7 +22,7 @@ import Login from "@/pages/Login";
 import { formatListTime, type MemberView, type MessageView } from "@/lib/format";
 import { audioFileExtension, normalizeAudioMimeType } from "@shared/audio";
 import { trpc } from "@/lib/trpc";
-import { getSessionToken } from "@/lib/session";
+import { getServerOrigin, getSessionToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { Bell, Loader2, MessageSquarePlus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -163,8 +163,7 @@ export default function Chat() {
 
   const uploadAndSend = async (file: Blob, kind: "image" | "video" | "file" | "audio", name: string, mime: string, durationSec?: number) => {
     if (!activeId) return;
-    const configuredApi = window.localStorage.getItem("nexo.api.url")?.trim() ?? "";
-    const serverOrigin = (configuredApi.replace(/\/api\/trpc\/?$/, "") || window.location.origin).replace(/\/$/, "");
+    const serverOrigin = getServerOrigin();
     const response = await fetch(`${serverOrigin}/api/files/upload/${activeId}`, {
       method: "PUT",
       headers: {

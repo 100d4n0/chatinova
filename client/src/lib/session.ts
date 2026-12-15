@@ -33,3 +33,19 @@ export function withSessionToken(url: string): string {
   const separator = url.includes("?") ? "&" : "?";
   return `${url}${separator}t=${encodeURIComponent(token)}`;
 }
+
+export function getServerOrigin(): string {
+  try {
+    const configured = window.localStorage.getItem("nexo.api.url")?.trim() ?? "";
+    if (configured) {
+      const absolute = new URL(configured, window.location.origin);
+      absolute.pathname = absolute.pathname.replace(/\/api\/trpc\/?$/, "");
+      absolute.search = "";
+      absolute.hash = "";
+      return absolute.toString().replace(/\/$/, "");
+    }
+  } catch {
+    // Fall back to the origin that served the web app.
+  }
+  return window.location.origin;
+}

@@ -1,6 +1,6 @@
 import { EmojiPicker } from "@/components/chat/EmojiPicker";
 import { formatBytes, formatDuration, formatTime, type MessageView } from "@/lib/format";
-import { withSessionToken } from "@/lib/session";
+import { getServerOrigin, withSessionToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
   CornerUpLeft,
@@ -104,7 +104,7 @@ export function MessageBubble({
   }
 
   const own = message.mine;
-  const fileUrl = withSessionToken(`/api/files/${message.id}`);
+  const fileUrl = withSessionToken(`${getServerOrigin()}/api/files/${message.id}`);
 
   return (
     <div className={cn("group flex w-full gap-2", own ? "flex-row-reverse" : "flex-row")}>
@@ -159,13 +159,14 @@ export function MessageBubble({
                 <video
                   src={fileUrl}
                   controls
+                  preload="none"
                   className="mb-1.5 max-h-72 w-full max-w-sm rounded-xl border border-white/10"
                 />
               ) : null}
 
               {message.kind === "audio" && message.attachmentMime ? (
                 <div className="mb-1 flex items-center gap-2">
-                  <audio src={fileUrl} controls className="h-9 max-w-[240px]" />
+                  <audio src={fileUrl} controls preload="none" className="h-9 max-w-[240px]" />
                   <span className="font-mono text-[10px] text-cyan-100/60">{formatDuration(message.durationSec)}</span>
                 </div>
               ) : null}

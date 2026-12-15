@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
-import { presignDownload } from "../chat/storage";
+import { getAttachmentObject } from "../chat/storage";
 import { getDb } from "../db";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
@@ -52,9 +52,27 @@ async function startServer() {
         res.status(403).json({ error: "Sem acesso a este arquivo" });
         return;
       }
-      const url = await presignDownload(message.attachmentKey, 300);
-      res.set("Cache-Control", "no-store");
-      res.redirect(302, url);
+      const object = await getAttachmentObject(message.attachmentKey, req.headers.range);
+      res.set({
+        "Cache-Control": "private, no-store",
+        "Accept-Ranges": "bytes",
+        "Content-Type": message.attachmentMime || object.ContentType || "application/octet-stream",
+        "Content-Disposition": "inline",
+      });
+      if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
+      if (object.ContentRange) res.status(206).set("Content-Range", object.ContentRange);
+      const body = object.Body as { pipe?: (destination: typeof res) => void; transformToByteArray?: () => Promise<Uint8Array> } | undefined;
+      if (!body) {
+        res.status(404).end();
+        return;
+      }
+      if (typeof body.pipe === "function") {
+        body.pipe(res);
+      } else if (typeof body.transformToByteArray === "function") {
+        res.end(Buffer.from(await body.transformToByteArray()));
+      } else {
+        res.status(502).end();
+      }
     } catch (error) {
       console.error("[Files] download failed:", error);
       res.status(502).json({ error: "Não foi possível abrir o arquivo" });

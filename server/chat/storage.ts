@@ -65,6 +65,12 @@ export async function presignDownload(key: string, expires = 300): Promise<strin
   return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: expires });
 }
 
+export async function getAttachmentObject(key: string, range?: string) {
+  assertStorageKey(key);
+  const { client, bucket } = s3();
+  return client.send(new GetObjectCommand({ Bucket: bucket, Key: key, Range: range }));
+}
+
 export function publicAvatarUrl(key: string): string {
   if (!key.startsWith("public/avatars/")) throw new Error("Chave de avatar inválida");
   return `${getAppOrigin()}/${setting("S3_BUCKET")}/${key.split("/").map(encodeURIComponent).join("/")}`;

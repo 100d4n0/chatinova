@@ -6,11 +6,11 @@
 
 Escolha o método adequado para sua máquina. O instalador configura a stack e gera os segredos localmente.
 
-### Ubuntu Server
+### Ubuntu Server com domínio público
 
-Recomendado: Ubuntu 22.04 ou 24.04, acesso `sudo` e dois domínios apontados para o IP público do servidor: um para o chat e outro para o LiveKit.
+Use Ubuntu Server 22.04 ou 24.04, acesso `sudo` e dois nomes DNS apontados para o IP público do servidor. O domínio do chat e o do LiveKit precisam ser diferentes. As portas `80/tcp`, `443/tcp`, `7881/tcp`, `3478/udp` e `7882/udp` devem estar liberadas também no firewall do provedor.
 
-Libere no firewall do provedor as portas TCP `80`, `443` e `7881`, e UDP `3478` e `7882`. O Caddy usa as portas `80` e `443`; se outro proxy já estiver ocupando essas portas, ajuste-o antes de instalar.
+Se `docker` ainda não estiver instalado, o instalador instala Docker Engine, Buildx e Compose v2 pelo repositório oficial do Docker. Se Docker já existir, ele exige Compose v2. O instalador também cria os segredos locais, configura o UFW e ativa atualizações automáticas do Ubuntu e do Chatinova. Revise as regras existentes do servidor antes de executá-lo.
 
 ```bash
 git clone https://github.com/100d4n0/chatinova.git
@@ -20,28 +20,69 @@ sudo bash install.sh \
   --livekit-domain rtc.seudominio.com
 ```
 
-O instalador prepara Docker, MySQL, Redis, MinIO, LiveKit e Caddy, aplica as migrations existentes e inicia os serviços. Para acompanhar a instalação:
+Troque os dois domínios de exemplo pelos nomes DNS reais. O Caddy usa as portas `80` e `443`; resolva qualquer conflito com outro proxy antes da instalação. Para verificar os serviços e acompanhar os logs:
 
 ```bash
 sudo docker compose ps
 sudo docker compose logs -f app livekit caddy
 ```
 
+### Ubuntu em rede local, sem domínio
+
+Para uma instalação de teste em uma rede privada, use o IPv4 do computador Ubuntu no lugar de `192.168.1.20`:
+
+```bash
+sudo bash install.sh \
+  --app-domain 192.168.1.20 \
+  --livekit-domain 192.168.1.20 \
+  --local-http \
+  --direct-livekit
+```
+
+Abra `http://192.168.1.20` no computador ou em outro aparelho da mesma rede. Esse modo usa HTTP e não deve ser publicado na Internet. O instalador também configura UFW e ativa atualizações automáticas.
+
 ### Docker Desktop no Windows
 
-Abra o Docker Desktop e aguarde o estado **Running**. Em seguida, execute no PowerShell:
+Use Windows 10/11 compatível com [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/), WSL 2 atualizado e virtualização de hardware ativada. Se o WSL ainda não estiver instalado, abra PowerShell como administrador, execute os comandos abaixo e reinicie o computador quando solicitado:
+
+```powershell
+wsl --install
+wsl --update
+```
+
+Baixe o instalador pelo [guia oficial do Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). Se o arquivo estiver em `Downloads`, instale-o para o usuário atual com:
+
+```powershell
+Set-Location "$HOME\Downloads"
+Start-Process 'Docker Desktop Installer.exe' -Wait -ArgumentList 'install', '--user'
+```
+
+Abra Docker Desktop pelo menu Iniciar e espere ele indicar que está em execução. Confira Docker e Compose v2 no PowerShell:
+
+```powershell
+docker version
+docker compose version
+```
+
+Com Git instalado, clone o projeto e rode o instalador local:
 
 ```powershell
 git clone https://github.com/100d4n0/chatinova.git
 cd chatinova
-powershell -ExecutionPolicy Bypass -File .\scripts\setup-docker-desktop.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-docker-desktop.ps1
 ```
 
-O instalador cria segredos locais e informa o endereço para abrir no navegador. Esse modo usa HTTP na rede local; não exponha o serviço à Internet. Câmera, microfone e chamadas podem exigir HTTPS e configuração adicional de rede.
+O script gera segredos, inicia os contêineres e mostra o endereço HTTP. Por padrão, a porta é `8080`; se ele perguntar o IP, informe o IPv4 do computador na rede local. Se o IP for detectado incorretamente, passe-o explicitamente, por exemplo:
 
-### Docker Engine já instalado
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup-docker-desktop.ps1 -Ip 192.168.1.20
+```
 
-Em um servidor com Docker Engine e Compose v2 ativos, use:
+Esse modo HTTP serve apenas para teste em rede privada. Não exponha o serviço à Internet. Câmera, microfone e chamadas podem exigir HTTPS e configuração adicional de rede.
+
+### Ubuntu com Docker Engine já instalado
+
+Se Docker Engine e Compose v2 já estiverem ativos, use o instalador da stack:
 
 ```bash
 git clone https://github.com/100d4n0/chatinova.git
@@ -50,6 +91,8 @@ sudo bash scripts/setup-docker.sh \
   --app-domain chat.seudominio.com \
   --livekit-domain rtc.seudominio.com
 ```
+
+Para instalar Docker Engine manualmente, siga as instruções oficiais para [Ubuntu](https://docs.docker.com/engine/install/ubuntu/) e confirme que `docker compose version` mostra Compose v2 antes de rodar o comando acima. O instalador Ubuntu `install.sh` faz essa preparação automaticamente quando necessário.
 
 ## Atualização
 

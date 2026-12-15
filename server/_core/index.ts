@@ -6,7 +6,7 @@ import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
 import { getMembership } from "../chat/permissions";
-import { chatAttachmentKey, getAttachmentObject, isAllowedMime, putAttachmentObject } from "../chat/storage";
+import { avatarKey, chatAttachmentKey, getAttachmentObject, isAllowedMime, publicAvatarUrl, putAttachmentObject } from "../chat/storage";
 import { getDb } from "../db";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
@@ -24,7 +24,7 @@ async function startServer() {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
 
-  app.put("/api/files/upload/:conversationId", express.raw({ type: "*/*", limit: "25mb" }), async (req, res) => {
+    app.put("/api/files/upload/:conversationId", express.raw({ type: "*/*", limit: "25mb" }), async (req, res) => {
     try {
       const user = await getUserFromRequest(req);
       if (!user) {
@@ -61,9 +61,38 @@ async function startServer() {
       console.error("[Files] upload failed:", error);
       res.status(502).json({ error: "Não foi possível enviar o arquivo" });
     }
-  });
+    });
 
-  // Private attachments: only conversation members receive a short-lived URL.
+    app.put("/api/profile/avatar", express.raw({ type: "image/*", limit: "4mb" }), async (req, res) => {
+      try {
+        const user = await getUserFromRequest(req);
+        if (!user) {
+          res.status(401).json({ error: "Faça login para enviar a foto" });
+          return;
+        }
+        const mimeType = String(req.headers["content-type"] ?? "").split(";", 1)[0].trim().toLowerCase();
+        const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
+        if (!mimeType.startsWith("image/") || body.length === 0 || body.length > 4 * 1024 * 1024) {
+          res.status(400).json({ error: "A foto deve ser uma imagem de até 4 MB" });
+          return;
+        }
+      const encodedFileName = String(req.headers["x-file-name"] ?? "avatar");
+      let fileName = "avatar";
+      try {
+          fileName = decodeURIComponent(encodedFileName).slice(0, 160) || "avatar";
+      } catch {
+          fileName = "avatar";
+      }
+      const key = avatarKey(user.id, fileName, mimeType);
+      await putAttachmentObject(key, body, mimeType);
+      res.status(201).json({ key, publicUrl: publicAvatarUrl(key) });
+    } catch (error) {
+      console.error("[Profile] avatar upload failed:", error);
+      res.status(502).json({ error: "Não foi possível enviar a foto" });
+    }
+    });
+
+    // Private attachments: only conversation members receive a short-lived URL.
   app.get("/api/files/:id", async (req, res) => {
     try {
       const user = await getUserFromRequest(req);

@@ -11,6 +11,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { trpc } from "@/lib/trpc";
+import { getSessionToken } from "@/lib/session";
 import type { Account, ConversationSummary, MemberView, MessageView, PublicUser } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Check, Copy, Loader2, Search, Upload, X } from "lucide-react";
@@ -479,7 +480,6 @@ export function ProfileDialog({
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const fileRef = useRef<HTMLInputElement | null>(null);
-  const presign = trpc.auth.presignAvatar.useMutation();
   const update = trpc.auth.updateProfile.useMutation({
     onSuccess: () => {
       toast.success("Perfil atualizado");
@@ -510,13 +510,20 @@ export function ProfileDialog({
     }
     setUploading(true);
     try {
-      const result = await presign.mutateAsync({ fileName: file.name, mimeType: file.type, size: file.size });
-      const response = await fetch(result.uploadUrl, {
+      if (!file.type.startsWith("image/")) throw new Error("Escolha uma imagem válida");
+      const token = getSessionToken();
+      const response = await fetch("/api/profile/avatar", {
         method: "PUT",
-        headers: { "Content-Type": file.type },
+        headers: {
+          "Content-Type": file.type,
+          "X-File-Name": encodeURIComponent(file.name),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: file,
       });
       if (!response.ok) throw new Error("Falha no upload da foto");
+      const result = (await response.json()) as { publicUrl?: string };
+      if (!result.publicUrl) throw new Error("O servidor não retornou a foto");
       setAvatarUrl(result.publicUrl);
       toast.success("Foto pronta. Salve para confirmar.");
     } catch (error) {
@@ -528,14 +535,14 @@ export function ProfileDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="border-cyan-200/15 bg-[#0b1d33] sm:max-w-md">
+      <DialogContent className="profile-dialog-content max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain border-cyan-200/15 bg-[#0b1d33] pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[calc(100dvh-2rem)] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Seu perfil</DialogTitle>
           <DialogDescription>Como o seu time vê você no Nexo Chat.</DialogDescription>
         </DialogHeader>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <ChatAvatar name={name || username} src={avatarUrl} size="xl" />
-          <div className="space-y-1.5">
+          <div className="min-w-0 space-y-1.5">
             <Button
               size="sm"
               variant="outline"
@@ -546,7 +553,7 @@ export function ProfileDialog({
               {uploading ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-2 h-3.5 w-3.5" />}
               Trocar foto
             </Button>
-            <p className="text-[10.5px] text-muted-foreground">JPG, PNG ou WebP até 4 MB</p>
+            <p className="text-[10.5px] leading-4 text-muted-foreground">JPG, PNG ou WebP até 4 MB</p>
           </div>
           <input
             ref={fileRef}

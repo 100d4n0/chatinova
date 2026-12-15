@@ -21,10 +21,11 @@ export default function LoginScreen() {
 
   useEffect(() => {
     let active = true;
-    void readPendingOtp().then(pendingPhone => {
-      if (!active || !pendingPhone) return;
-      setPhone(pendingPhone);
+    void readPendingOtp().then(pending => {
+      if (!active || !pending) return;
+      setPhone(pending.phone);
       setStage("code");
+      setCooldown(Math.max(0, Math.ceil((pending.cooldownUntil - Date.now()) / 1000)));
     });
     return () => {
       active = false;
@@ -45,14 +46,16 @@ export default function LoginScreen() {
     }
     setBusy(true);
     setError("");
+    await writePendingOtp(value);
     try {
       const result = await api.requestOtp(value);
       setPhone(value);
       setCode("");
       setStage("code");
       setCooldown(result.retryAfterSeconds || 0);
-      await writePendingOtp(value);
+      await writePendingOtp(value, Date.now() + (result.retryAfterSeconds || 0) * 1000);
     } catch (e) {
+      await clearPendingOtp();
       setError(toAppError(e).message);
     } finally {
       setBusy(false);

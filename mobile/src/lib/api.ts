@@ -29,23 +29,23 @@ export async function writeToken(token: string | null): Promise<void> {
   else await SecureStore.deleteItemAsync(TOKEN_KEY);
 }
 
-export async function readPendingOtp(): Promise<string | null> {
+export async function readPendingOtp(): Promise<{ phone: string; cooldownUntil: number } | null> {
   try {
     const raw = await AsyncStorage.getItem(PENDING_OTP_KEY);
     if (!raw) return null;
-    const value = JSON.parse(raw) as { phone?: unknown; createdAt?: unknown };
+    const value = JSON.parse(raw) as { phone?: unknown; createdAt?: unknown; cooldownUntil?: unknown };
     if (typeof value.phone !== "string" || typeof value.createdAt !== "number" || Date.now() - value.createdAt > 10 * 60 * 1000) {
       await AsyncStorage.removeItem(PENDING_OTP_KEY);
       return null;
     }
-    return value.phone;
+    return { phone: value.phone, cooldownUntil: typeof value.cooldownUntil === "number" ? value.cooldownUntil : 0 };
   } catch {
     return null;
   }
 }
 
-export async function writePendingOtp(phone: string): Promise<void> {
-  await AsyncStorage.setItem(PENDING_OTP_KEY, JSON.stringify({ phone, createdAt: Date.now() }));
+export async function writePendingOtp(phone: string, cooldownUntil = 0): Promise<void> {
+  await AsyncStorage.setItem(PENDING_OTP_KEY, JSON.stringify({ phone, cooldownUntil, createdAt: Date.now() }));
 }
 
 export async function clearPendingOtp(): Promise<void> {

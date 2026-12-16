@@ -20,8 +20,8 @@ import type {
   PublicUser,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Check, Copy, Download, Loader2, Search, Upload, Users, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Bell, Check, CircleUserRound, Copy, Download, KeyRound, Keyboard, Loader2, LockKeyhole, MessageSquareText, Search, Upload, Users, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { toast } from "sonner";
 
 function PeoplePicker({
@@ -615,6 +615,34 @@ export function AddMembersDialog({
   );
 }
 
+function AccountOption({
+  icon: Icon,
+  title,
+  subtitle,
+  active,
+  onClick,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  title: string;
+  subtitle: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn("flex w-full items-center gap-3 border-b border-white/5 px-3 py-3 text-left transition last:border-0 hover:bg-white/[0.05]", active && "bg-cyan-400/[0.06]")}
+    >
+      <Icon className={cn("h-5 w-5 shrink-0", active ? "text-cyan-300" : "text-slate-400")} />
+      <span className="min-w-0">
+        <span className="block text-[12.5px] font-medium text-slate-100">{title}</span>
+        <span className="mt-0.5 block text-[10.5px] leading-4 text-muted-foreground">{subtitle}</span>
+      </span>
+    </button>
+  );
+}
+
 export function ProfileDialog({
   open,
   onOpenChange,
@@ -643,6 +671,7 @@ export function ProfileDialog({
     account.hidePhoneFromNonContacts
   );
   const [uploading, setUploading] = useState(false);
+  const [accountSection, setAccountSection] = useState<"profile" | "account" | "privacy" | "conversations" | "notifications" | "payments" | "shortcuts">("profile");
   const fileRef = useRef<HTMLInputElement | null>(null);
   const update = trpc.auth.updateProfile.useMutation({
     onSuccess: () => {
@@ -744,7 +773,7 @@ export function ProfileDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="profile-dialog-content max-h-[calc(100dvh-1rem)] overflow-y-auto overscroll-contain border-cyan-200/15 bg-[#0b1d33] pb-[max(1rem,env(safe-area-inset-bottom))] sm:max-h-[calc(100dvh-2rem)] sm:max-w-md">
-        <DialogHeader>
+        <DialogHeader className="text-center sm:text-center">
           <DialogTitle>Seu perfil</DialogTitle>
           <DialogDescription>
             {isPhoneFallback
@@ -752,8 +781,10 @@ export function ProfileDialog({
               : "Como o seu time vê você no Chatinova."}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 flex-col items-center gap-2 text-center">
           <ChatAvatar name={name || username} src={avatarUrl} size="xl" />
+          <p className="text-[16px] font-semibold">{name || "Seu nome"}</p>
+          <p className="font-mono text-[11px] text-muted-foreground">{username}</p>
           <div className="min-w-0 space-y-1.5">
             <Button
               size="sm"
@@ -783,7 +814,17 @@ export function ProfileDialog({
           />
         </div>
 
-        <div className="space-y-2.5">
+        <div className="mt-3 overflow-hidden rounded-2xl border border-cyan-200/10 bg-white/[0.02]">
+          <AccountOption icon={CircleUserRound} title="Perfil" subtitle="Nome, foto do perfil, nome de usuário" active={accountSection === "profile"} onClick={() => setAccountSection("profile")} />
+          <AccountOption icon={KeyRound} title="Conta" subtitle="Notificações de segurança, dados da conta" active={accountSection === "account"} onClick={() => { setAccountSection("account"); toast.info("As opções de conta serão adicionadas nesta seção."); }} />
+          <AccountOption icon={LockKeyhole} title="Privacidade" subtitle="Contatos bloqueados, mensagens temporárias" active={accountSection === "privacy"} onClick={() => { setAccountSection("privacy"); toast.info("As opções de privacidade serão adicionadas nesta seção."); }} />
+          <AccountOption icon={MessageSquareText} title="Conversas" subtitle="Tema, papel de parede, configurações de conversas" active={accountSection === "conversations"} onClick={() => { setAccountSection("conversations"); toast.info("As opções de conversas serão adicionadas nesta seção."); }} />
+          <AccountOption icon={Bell} title="Notificações" subtitle="Mensagens, grupos, ligações, sons" active={accountSection === "notifications"} onClick={() => { setAccountSection("notifications"); toast.info("As opções de notificações serão adicionadas nesta seção."); }} />
+          <AccountOption icon={KeyRound} title="Pagamentos" subtitle="Transações e informações de pagamento" active={accountSection === "payments"} onClick={() => { setAccountSection("payments"); toast.info("Pagamentos ainda não estão disponíveis no Chatinova."); }} />
+          <AccountOption icon={Keyboard} title="Atalhos do teclado" subtitle="Ações rápidas" active={accountSection === "shortcuts"} onClick={() => { setAccountSection("shortcuts"); toast.info("Os atalhos serão adicionados nesta seção."); }} />
+        </div>
+
+        {accountSection === "profile" ? <div className="space-y-2.5">
           <div>
             <label
               className="text-[11px] uppercase tracking-wider text-muted-foreground"
@@ -893,7 +934,7 @@ export function ProfileDialog({
               {logoutOthers.isPending ? "Encerrando…" : "Encerrar outras sessões"}
             </Button>
           </div>
-        </div>
+        </div> : null}
 
         <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
           <Button

@@ -87,16 +87,16 @@ export function DetailsPanel({
   };
 
   return (
-    <aside className="nexo-details-panel flex h-full max-h-[100dvh] w-full min-h-0 flex-col border-l border-cyan-200/10 bg-[#081829]/95 lg:w-[320px]">
-      <header className="nexo-details-header flex items-center justify-between border-b border-cyan-200/10 px-4 py-3">
-        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Perfil da conversa</h3>
+    <aside className="nexo-details-panel flex h-full max-h-[100dvh] w-full min-h-0 flex-col border-l border-cyan-200/10 bg-[#071827] lg:w-[360px]">
+      <header className="nexo-details-header flex items-center justify-between border-b border-cyan-200/10 bg-[#0a2035] px-4 py-3">
+        <h3 className="text-[13px] font-semibold tracking-tight text-slate-100">Perfil da conversa</h3>
         <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8" aria-label="Fechar detalhes">
           <X className="h-4 w-4" />
         </Button>
       </header>
 
       <div className="chat-scroll flex-1 overflow-y-auto px-4 py-4">
-        <div className="flex flex-col items-center text-center">
+        <div className="flex flex-col items-center rounded-2xl bg-[#0b2137] px-4 py-5 text-center shadow-inner shadow-black/10">
           <ChatAvatar
             name={conversation.title}
             src={conversation.avatarUrl}
@@ -119,15 +119,15 @@ export function DetailsPanel({
           ) : null}
         </div>
 
-        <div className="mt-5 grid grid-cols-3 gap-2 border-y border-cyan-200/10 py-3">
-          <Button variant="ghost" size="sm" onClick={onOpenSearch} className="h-14 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
+        <div className="mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-[#0b2137] p-2">
+          <Button variant="ghost" size="sm" onClick={onOpenSearch} className="h-16 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
             <Search className="h-4 w-4 text-cyan-300" /> Buscar
           </Button>
-          <Button variant="ghost" size="sm" onClick={onToggleMute} className="h-14 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
+          <Button variant="ghost" size="sm" onClick={onToggleMute} className="h-16 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
             {conversation.muted ? <BellRing className="h-4 w-4 text-cyan-300" /> : <BellOff className="h-4 w-4 text-cyan-300" />}
             {conversation.muted ? "Ativar" : "Silenciar"}
           </Button>
-          <Button variant="ghost" size="sm" onClick={onToggleArchive} className="h-14 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
+          <Button variant="ghost" size="sm" onClick={onToggleArchive} className="h-16 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
             <Archive className="h-4 w-4 text-cyan-300" />
             {conversation.archived ? "Desarquivar" : "Arquivar"}
           </Button>

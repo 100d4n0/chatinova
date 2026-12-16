@@ -1,4 +1,5 @@
 import { ChatAvatar } from "@/components/chat/ChatAvatar";
+import { useCallStart } from "@/components/chat/CallManager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,10 +15,12 @@ import {
   Crown,
   Flag,
   LogOut,
+  Phone,
   Search,
   Shield,
   ShieldOff,
   UserPlus,
+  Video,
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -68,6 +71,7 @@ export function DetailsPanel({
   const [title, setTitle] = useState(conversation.title);
   const [description, setDescription] = useState(conversation.description ?? "");
   const [copied, setCopied] = useState(false);
+  const startCall = useCallStart();
 
   useEffect(() => {
     setTitle(conversation.title);
@@ -120,17 +124,24 @@ export function DetailsPanel({
         </div>
 
         <div className="mt-3 grid grid-cols-3 gap-2 rounded-2xl bg-[#0b2137] p-2">
+          <Button variant="ghost" size="sm" disabled={!header.peer} onClick={() => header.peer && void startCall(conversation.id, "audio")} className="h-16 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
+            <Phone className="h-4 w-4 text-cyan-300" /> Ligar
+          </Button>
+          <Button variant="ghost" size="sm" disabled={!header.peer} onClick={() => header.peer && void startCall(conversation.id, "video")} className="h-16 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
+            <Video className="h-4 w-4 text-cyan-300" /> Vídeo
+          </Button>
           <Button variant="ghost" size="sm" onClick={onOpenSearch} className="h-16 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
-            <Search className="h-4 w-4 text-cyan-300" /> Buscar
+            <Search className="h-4 w-4 text-cyan-300" /> Pesquisar
           </Button>
-          <Button variant="ghost" size="sm" onClick={onToggleMute} className="h-16 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
-            {conversation.muted ? <BellRing className="h-4 w-4 text-cyan-300" /> : <BellOff className="h-4 w-4 text-cyan-300" />}
-            {conversation.muted ? "Ativar" : "Silenciar"}
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onToggleArchive} className="h-16 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
-            <Archive className="h-4 w-4 text-cyan-300" />
-            {conversation.archived ? "Desarquivar" : "Arquivar"}
-          </Button>
+        </div>
+
+        <div className="mt-3 overflow-hidden rounded-2xl bg-[#0b2137]">
+          <button type="button" onClick={onToggleMute} className="flex h-12 w-full items-center gap-3 px-4 text-left text-[12px] hover:bg-white/[0.04]">
+            {conversation.muted ? <BellRing className="h-4 w-4 text-slate-400" /> : <BellOff className="h-4 w-4 text-slate-400" />}
+            Silenciar notificações
+            <span className="ml-auto text-[10px] text-muted-foreground">{conversation.muted ? "Ativado" : "Desativado"}</span>
+          </button>
+          <button type="button" onClick={onToggleArchive} className="flex h-12 w-full items-center gap-3 border-t border-white/5 px-4 text-left text-[12px] hover:bg-white/[0.04]"><Archive className="h-4 w-4 text-slate-400" /> {conversation.archived ? "Desarquivar conversa" : "Arquivar conversa"}</button>
         </div>
 
         {conversation.kind !== "direct" && conversation.inviteCode ? (

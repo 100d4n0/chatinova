@@ -346,27 +346,27 @@ export function Composer({
               <Paperclip className="h-5 w-5" />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" sideOffset={10} className="grid w-[304px] grid-cols-3 gap-2 rounded-2xl border-cyan-200/15 bg-[#0b2036] p-3 shadow-2xl shadow-black/40">
-            <DropdownMenuItem onClick={() => fileInputRef.current?.click()} className="h-[82px] flex-col justify-center gap-2 rounded-xl px-1 py-2 text-[10px] text-slate-200 transition-colors hover:bg-white/[0.06] focus:bg-white/[0.08]">
-              <FileText className="h-10 w-10 rounded-full bg-sky-500/20 p-2 text-sky-300" /> Documento
+          <DropdownMenuContent align="end" sideOffset={10} className="w-[238px] rounded-2xl border-cyan-200/15 bg-[#0b2036] p-2 shadow-2xl shadow-black/40">
+            <DropdownMenuItem onClick={() => fileInputRef.current?.click()} className="h-10 gap-3 rounded-xl px-2 text-[12px] text-slate-100 transition-colors hover:bg-white/[0.07] focus:bg-white/[0.08]">
+              <FileText className="h-5 w-5 text-sky-300" /> Documento
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => stickerInputRef.current?.click()} className="h-[82px] flex-col justify-center gap-2 rounded-xl px-1 py-2 text-[10px] text-slate-200 transition-colors hover:bg-white/[0.06] focus:bg-white/[0.08]">
-              <ImageIcon className="h-10 w-10 rounded-full bg-violet-500/20 p-2 text-violet-300" /> Galeria
+            <DropdownMenuItem onClick={() => stickerInputRef.current?.click()} className="h-10 gap-3 rounded-xl px-2 text-[12px] text-slate-100 transition-colors hover:bg-white/[0.07] focus:bg-white/[0.08]">
+              <ImageIcon className="h-5 w-5 text-violet-300" /> Fotos e vídeos
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => cameraInputRef.current?.click()} className="h-[82px] flex-col justify-center gap-2 rounded-xl px-1 py-2 text-[10px] text-slate-200 transition-colors hover:bg-white/[0.06] focus:bg-white/[0.08]">
-              <Camera className="h-10 w-10 rounded-full bg-rose-500/20 p-2 text-rose-300" /> Câmera
+            <DropdownMenuItem onClick={() => cameraInputRef.current?.click()} className="h-10 gap-3 rounded-xl px-2 text-[12px] text-slate-100 transition-colors hover:bg-white/[0.07] focus:bg-white/[0.08]">
+              <Camera className="h-5 w-5 text-rose-300" /> Câmera
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => void startRecording()} className="h-[82px] flex-col justify-center gap-2 rounded-xl px-1 py-2 text-[10px] text-slate-200 transition-colors hover:bg-white/[0.06] focus:bg-white/[0.08]">
-              <Mic className="h-10 w-10 rounded-full bg-emerald-500/20 p-2 text-emerald-300" /> Áudio
+            <DropdownMenuItem onClick={() => void startRecording()} className="h-10 gap-3 rounded-xl px-2 text-[12px] text-slate-100 transition-colors hover:bg-white/[0.07] focus:bg-white/[0.08]">
+              <Mic className="h-5 w-5 text-emerald-300" /> Áudio
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setLocationOpen(true)} className="h-[82px] flex-col justify-center gap-2 rounded-xl px-1 py-2 text-[10px] text-slate-200 transition-colors hover:bg-white/[0.06] focus:bg-white/[0.08]">
-              <MapPin className="h-10 w-10 rounded-full bg-amber-500/20 p-2 text-amber-300" /> Localização
+            <DropdownMenuItem onClick={() => setLocationOpen(true)} className="h-10 gap-3 rounded-xl px-2 text-[12px] text-slate-100 transition-colors hover:bg-white/[0.07] focus:bg-white/[0.08]">
+              <MapPin className="h-5 w-5 text-amber-300" /> Localização
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setTemporaryOpen(true)} className="h-[82px] flex-col justify-center gap-2 rounded-xl px-1 py-2 text-[10px] text-slate-200 transition-colors hover:bg-white/[0.06] focus:bg-white/[0.08]">
-              <Timer className="h-10 w-10 rounded-full bg-orange-500/20 p-2 text-orange-300" /> Temporárias
+            <DropdownMenuItem onClick={() => setTemporaryOpen(true)} className="h-10 gap-3 rounded-xl px-2 text-[12px] text-slate-100 transition-colors hover:bg-white/[0.07] focus:bg-white/[0.08]">
+              <Timer className="h-5 w-5 text-orange-300" /> Temporárias
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setScheduleOpen(true)} className="h-[82px] flex-col justify-center gap-2 rounded-xl px-1 py-2 text-[10px] text-slate-200 transition-colors hover:bg-white/[0.06] focus:bg-white/[0.08]">
-              <Clock3 className="h-10 w-10 rounded-full bg-indigo-500/20 p-2 text-indigo-300" /> Agendar ({scheduledMessages.length})
+            <DropdownMenuItem onClick={() => setScheduleOpen(true)} className="h-10 gap-3 rounded-xl px-2 text-[12px] text-slate-100 transition-colors hover:bg-white/[0.07] focus:bg-white/[0.08]">
+              <Clock3 className="h-5 w-5 text-indigo-300" /> Agendar ({scheduledMessages.length})
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

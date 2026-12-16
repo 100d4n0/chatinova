@@ -10,6 +10,7 @@ import {
   getAttachmentObject,
   getPreviewStoryObject,
   getStoryMediaObject,
+  deletePrivateObject,
   getPublicAvatarObject,
   MAX_ATTACHMENT_BYTES,
   presignUpload,
@@ -159,6 +160,19 @@ describe("S3 storage keys and authorization boundaries", () => {
         rm(`${filePath}.mime`, { force: true }),
       ]);
     }
+  });
+
+  it("removes a diagnostic private Story object and its MIME sidecar", async () => {
+    process.env.NODE_ENV = "development";
+    const key = storyAttachmentKey(8, "admin-diagnostic.png", "image/png");
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+    await putStoryMediaObject(key, bytes, "image/png");
+    const object = await getStoryMediaObject(key, "image/png");
+    const chunks: Buffer[] = [];
+    if (object.Body) for await (const chunk of object.Body) chunks.push(Buffer.from(chunk));
+    expect(Buffer.concat(chunks)).toEqual(bytes);
+    await deletePrivateObject(key);
+    await expect(getStoryMediaObject(key, "image/png")).rejects.toThrow("Story não encontrado");
   });
 
   it("stores authenticated production Story uploads through the internal S3 endpoint", async () => {

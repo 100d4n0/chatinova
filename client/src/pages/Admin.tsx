@@ -6,12 +6,14 @@ import Login from "@/pages/Login";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
 import {
+  Activity,
   ArrowLeft,
   Globe,
   KeyRound,
   Loader2,
   Radio,
   Search,
+  Smartphone,
   Shield,
   ShieldOff,
   Sparkles,
@@ -34,6 +36,9 @@ export default function Admin() {
   const { user, loading } = useAuth();
   const utils = trpc.useUtils();
   const [query, setQuery] = useState("");
+  const [smsTestPhone, setSmsTestPhone] = useState("");
+  const [healthResult, setHealthResult] = useState("");
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
 
   const metrics = trpc.admin.metrics.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
@@ -49,12 +54,19 @@ export default function Admin() {
     enabled: Boolean(user?.role === "admin"),
     refetchInterval: 15000,
   });
+  const operationMetrics = trpc.admin.operationMetrics.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 30000 });
+  const userSessions = trpc.admin.userSessions.useQuery({ userId: selectedUserId ?? 0 }, { enabled: Boolean(user?.role === "admin" && selectedUserId) });
   const settingsQuery = trpc.admin.settings.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
   });
   const [mobileApiUrl, setMobileApiUrl] = useState("");
   const [smsGatewayUrl, setSmsGatewayUrl] = useState("");
   const [smsApiKey, setSmsApiKey] = useState("");
+  const testSms = trpc.admin.testSms.useMutation({ onSuccess: () => toast.success("Solicitação de SMS aceita pelo gateway"), onError: error => toast.error(error.message) });
+  const testStorage = trpc.admin.testStoryStorage.useMutation({ onSuccess: () => toast.success("Upload, leitura e limpeza privada funcionaram"), onError: error => toast.error(error.message) });
+  const revokeSession = trpc.admin.revokeSession.useMutation({ onSuccess: () => { void userSessions.refetch(); toast.success("Sessão revogada"); }, onError: error => toast.error(error.message) });
+  const revokeUserSessions = trpc.admin.revokeUserSessions.useMutation({ onSuccess: () => { void userSessions.refetch(); toast.success("Todas as sessões revogadas"); }, onError: error => toast.error(error.message) });
+  const setSuspension = trpc.admin.setSuspension.useMutation({ onSuccess: () => { void usersQuery.refetch(); toast.success("Status da conta atualizado"); }, onError: error => toast.error(error.message) });
   useEffect(() => {
     if (!settingsQuery.data) return;
     setMobileApiUrl(settingsQuery.data.mobileApiUrl);
@@ -105,6 +117,28 @@ export default function Admin() {
       if (smsApiKey.trim()) payload.smsApiKey = smsApiKey.trim();
     }
     updateSettings.mutate(payload);
+  };
+
+  const testMobileApi = async () => {
+    setHealthResult("Testando endpoint público /api/health pelo navegador…");
+    try {
+      const endpoint = new URL(mobileApiUrl.trim());
+      endpoint.pathname = `${endpoint.pathname.replace(/\/api\/trpc\/?$/, "").replace(/\/+$/, "")}/api/health`;
+      endpoint.search = "";
+      endpoint.hash = "";
+      const response = await fetch(endpoint.toString(), { method: "GET", cache: "no-store" });
+      setHealthResult(response.ok ? `API respondeu HTTP ${response.status}. Isso confirma o health endpoint, mas não a autenticação do app.` : `A API respondeu HTTP ${response.status}.`);
+    } catch {
+      setHealthResult("Inconclusivo: o navegador não conseguiu ler a resposta (rede/CORS). O app nativo pode funcionar mesmo quando o navegador não permite CORS.");
+    }
+  };
+
+  const sendSmsTest = () => {
+    const phone = smsTestPhone.trim();
+    if (!phone) return toast.error("Informe o telefone de teste em formato E.164");
+    if (window.confirm(`Enviar um SMS REAL de teste para ${phone}? O gateway poderá cobrar essa mensagem.`)) {
+      testSms.mutate({ phone, confirmed: true });
+    }
   };
 
   const filteredUsers = useMemo(() => {
@@ -304,6 +338,33 @@ export default function Admin() {
           )}
         </section>
 
+        <section className="grid gap-4 lg:grid-cols-2">
+          <div className="glass rounded-2xl p-4">
+            <div className="mb-3 flex items-center gap-2"><Activity className="h-4 w-4 text-cyan-200" /><h2 className="text-[13.5px] font-semibold">Diagnósticos dos serviços</h2></div>
+            <p className="mb-3 text-[11px] text-muted-foreground">O teste da URL é iniciado no navegador. CORS pode tornar o resultado inconclusivo para clientes móveis.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => void testMobileApi()} disabled={!mobileApiUrl.trim()} className="h-8 text-[11px]"><Smartphone className="mr-1.5 h-3.5 w-3.5" />Testar URL do app</Button>
+              <Button variant="outline" onClick={() => testStorage.mutate()} disabled={testStorage.isPending} className="h-8 text-[11px]">{testStorage.isPending ? "Testando storage…" : "Testar storage privado"}</Button>
+            </div>
+            {healthResult ? <p role="status" className="mt-2 rounded-lg bg-white/[0.03] p-2 text-[11px] text-slate-200">{healthResult}</p> : null}
+            <div className="mt-4 border-t border-white/8 pt-3">
+              <p className="mb-2 text-[11px] text-muted-foreground">Teste SMS envia uma mensagem real; use somente um telefone controlado por você.</p>
+              <div className="flex gap-2"><Input value={smsTestPhone} onChange={event => setSmsTestPhone(event.target.value)} placeholder="+5511999999999" className="h-8 max-w-xs text-[11px]"/><Button onClick={sendSmsTest} disabled={testSms.isPending} className="h-8 text-[11px]">{testSms.isPending ? "Enviando…" : "Enviar teste SMS"}</Button></div>
+            </div>
+          </div>
+          <div className="glass rounded-2xl p-4">
+            <h2 className="text-[13.5px] font-semibold">Falhas por plataforma · últimos 7 dias</h2>
+            <p className="mb-3 text-[11px] text-muted-foreground">Contadores agregados; sem conteúdo, telefone, IP ou identificadores pessoais.</p>
+            <div className="space-y-2">
+              {Array.from(new Set((operationMetrics.data ?? []).map(row => row.operation))).map(operation => {
+                const rows = (operationMetrics.data ?? []).filter(row => row.operation === operation);
+                return <div key={operation} className="rounded-lg border border-white/5 p-2"><p className="mb-1 text-[11px] font-medium">{operation}</p><div className="grid grid-cols-3 gap-2 text-[10px] text-muted-foreground">{(["web", "mobile", "unknown"] as const).map(platform => { const subset = rows.filter(row => row.platform === platform); return <span key={platform}>{platform}: <b className="text-rose-200">{subset.filter(row => row.outcome !== "success").reduce((sum, row) => sum + row.count, 0)} falhas</b> / {subset.reduce((sum, row) => sum + row.count, 0)} total</span>; })}</div></div>;
+              })}
+              {!operationMetrics.data?.length ? <p className="py-4 text-center text-[11px] text-muted-foreground">Sem métricas registradas na janela.</p> : null}
+            </div>
+          </div>
+        </section>
+
         <section className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
           <div className="glass rounded-2xl p-4">
             <div className="mb-3 flex items-center justify-between">
@@ -419,22 +480,7 @@ export default function Admin() {
             <span className="font-mono text-[10px] text-muted-foreground">{reportsQuery.data?.length ?? 0} recentes</span>
           </div>
           <div className="space-y-2">
-            {(reportsQuery.data ?? []).map(report => (
-              <article key={report.id} className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[12px] font-semibold">Denúncia #{report.id}</span>
-                  <span className="rounded-full border border-amber-200/15 px-2 py-0.5 text-[10px] text-amber-100">{report.reason}</span>
-                  <span className="ml-auto text-[10px] text-muted-foreground">{report.status} · {new Date(report.createdAt).toLocaleString("pt-BR")}</span>
-                </div>
-                <p className="mt-1 text-[11px] text-muted-foreground">Pessoa denunciante #{report.reporterId} · conta denunciada #{report.targetUserId}{report.conversationId ? ` · conversa #${report.conversationId}` : ""}{report.messageId ? ` · mensagem #${report.messageId}` : ""}</p>
-                {report.details ? <p className="mt-2 whitespace-pre-wrap text-[12px] text-slate-200">{report.details}</p> : null}
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button size="sm" variant="outline" onClick={() => setReportStatus.mutate({ reportId: report.id, status: "reviewing" })} className="h-7 text-[10px]">Em análise</Button>
-                  <Button size="sm" variant="outline" onClick={() => setReportStatus.mutate({ reportId: report.id, status: "resolved" })} className="h-7 text-[10px]">Resolver</Button>
-                  <Button size="sm" variant="ghost" onClick={() => setReportStatus.mutate({ reportId: report.id, status: "dismissed" })} className="h-7 text-[10px]">Descartar</Button>
-                </div>
-              </article>
-            ))}
+            {(reportsQuery.data ?? []).map(report => <AdminReportCard key={report.id} report={report} onStatus={(reportId, status) => setReportStatus.mutate({ reportId, status })} onRefresh={() => void reportsQuery.refetch()} />)}
             {(reportsQuery.data ?? []).length === 0 ? <p className="py-5 text-center text-[12px] text-muted-foreground">Nenhuma denúncia recebida.</p> : null}
           </div>
         </section>
@@ -530,8 +576,12 @@ export default function Admin() {
                       >
                         {item.role === "admin" ? "admin" : "membro"}
                       </span>
+                      {item.suspendedUntil && new Date(item.suspendedUntil).getTime() > Date.now() ? <span className="ml-2 text-[10px] text-rose-200">suspenso</span> : null}
                     </td>
                     <td className="px-4 py-2.5 text-right">
+                      <div className="flex flex-wrap justify-end gap-1">
+                      <Button size="sm" variant="outline" onClick={() => setSelectedUserId(selectedUserId === item.id ? null : item.id)} className="h-7 px-2 text-[10px]">Sessões</Button>
+                      {item.role !== "admin" ? (item.suspendedUntil ? <Button size="sm" variant="outline" onClick={() => setSuspension.mutate({ userId: item.id, hours: null, reason: null })} className="h-7 px-2 text-[10px]">Reativar</Button> : <Button size="sm" variant="outline" onClick={() => { if (window.confirm(`Suspender ${item.name ?? item.username} por 24 horas? As sessões serão encerradas.`)) setSuspension.mutate({ userId: item.id, hours: 24, reason: "Suspensão administrativa" }); }} className="h-7 px-2 text-[10px] text-rose-200">Suspender</Button>) : null}
                       <Button
                         size="sm"
                         variant="ghost"
@@ -553,11 +603,16 @@ export default function Admin() {
                           ? "Tornar membro"
                           : "Tornar admin"}
                       </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            {selectedUserId ? <div className="m-3 rounded-xl border border-cyan-200/10 bg-white/[0.02] p-3">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div><p className="text-[11px] font-medium">Sessões ativas da conta #{selectedUserId}</p><p className="text-[10px] text-muted-foreground">O painel não exibe tokens, hashes, IPs ou informações de dispositivo.</p></div><Button size="sm" variant="outline" disabled={revokeUserSessions.isPending || !(userSessions.data?.length)} onClick={() => { if (window.confirm("Encerrar todas as sessões desta conta?")) revokeUserSessions.mutate({ userId: selectedUserId }); }} className="h-7 text-[10px]">Revogar todas</Button></div>
+              <div className="space-y-1">{(userSessions.data ?? []).map(session => <div key={session.id} className="flex items-center justify-between gap-2 rounded-lg bg-black/10 px-2 py-1.5 text-[10px]"><span>Iniciada {new Date(session.createdAt).toLocaleString("pt-BR")} · expira {new Date(session.expiresAt).toLocaleString("pt-BR")}</span><Button size="sm" variant="ghost" onClick={() => { if (window.confirm("Revogar esta sessão?")) revokeSession.mutate({ userId: selectedUserId, sessionId: session.id }); }} className="h-6 text-[10px] text-rose-200">Revogar</Button></div>)}{!userSessions.isLoading && !userSessions.data?.length ? <p className="text-[10px] text-muted-foreground">Nenhuma sessão ativa.</p> : null}</div>
+            </div> : null}
             {filteredUsers.length === 0 ? (
               <p className="px-4 py-8 text-center text-[12px] text-muted-foreground">
                 Nenhum usuário encontrado.
@@ -617,6 +672,39 @@ export default function Admin() {
       </main>
     </div>
   );
+}
+
+type AdminReport = {
+  id: number; reporterId: number; targetUserId: number; conversationId: number | null;
+  messageId: number | null; storyId: number | null; reason: string; details: string | null;
+  status: string; createdAt: string | Date;
+};
+
+function AdminReportCard({ report, onStatus, onRefresh }: {
+  report: AdminReport;
+  onStatus: (reportId: number, status: "reviewing" | "resolved" | "dismissed") => void;
+  onRefresh: () => void;
+}) {
+  const context = trpc.admin.reportContext.useQuery({ reportId: report.id });
+  const moderate = trpc.admin.moderateReport.useMutation({
+    onSuccess: () => { onRefresh(); toast.success("Ação de moderação aplicada e registrada"); },
+    onError: error => toast.error(error.message),
+  });
+  const runAction = (action: "warn" | "remove_content" | "suspend") => {
+    const label = action === "warn" ? "Enviar aviso" : action === "suspend" ? "Suspender por 24 horas e encerrar sessões" : "Remover o conteúdo denunciado";
+    if (!window.confirm(`${label}? Esta ação será registrada na auditoria.`)) return;
+    moderate.mutate({ reportId: report.id, action, ...(action === "suspend" ? { durationHours: 24, reason: `Denúncia #${report.id}` } : {}) });
+  };
+  const target = context.data?.target;
+  const reporter = context.data?.reporter;
+  const content = context.data?.content;
+  return <article className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+    <div className="flex flex-wrap items-center gap-2"><span className="text-[12px] font-semibold">Denúncia #{report.id}</span><span className="rounded-full border border-amber-200/15 px-2 py-0.5 text-[10px] text-amber-100">{report.reason}</span><span className="ml-auto text-[10px] text-muted-foreground">{report.status} · {new Date(report.createdAt).toLocaleString("pt-BR")}</span></div>
+    <p className="mt-1 text-[11px] text-muted-foreground">{reporter?.name ?? `Denunciante #${report.reporterId}`} → {target?.name ?? `Conta #${report.targetUserId}`} (@{target?.username ?? "—"}){report.conversationId ? ` · conversa #${report.conversationId}` : ""}{report.messageId ? ` · mensagem #${report.messageId}` : ""}{report.storyId ? ` · Story #${report.storyId}` : ""}</p>
+    {content ? <div className="mt-2 rounded-lg border border-cyan-200/10 bg-black/10 p-2"><p className="text-[10px] uppercase text-cyan-100/70">Contexto: {content.type} {content.kind ? `· ${content.kind}` : ""}{content.deleted ? " · já removido" : ""}</p>{content.preview ? <p className="mt-1 whitespace-pre-wrap break-words text-[11px] text-slate-200">{content.preview}</p> : content.type === "story" ? <p className="mt-1 text-[10px] text-muted-foreground">Story de mídia; a chave privada não é exibida.</p> : null}</div> : context.isLoading ? <p className="mt-2 text-[10px] text-muted-foreground">Carregando contexto…</p> : null}
+    {report.details ? <p className="mt-2 whitespace-pre-wrap text-[12px] text-slate-200">Relato: {report.details}</p> : null}
+    <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => onStatus(report.id, "reviewing")} className="h-7 text-[10px]">Em análise</Button><Button size="sm" variant="outline" disabled={moderate.isPending} onClick={() => runAction("warn")} className="h-7 text-[10px]">Avisar usuário</Button>{report.messageId || report.storyId ? <Button size="sm" variant="outline" disabled={moderate.isPending || Boolean(content?.deleted)} onClick={() => runAction("remove_content")} className="h-7 text-[10px] text-rose-200">Remover conteúdo</Button> : null}<Button size="sm" variant="outline" disabled={moderate.isPending} onClick={() => runAction("suspend")} className="h-7 text-[10px] text-rose-200">Suspender 24h</Button><Button size="sm" variant="ghost" onClick={() => onStatus(report.id, "dismissed")} className="h-7 text-[10px]">Descartar</Button></div>
+  </article>;
 }
 
 function MetricCard({

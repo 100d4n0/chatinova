@@ -26,6 +26,7 @@ import {
 import { suggestReplies, summarizeConversation } from "./chat/assistant";
 import { clearTyping, markTyping } from "./chat/presence";
 import { createStory, deleteStory, listStories, storyMediaUrl, storyUpload, viewStory } from "./chat/stories";
+import { adminListUserSessions, adminModerateReport, adminRecordAudit, adminReportContext, adminRevokeAllUserSessions, adminRevokeUserSession, adminSetSuspension } from "./chat/admin-moderation";
 import { getBlockStatus, setUserBlocked, submitAbuseReport } from "./chat/safety";
 import { notifyMessageRecipients, registerPushDevice, unregisterPushDevice } from "./chat/push";
 import { cancelScheduledMessage, createScheduledMessage, listScheduledMessages } from "./chat/scheduled";
@@ -83,6 +84,11 @@ import {
   renameFolder,
 } from "./chat/folders";
 import { consume } from "./auth/rate-limit";
+import { normalizeClientPlatform, recordOperationMetric } from "./admin/operation-metrics";
+import { listOperationMetrics } from "./admin/operation-metrics";
+import { sendSms } from "./auth/sms-gateway";
+import { normalizePhone } from "./auth/phone";
+import { deletePrivateObject, getStoryMediaObject, putStoryMediaObject, storyAttachmentKey } from "./chat/storage";
 
 /** Blocks a user or IP that is sending too many requests in a window. */
 async function enforceLimit(key: string, max: number, windowMs: number) {
@@ -123,7 +129,17 @@ const chatRouter = router({
       attachmentMime: z.string().max(120).optional(),
       durationHours: z.number().int().min(1).max(720).optional(),
     }))
-    .mutation(({ input, ctx }) => createStory(ctx.user.id, input)),
+    .mutation(async ({ input, ctx }) => {
+      const platform = normalizeClientPlatform(ctx.req.headers["x-client-platform"]);
+      try {
+        const result = await createStory(ctx.user.id, input);
+        await recordOperationMetric({ operation: "story.publish", platform, outcome: "success", reason: "accepted" });
+        return result;
+      } catch (error) {
+        await recordOperationMetric({ operation: "story.publish", platform, outcome: "failure", reason: "validation" });
+        throw error;
+      }
+    }),
   storyMedia: protectedProcedure
     .input(z.object({ storyId: z.number().int().positive() }))
     .query(({ input, ctx }) => storyMediaUrl(ctx.user.id, input.storyId)),
@@ -356,8 +372,21 @@ const chatRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
-      await enforceLimit(`chat:send:${ctx.user.id}`, 30, 60_000);
-      const result = await sendMessage(ctx.user.id, input);
+      const platform = normalizeClientPlatform(ctx.req.headers["x-client-platform"]);
+      try {
+        await enforceLimit(`chat:send:${ctx.user.id}`, 30, 60_000);
+      } catch (error) {
+        await recordOperationMetric({ operation: "chat.message.send", platform, outcome: "rate_limited", reason: "rate_limit" });
+        throw error;
+      }
+      let result: Awaited<ReturnType<typeof sendMessage>>;
+      try {
+        result = await sendMessage(ctx.user.id, input);
+      } catch (error) {
+        await recordOperationMetric({ operation: "chat.message.send", platform, outcome: "failure", reason: "validation" });
+        throw error;
+      }
+      await recordOperationMetric({ operation: "chat.message.send", platform, outcome: "success", reason: "accepted" });
       clearTyping(input.conversationId, ctx.user.id);
       void notifyMessageRecipients({
         conversationId: input.conversationId,
@@ -546,6 +575,7 @@ const chatRouter = router({
       targetUserId: z.number().int().positive(),
       conversationId: z.number().int().positive().optional().nullable(),
       messageId: z.number().int().positive().optional().nullable(),
+      storyId: z.number().int().positive().optional().nullable(),
       reason: z.enum(["spam", "harassment", "inappropriate", "impersonation", "other"]),
       details: z.string().max(2000).optional().nullable(),
     }))
@@ -701,8 +731,13 @@ const clientConfigRouter = router({
 
 const adminRouter = router({
   metrics: adminProcedure.query(() => adminMetrics()),
+  operationMetrics: adminProcedure.query(() => listOperationMetrics(7)),
   audit: adminProcedure.query(() => adminListAudit()),
   users: adminProcedure.query(() => adminListUsers()),
+  userSessions: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => adminListUserSessions(input.userId)),
+  revokeSession: adminProcedure.input(z.object({ userId: z.number().int().positive(), sessionId: z.string().regex(/^[a-f0-9]{24}$/) })).mutation(({ input, ctx }) => adminRevokeUserSession(ctx.user!.id, input.userId, input.sessionId)),
+  revokeUserSessions: adminProcedure.input(z.object({ userId: z.number().int().positive() })).mutation(({ input, ctx }) => adminRevokeAllUserSessions(ctx.user!.id, input.userId)),
+  setSuspension: adminProcedure.input(z.object({ userId: z.number().int().positive(), hours: z.number().int().min(1).max(720).nullable(), reason: z.string().trim().max(500).nullable().optional() })).mutation(({ input, ctx }) => adminSetSuspension(ctx.user!.id, input.userId, input.hours, input.reason ?? null)),
   settings: adminProcedure.query(() => getAdminSettings()),
   updateSettings: adminProcedure
     .input(z.object({
@@ -724,6 +759,37 @@ const adminRouter = router({
     ),
   channels: adminProcedure.query(() => adminListChannels()),
   reports: adminProcedure.query(() => adminListReports()),
+  reportContext: adminProcedure.input(z.object({ reportId: z.number().int().positive() })).query(({ input }) => adminReportContext(input.reportId)),
+  moderateReport: adminProcedure.input(z.object({ reportId: z.number().int().positive(), action: z.enum(["warn", "remove_content", "suspend"]), durationHours: z.number().int().min(1).max(720).optional(), reason: z.string().trim().max(500).optional() })).mutation(({ input, ctx }) => adminModerateReport(ctx.user!.id, input.reportId, input.action, input.durationHours, input.reason)),
+  testSms: adminProcedure.input(z.object({ phone: z.string().trim().min(8).max(32), confirmed: z.literal(true) })).mutation(async ({ input, ctx }) => {
+    await enforceLimit(`admin:sms-test:${ctx.user!.id}`, 3, 60 * 60 * 1000);
+    const phone = normalizePhone(input.phone);
+    if (!phone) throw new Error("Informe telefone válido em formato E.164");
+    try {
+      await sendSms(phone, "Chatinova: teste de envio do gateway SMS solicitado por um administrador.");
+      await adminRecordAudit(ctx.user!.id, "diagnostic.smsTest", "O gateway aceitou um envio de teste").catch(() => undefined);
+    } catch (error) {
+      await adminRecordAudit(ctx.user!.id, "diagnostic.smsTest", "Falha ao enviar um SMS de teste").catch(() => undefined);
+      throw error;
+    }
+    return { ok: true as const };
+  }),
+  testStoryStorage: adminProcedure.mutation(async ({ ctx }) => {
+    const key = storyAttachmentKey(ctx.user!.id, "admin-diagnostic.png", "image/png");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lQAAAABJRU5ErkJggg==", "base64");
+    try {
+      await putStoryMediaObject(key, png, "image/png");
+      const object = await getStoryMediaObject(key, "image/png");
+      if (!object.Body) throw new Error("Leitura de objeto vazio");
+      const chunks: Buffer[] = [];
+      for await (const chunk of object.Body as AsyncIterable<Uint8Array>) chunks.push(Buffer.from(chunk));
+      const readback = Buffer.concat(chunks);
+      if (!readback.equals(png) || object.ContentType !== "image/png") throw new Error("O conteúdo lido não corresponde ao teste");
+      return { ok: true as const };
+    } finally {
+      await deletePrivateObject(key);
+    }
+  }),
   setReportStatus: adminProcedure
     .input(z.object({ reportId: z.number().int().positive(), status: z.enum(["open", "reviewing", "resolved", "dismissed"]) }))
     .mutation(({ input, ctx }) => adminSetReportStatus(ctx.user!.id, input.reportId, input.status)),

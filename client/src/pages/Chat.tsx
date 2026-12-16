@@ -391,6 +391,18 @@ export default function Chat() {
     }
   };
 
+  const handleReportMessage = async (message: MessageView) => {
+    if (!activeId || !message.senderId || message.senderId === user?.id) return;
+    const details = window.prompt("Descreva por que esta mensagem deve ser analisada (opcional):");
+    if (details === null) return;
+    try {
+      await reportUser.mutateAsync({ targetUserId: message.senderId, conversationId: activeId, messageId: message.id, reason: "other", details });
+      toast.success("Mensagem denunciada para análise");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar a denúncia");
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
@@ -563,6 +575,7 @@ export default function Chat() {
             onEdit={setEditTarget}
             onDelete={handleDelete}
             onDeleteForMe={handleDeleteForMe}
+            onReportMessage={handleReportMessage}
             onVotePoll={handlePollVote}
             onClosePoll={handlePollClose}
             onJumpToPinned={() => {

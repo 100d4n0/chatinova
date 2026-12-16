@@ -1,0 +1,113 @@
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { abuseReports, adminAuditLog, messages, notifications, sessions, stories, users } from "../../drizzle/schema";
+import { getDb } from "../db";
+import { deletePrivateObject } from "./storage";
+
+async function db() {
+  const instance = await getDb();
+  if (!instance) throw new Error("Banco de dados indisponível");
+  return instance;
+}
+
+export async function adminRecordAudit(actorId: number, action: string, detail: string) {
+  const d = await db();
+  await d.insert(adminAuditLog).values({ actorId, action: action.slice(0, 64), detail: detail.slice(0, 500) });
+}
+
+export async function adminListUserSessions(userId: number) {
+  const d = await db();
+  const rows = await d.select({ id: sessions.id, createdAt: sessions.createdAt, expiresAt: sessions.expiresAt })
+    .from(sessions).where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date())))
+    .orderBy(desc(sessions.createdAt)).limit(100);
+  return rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString(), expiresAt: row.expiresAt.toISOString() }));
+}
+
+export async function adminRevokeUserSession(actorId: number, userId: number, sessionId: string) {
+  const d = await db();
+  const [row] = await d.select({ id: sessions.id }).from(sessions)
+    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId))).limit(1);
+  if (!row) throw new Error("Sessão não encontrada ou já revogada");
+  await d.delete(sessions).where(eq(sessions.id, row.id));
+  await d.insert(adminAuditLog).values({ actorId, action: "session.revoke", targetUserId: userId, detail: "Sessão individual revogada pelo painel" });
+  return { ok: true as const };
+}
+
+export async function adminRevokeAllUserSessions(actorId: number, userId: number) {
+  const d = await db();
+  await d.delete(sessions).where(eq(sessions.userId, userId));
+  await d.insert(adminAuditLog).values({ actorId, action: "session.revokeAll", targetUserId: userId, detail: "Todas as sessões revogadas pelo painel" });
+  return { ok: true as const };
+}
+
+export async function adminSetSuspension(actorId: number, userId: number, hours: number | null, reason: string | null) {
+  const d = await db();
+  const [target] = await d.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!target) throw new Error("Usuário não encontrado");
+  if (target.role === "admin") throw new Error("Contas administrativas não podem ser suspensas por este painel");
+  if (hours === null) {
+    await d.update(users).set({ suspendedUntil: null, suspensionReason: null }).where(eq(users.id, userId));
+    await d.insert(adminAuditLog).values({ actorId, action: "user.reactivate", targetUserId: userId, detail: "Suspensão removida" });
+    return { suspendedUntil: null };
+  }
+  if (!Number.isInteger(hours) || hours < 1 || hours > 720) throw new Error("Duração de suspensão inválida");
+  const suspendedUntil = new Date(Date.now() + hours * 60 * 60 * 1000);
+  await d.transaction(async tx => {
+    await tx.update(users).set({ suspendedUntil, suspensionReason: reason?.trim().slice(0, 500) || null }).where(eq(users.id, userId));
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+    await tx.insert(adminAuditLog).values({ actorId, action: "user.suspend", targetUserId: userId, detail: `${hours}h; ${reason?.trim().slice(0, 350) || "sem motivo informado"}` });
+  });
+  return { suspendedUntil: suspendedUntil.toISOString() };
+}
+
+export async function adminReportContext(reportId: number) {
+  const d = await db();
+  const [report] = await d.select({
+    id: abuseReports.id, targetUserId: abuseReports.targetUserId,
+    reporterId: abuseReports.reporterId, messageId: abuseReports.messageId,
+    storyId: abuseReports.storyId, conversationId: abuseReports.conversationId,
+  }).from(abuseReports).where(eq(abuseReports.id, reportId)).limit(1);
+  if (!report) throw new Error("Denúncia não encontrada");
+  const [target] = await d.select({ name: users.name, username: users.username }).from(users).where(eq(users.id, report.targetUserId)).limit(1);
+  const [reporter] = await d.select({ name: users.name, username: users.username }).from(users).where(eq(users.id, report.reporterId)).limit(1);
+  let content: { type: "message" | "story" | "conversation"; preview: string | null; kind?: string; createdAt?: string; deleted: boolean } | null = null;
+  if (report.messageId) {
+    const [row] = await d.select({ body: messages.body, kind: messages.kind, createdAt: messages.createdAt, deletedAt: messages.deletedAt })
+      .from(messages).where(and(eq(messages.id, report.messageId), eq(messages.senderId, report.targetUserId))).limit(1);
+    if (row) content = { type: "message", preview: row.body?.slice(0, 1000) ?? null, kind: row.kind, createdAt: row.createdAt.toISOString(), deleted: Boolean(row.deletedAt) };
+  } else if (report.storyId) {
+    const [row] = await d.select({ body: stories.body, kind: stories.kind, createdAt: stories.createdAt, deletedAt: stories.deletedAt })
+      .from(stories).where(and(eq(stories.id, report.storyId), eq(stories.userId, report.targetUserId))).limit(1);
+    if (row) content = { type: "story", preview: row.body?.slice(0, 1000) ?? null, kind: row.kind, createdAt: row.createdAt.toISOString(), deleted: Boolean(row.deletedAt) };
+  } else if (report.conversationId) {
+    content = { type: "conversation", preview: `Conversa #${report.conversationId}`, deleted: false };
+  }
+  return { target: target ? { ...target, id: report.targetUserId } : null, reporter: reporter ? { ...reporter, id: report.reporterId } : null, content };
+}
+
+export async function adminModerateReport(actorId: number, reportId: number, action: "warn" | "remove_content" | "suspend", durationHours?: number, reason?: string) {
+  const d = await db();
+  const [report] = await d.select({ id: abuseReports.id, targetUserId: abuseReports.targetUserId, messageId: abuseReports.messageId, storyId: abuseReports.storyId })
+    .from(abuseReports).where(eq(abuseReports.id, reportId)).limit(1);
+  if (!report) throw new Error("Denúncia não encontrada");
+  if (action === "warn") {
+    await d.insert(notifications).values({ userId: report.targetUserId, type: "system", title: "Aviso da moderação", body: "Uma denúncia foi analisada. Revise as regras da comunidade." });
+    await d.insert(adminAuditLog).values({ actorId, action: "moderation.warn", targetUserId: report.targetUserId, detail: `denúncia #${reportId}` });
+  } else if (action === "remove_content") {
+    if (report.messageId) {
+      const [message] = await d.select({ id: messages.id, attachmentKey: messages.attachmentKey }).from(messages).where(and(eq(messages.id, report.messageId), eq(messages.senderId, report.targetUserId))).limit(1);
+      if (!message) throw new Error("Mensagem não encontrada");
+      await d.update(messages).set({ deletedAt: new Date(), body: null, attachmentKey: null, attachmentName: null, attachmentMime: null, attachmentSize: null, pinnedAt: null }).where(eq(messages.id, message.id));
+      if (message.attachmentKey) await deletePrivateObject(message.attachmentKey).catch(() => undefined);
+    } else if (report.storyId) {
+      const [story] = await d.select({ id: stories.id, attachmentKey: stories.attachmentKey }).from(stories).where(and(eq(stories.id, report.storyId), eq(stories.userId, report.targetUserId), isNull(stories.deletedAt))).limit(1);
+      if (!story) throw new Error("Story não encontrado ou já removido");
+      await d.update(stories).set({ deletedAt: new Date() }).where(eq(stories.id, story.id));
+      if (story.attachmentKey) await deletePrivateObject(story.attachmentKey).catch(() => undefined);
+    } else throw new Error("Esta denúncia não aponta para uma mensagem ou Story que possa ser removido");
+    await d.insert(adminAuditLog).values({ actorId, action: "moderation.removeContent", targetUserId: report.targetUserId, detail: `conteúdo da denúncia #${reportId}` });
+  } else {
+    await adminSetSuspension(actorId, report.targetUserId, durationHours ?? 24, reason || `Denúncia #${reportId}`);
+  }
+  await d.update(abuseReports).set({ status: "resolved", reviewedBy: actorId }).where(eq(abuseReports.id, reportId));
+  return { ok: true as const };
+}

@@ -162,6 +162,13 @@
       "when": 1797378113046,
       "tag": "0022_admin_mobile_gateway_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1797386866555,
+      "tag": "0023_admin_moderation_telemetry",
+      "breakpoints": true
     }
   ]
 }

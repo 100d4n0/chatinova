@@ -73,7 +73,7 @@ function client(): Client {
             transformer: superjson,
             headers: async () => {
               const token = await readToken();
-              return token ? { "x-nexo-token": token } : {};
+              return { "x-client-platform": "mobile", ...(token ? { "x-nexo-token": token } : {}) };
             },
           }),
         ],

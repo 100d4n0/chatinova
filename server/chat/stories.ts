@@ -5,7 +5,7 @@ import { getDb } from "../db";
 import { fail } from "../_core/errors";
 import { displayNameForViewer, findDirectContactIds } from "./privacy";
 import { isBlockedBetween, listBlockedUserIds } from "./safety";
-import { deletePrivateObject, presignDownload } from "./storage";
+import { deletePrivateObject } from "./storage";
 
 const STORY_MEDIA_PREFIX = "private/stories/";
 const STORY_URL_GRACE_MS = 5 * 60 * 1000;
@@ -199,13 +199,7 @@ export async function storyMediaUrl(viewerId: number, storyId: number) {
   const media = await getStoryMediaForUser(viewerId, storyId);
   const remainingSeconds = Math.floor((media.expiresAt.getTime() - Date.now()) / 1000);
   if (remainingSeconds < 1) fail("Story expirado", "NOT_FOUND");
-  if (process.env.NODE_ENV === "development") {
-    return { url: `/api/stories/${storyId}/media`, mimeType: media.mimeType, requiresAuth: true };
-  }
-  return {
-    url: await presignDownload(media.key, Math.min(300, remainingSeconds)),
-    mimeType: media.mimeType,
-  };
+  return { url: `/api/stories/${storyId}/media`, mimeType: media.mimeType, requiresAuth: true };
 }
 
 export async function viewStory(viewerId: number, storyId: number) {

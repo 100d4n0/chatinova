@@ -7,6 +7,7 @@ import {
   CheckCheck,
   Download,
   FileText,
+  Flag,
   MoreHorizontal,
   Pencil,
   Pin,
@@ -36,6 +37,7 @@ type MessageBubbleProps = {
   onEdit: () => void;
   onDelete: () => void;
   onDeleteForMe: () => void;
+  onReport: () => void;
   onVotePoll: (optionId: number) => void;
   onClosePoll: () => void;
 };
@@ -144,6 +146,7 @@ export function MessageBubble({
   onEdit,
   onDelete,
   onDeleteForMe,
+  onReport,
   onVotePoll,
   onClosePoll,
 }: MessageBubbleProps) {
@@ -384,6 +387,7 @@ export function MessageBubble({
                 <DropdownMenuItem onClick={onDeleteForMe}>
                   <Trash2 className="mr-2 h-4 w-4" /> Apagar para mim
                 </DropdownMenuItem>
+                {!own ? <DropdownMenuItem onClick={onReport}><Flag className="mr-2 h-4 w-4" />Denunciar mensagem</DropdownMenuItem> : null}
                 <DropdownMenuItem onClick={onTogglePin}>
                   {message.pinned ? (
                     <>

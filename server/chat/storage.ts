@@ -233,6 +233,11 @@ export async function deletePrivateObject(key: string): Promise<void> {
   if (!key.startsWith("private/chat/") && !key.startsWith("private/stories/")) {
     throw new Error("Somente objetos privados podem ser removidos por esta rotina");
   }
+  if (process.env.NODE_ENV === "development") {
+    const filePath = key.startsWith("private/stories/") ? localStoryPath(key) : localChatPath(key);
+    await Promise.all([rm(filePath, { force: true }), rm(`${filePath}.mime`, { force: true })]);
+    return;
+  }
   const { client, bucket } = s3(true);
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
 }

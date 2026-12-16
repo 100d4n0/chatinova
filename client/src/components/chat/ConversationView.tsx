@@ -59,6 +59,7 @@ type ConversationViewProps = {
   onEdit: (message: MessageView) => void;
   onDelete: (message: MessageView) => void;
   onDeleteForMe: (message: MessageView) => void;
+  onReportMessage: (message: MessageView) => void;
   onVotePoll: (message: MessageView, optionId: number) => void;
   onClosePoll: (message: MessageView) => void;
   onJumpToPinned: () => void;
@@ -107,6 +108,7 @@ export function ConversationView({
   onEdit,
   onDelete,
   onDeleteForMe,
+  onReportMessage,
   onVotePoll,
   onClosePoll,
   onJumpToPinned,
@@ -401,6 +403,7 @@ export function ConversationView({
                     onEdit={() => onEdit(message)}
                     onDelete={() => onDelete(message)}
                     onDeleteForMe={() => onDeleteForMe(message)}
+                    onReport={() => onReportMessage(message)}
                     onVotePoll={optionId => onVotePoll(message, optionId)}
                     onClosePoll={() => onClosePoll(message)}
                   />

@@ -51,6 +51,7 @@ const trpcClient = trpc.createClient({
         const token = getSessionToken();
         const headers = new Headers(init?.headers);
         if (token) headers.set("x-nexo-token", token);
+        headers.set("x-client-platform", "web");
         return globalThis.fetch(input, { ...(init ?? {}), headers, credentials: "include" });
       },
     }),

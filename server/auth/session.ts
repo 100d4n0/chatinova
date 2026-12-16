@@ -1,4 +1,4 @@
-import { and, eq, gt, isNotNull, ne } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import type { Request, Response } from "express";
 import { parse as parseCookie } from "cookie";
 import { randomBytes } from "node:crypto";
@@ -15,6 +15,13 @@ export type SessionUser = Omit<
 export const SESSION_COOKIE = "nexo_session";
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+export class AccountSuspendedError extends Error {
+  constructor(public readonly suspendedUntil: Date) {
+    super(`Esta conta está suspensa até ${suspendedUntil.toISOString()}.`);
+    this.name = "AccountSuspendedError";
+  }
+}
+
 function sessionCookieOptions() {
   return {
     ...getSessionCookieOptions(),
@@ -26,11 +33,22 @@ export async function createSession(userId: number): Promise<string> {
   const db = await getDb();
   if (!db) throw new Error("Database is not available");
   const token = generateSessionToken();
-  await db.insert(sessions).values({
-    id: randomBytes(12).toString("hex"),
-    userId,
-    tokenHash: sha256(token),
-    expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+  await db.transaction(async tx => {
+    const [account] = await tx.select({ suspendedUntil: users.suspendedUntil })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+      .for("update");
+    if (!account) throw new Error("Conta não encontrada");
+    if (account.suspendedUntil && account.suspendedUntil.getTime() > Date.now()) {
+      throw new AccountSuspendedError(account.suspendedUntil);
+    }
+    await tx.insert(sessions).values({
+      id: randomBytes(12).toString("hex"),
+      userId,
+      tokenHash: sha256(token),
+      expiresAt: new Date(Date.now() + SESSION_TTL_MS),
+    });
   });
   return token;
 }
@@ -62,6 +80,8 @@ export async function findUserBySessionToken(
         hidePhoneFromNonContacts: users.hidePhoneFromNonContacts,
         loginMethod: users.loginMethod,
         role: users.role,
+        suspendedUntil: users.suspendedUntil,
+        suspensionReason: users.suspensionReason,
         lastSeenAt: users.lastSeenAt,
         createdAt: users.createdAt,
         updatedAt: users.updatedAt,
@@ -76,7 +96,8 @@ export async function findUserBySessionToken(
         eq(sessions.tokenHash, sha256(token)),
         gt(sessions.expiresAt, new Date()),
         isNotNull(users.phone),
-        isNotNull(users.phoneVerifiedAt)
+        isNotNull(users.phoneVerifiedAt),
+        or(isNull(users.suspendedUntil), lte(users.suspendedUntil, new Date()))
       )
     )
     .limit(1);

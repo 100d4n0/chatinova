@@ -114,6 +114,8 @@ export async function adminListUsers() {
       phone: users.phone,
       phoneVerifiedAt: users.phoneVerifiedAt,
       role: users.role,
+      suspendedUntil: users.suspendedUntil,
+      suspensionReason: users.suspensionReason,
       lastSeenAt: users.lastSeenAt,
       createdAt: users.createdAt,
     })
@@ -139,6 +141,12 @@ export async function adminSetRole(
     );
   }
   const d = await db();
+  if (role === "admin") {
+    const [target] = await d.select({ suspendedUntil: users.suspendedUntil }).from(users).where(eq(users.id, targetId)).limit(1);
+    if (target?.suspendedUntil && target.suspendedUntil.getTime() > Date.now()) {
+      throw new Error("Reative a conta antes de promovê-la a administradora");
+    }
+  }
   if (role === "user") {
     const [row] = await d
       .select({ count: sql<number>`count(*)` })
@@ -214,7 +222,8 @@ export async function adminListReports() {
     reporterId: abuseReports.reporterId,
     targetUserId: abuseReports.targetUserId,
     conversationId: abuseReports.conversationId,
-    messageId: abuseReports.messageId,
+      messageId: abuseReports.messageId,
+      storyId: abuseReports.storyId,
     reason: abuseReports.reason,
     details: abuseReports.details,
     status: abuseReports.status,

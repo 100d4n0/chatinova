@@ -47,6 +47,7 @@ export function StoriesTray() {
     },
   });
   const viewStory = trpc.chat.viewStory.useMutation();
+  const reportStory = trpc.chat.reportUser.useMutation();
   const blockUser = trpc.chat.blockUser.useMutation({
     onSuccess: () => {
       setActive(null);
@@ -101,7 +102,7 @@ export function StoriesTray() {
       credentials: "include",
       cache: "no-store",
       signal: controller.signal,
-      headers: token ? { "x-nexo-token": token } : undefined,
+      headers: { "x-client-platform": "web", ...(token ? { "x-nexo-token": token } : {}) },
     }).then(response => {
       if (!response.ok) throw new Error("Mídia não autorizada ou indisponível");
       const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
@@ -158,6 +159,7 @@ export function StoriesTray() {
             credentials: "include",
             headers: {
               "content-type": signed.mimeType,
+              "x-client-platform": "web",
               "x-story-key": signed.key,
               ...(token ? { "x-nexo-token": token } : {}),
             },
@@ -253,6 +255,7 @@ export function StoriesTray() {
             </div>
             <div className="flex items-center gap-3">
               {!activeGroup.user.isOwn ? <button type="button" onClick={() => void toggleBlock()} disabled={blockUser.isPending || unblockUser.isPending} className="text-[11px] text-rose-200 disabled:opacity-50">{blockStatus.data?.blockedByMe ? "Desbloquear" : "Bloquear"}</button> : null}
+              {!activeGroup.user.isOwn ? <button type="button" onClick={() => { const details = window.prompt("Descreva por que este Story deve ser analisado (opcional):"); if (details === null) return; reportStory.mutate({ targetUserId: activeGroup.user.id, storyId: activeStory.id, reason: "other", details }, { onSuccess: () => toast.success("Story denunciado para análise"), onError: error => toast.error(error.message) }); }} disabled={reportStory.isPending} className="text-[11px] text-amber-200 disabled:opacity-50">Denunciar</button> : null}
               <button type="button" onClick={() => setActive(null)} aria-label="Fechar Story">✕</button>
             </div>
           </div>

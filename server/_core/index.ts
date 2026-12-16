@@ -38,6 +38,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { isSupportedStoryMediaMimeType, normalizeStoryMediaMimeType } from "../../shared/story-media";
+import { normalizeClientPlatform, recordOperationMetric } from "../admin/operation-metrics";
 
 async function startServer() {
   const app = express();
@@ -283,63 +284,76 @@ async function startServer() {
 
   const parseStoryBody = express.raw({ type: ["image/*", "video/*"], limit: MAX_ATTACHMENT_BYTES });
   app.post("/api/stories/upload", async (req, res) => {
+    const platform = normalizeClientPlatform(req.headers["x-client-platform"]);
     try {
       const user = await getUserFromRequest(req);
       if (!user) {
+        await recordOperationMetric({ operation: "story.upload", platform, outcome: "failure", reason: "validation" });
         res.status(401).json({ error: "Faça login para enviar a mídia do Story" });
         return;
       }
       const key = req.get("x-story-key") ?? "";
       const keyMatch = /^private\/stories\/(\d+)\/\d+-[a-f0-9]{16}\.[a-z0-9][a-z0-9._-]{0,31}$/i.exec(key);
       if (!keyMatch || Number(keyMatch[1]) !== user.id) {
+        await recordOperationMetric({ operation: "story.upload", platform, outcome: "failure", reason: "validation" });
         res.status(403).json({ error: "Chave de Story inválida" });
         return;
       }
       const incomingMime = (req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
       const normalizedMime = normalizeStoryMediaMimeType(incomingMime);
       if (!isSupportedStoryMediaMimeType(normalizedMime)) {
+        await recordOperationMetric({ operation: "story.upload", platform, outcome: "failure", reason: "validation" });
         res.status(415).json({ error: "Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM." });
         return;
       }
       const limit = await consume(`files:story-upload:${user.id}`, 15, 60_000);
       if (!limit.allowed) {
+        await recordOperationMetric({ operation: "story.upload", platform, outcome: "rate_limited", reason: "rate_limit" });
         res.set("Retry-After", String(limit.retryAfterSec));
         res.status(429).json({ error: `Muitos envios. Tente novamente em ${limit.retryAfterSec}s.` });
         return;
       }
-      parseStoryBody(req, res, (parseError) => {
+      parseStoryBody(req, res, async (parseError) => {
         if (parseError) {
           const tooLarge = (parseError as { type?: string }).type === "entity.too.large";
+          await recordOperationMetric({ operation: "story.upload", platform, outcome: "failure", reason: tooLarge ? "validation" : "internal" });
           res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Story pode ter até 25 MB" : "Arquivo inválido" });
           return;
         }
         const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
         if (body.length === 0 || body.length > MAX_ATTACHMENT_BYTES) {
+          await recordOperationMetric({ operation: "story.upload", platform, outcome: "failure", reason: "validation" });
           res.status(body.length > MAX_ATTACHMENT_BYTES ? 413 : 400).json({ error: "Mídia de Story vazia ou maior que 25 MB" });
           return;
         }
         void putStoryMediaObject(key, body, normalizedMime).then(() => {
+          void recordOperationMetric({ operation: "story.upload", platform, outcome: "success", reason: "accepted" });
           res.status(201).json({ uploaded: true });
         }).catch((error) => {
+          void recordOperationMetric({ operation: "story.upload", platform, outcome: "failure", reason: "storage" });
           console.error("[Stories] upload failed:", error);
           if (!res.headersSent) res.status(500).json({ error: "Não foi possível salvar a mídia do Story" });
         });
       });
     } catch (error) {
+      await recordOperationMetric({ operation: "story.upload", platform, outcome: "failure", reason: "internal" });
       console.error("[Stories] upload request failed:", error);
       if (!res.headersSent) res.status(500).json({ error: "Não foi possível enviar a mídia do Story" });
     }
   });
 
   app.get("/api/stories/:id/media", async (req, res) => {
+    const platform = normalizeClientPlatform(req.headers["x-client-platform"]);
     try {
       const user = await getUserFromRequest(req);
       if (!user) {
+        await recordOperationMetric({ operation: "story.read", platform, outcome: "failure", reason: "validation" });
         res.status(401).json({ error: "Faça login para abrir a mídia do Story" });
         return;
       }
       const storyId = Number(req.params.id);
       if (!Number.isSafeInteger(storyId) || storyId <= 0) {
+        await recordOperationMetric({ operation: "story.read", platform, outcome: "failure", reason: "validation" });
         res.status(400).json({ error: "Story inválido" });
         return;
       }
@@ -348,10 +362,12 @@ async function startServer() {
       const body = object.Body as Readable | undefined;
       const contentType = normalizeStoryMediaMimeType(media.mimeType || object.ContentType || "");
       if (!body || typeof body.pipe !== "function") {
+        await recordOperationMetric({ operation: "story.read", platform, outcome: "failure", reason: "storage" });
         res.status(404).send("Story não encontrado");
         return;
       }
       if (!isSupportedStoryMediaMimeType(contentType)) {
+        await recordOperationMetric({ operation: "story.read", platform, outcome: "failure", reason: "validation" });
         body.destroy();
         res.status(415).send("Formato de Story não suportado");
         return;
@@ -360,12 +376,25 @@ async function startServer() {
       res.set("Cache-Control", "private, no-store");
       res.set("X-Content-Type-Options", "nosniff");
       if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
+      let metricRecorded = false;
+      const recordFailure = () => {
+        if (metricRecorded) return;
+        metricRecorded = true;
+        void recordOperationMetric({ operation: "story.read", platform, outcome: "failure", reason: "storage" });
+      };
+      body.once("end", () => {
+        metricRecorded = true;
+        void recordOperationMetric({ operation: "story.read", platform, outcome: "success", reason: "accepted" });
+      });
       body.once("error", () => {
+        recordFailure();
         if (!res.headersSent) res.status(502);
         res.end();
       });
+      res.once("close", () => { if (!res.writableFinished) recordFailure(); });
       body.pipe(res);
     } catch (error) {
+      await recordOperationMetric({ operation: "story.read", platform, outcome: "failure", reason: "storage" });
       const code = (error as { code?: string })?.code;
       const status = code === "FORBIDDEN" ? 403 : code === "NOT_FOUND" || (error as { name?: string })?.name === "NoSuchKey" ? 404 : 502;
       res.status(status).json({ error: status === 403 ? "Sem acesso a este Story" : status === 404 ? "Story não encontrado" : "Não foi possível abrir a mídia do Story" });

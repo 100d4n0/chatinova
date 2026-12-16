@@ -35,6 +35,8 @@ export const users = mysqlTable(
       .default(false),
     loginMethod: varchar("loginMethod", { length: 64 }).default("password"),
     role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+    suspendedUntil: timestamp("suspendedUntil"),
+    suspensionReason: varchar("suspensionReason", { length: 500 }),
     lastSeenAt: timestamp("lastSeenAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -122,6 +124,7 @@ export const abuseReports = mysqlTable(
     targetUserId: int("targetUserId").notNull(),
     conversationId: int("conversationId"),
     messageId: int("messageId"),
+    storyId: int("storyId"),
     reason: mysqlEnum("reason", ["spam", "harassment", "inappropriate", "impersonation", "other"]).notNull(),
     details: text("details"),
     status: mysqlEnum("status", ["open", "reviewing", "resolved", "dismissed"]).default("open").notNull(),
@@ -419,6 +422,31 @@ export const adminAuditLog = mysqlTable(
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   table => [index("admin_audit_actor_idx").on(table.actorId, table.createdAt)]
+);
+
+/** Low-cardinality daily counters; never stores phones, message text, or user IDs. */
+export const adminOperationMetrics = mysqlTable(
+  "admin_operation_metrics",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    bucketDay: varchar("bucketDay", { length: 10 }).notNull(),
+    operation: varchar("operation", { length: 40 }).notNull(),
+    platform: mysqlEnum("platform", ["web", "mobile", "unknown"]).notNull(),
+    outcome: mysqlEnum("outcome", ["success", "failure", "rate_limited"]).notNull(),
+    reason: varchar("reason", { length: 32 }).notNull(),
+    count: int("count").default(0).notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [
+    uniqueIndex("admin_operation_metric_key_idx").on(
+      table.bucketDay,
+      table.operation,
+      table.platform,
+      table.outcome,
+      table.reason
+    ),
+    index("admin_operation_metric_day_idx").on(table.bucketDay),
+  ]
 );
 
 export const calls = mysqlTable(

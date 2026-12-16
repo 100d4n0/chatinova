@@ -31,7 +31,9 @@ import {
 } from "./phone-auth";
 import { fail } from "../_core/errors";
 import { getAppOrigin } from "../_core/appOrigin";
+import { normalizeClientPlatform, recordOperationMetric } from "../admin/operation-metrics";
 import { protectedProcedure, publicProcedure, router } from "../_core/trpc";
+import { AccountSuspendedError } from "./session";
 import type { User } from "../../drizzle/schema";
 
 type AccountFields = Pick<
@@ -98,6 +100,7 @@ export const authRouter = router({
   requestOtp: publicProcedure
     .input(z.object({ phone: z.string().trim().min(1).max(32) }))
     .mutation(async ({ input, ctx }) => {
+      const platform = normalizeClientPlatform(ctx.req.headers["x-client-platform"]);
       const phone = normalizePhone(input.phone);
       if (!phone) fail("Informe um telefone válido em formato E.164");
       const ip =
@@ -109,14 +112,27 @@ export const authRouter = router({
         registerAttempt(`phone-otp:request:ip:${ip}`),
         registerAttempt(`phone-otp:request:phone:${phone}`),
       ]);
-      if (!ipLimit.allowed || !phoneLimit.allowed)
+      if (!ipLimit.allowed || !phoneLimit.allowed) {
+        await recordOperationMetric({ operation: "otp.request", platform, outcome: "rate_limited", reason: "rate_limit" });
         fail(
           `Muitas solicitações. Tente novamente em ${Math.max(ipLimit.retryAfterSec, phoneLimit.retryAfterSec)}s.`,
           "FORBIDDEN"
         );
+      }
+      const database = await getDb();
+      if (database) {
+        const [account] = await database.select({ suspendedUntil: users.suspendedUntil }).from(users).where(eq(users.phone, phone)).limit(1);
+        if (account?.suspendedUntil && account.suspendedUntil.getTime() > Date.now()) {
+          await recordOperationMetric({ operation: "otp.request", platform, outcome: "failure", reason: "suspended" });
+          fail("Esta conta está temporariamente suspensa.", "FORBIDDEN");
+        }
+      }
       try {
-        return await issueOtp(phone);
+        const result = await issueOtp(phone);
+        await recordOperationMetric({ operation: "otp.request", platform, outcome: "success", reason: "accepted" });
+        return result;
       } catch (error) {
+        await recordOperationMetric({ operation: "otp.request", platform, outcome: "failure", reason: error instanceof SmsGatewayOperationalError ? "gateway" : "internal" });
         console.error("[AuthOTP] OTP request failed (operational error).");
         fail(
           error instanceof SmsGatewayOperationalError
@@ -138,6 +154,7 @@ export const authRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      const platform = normalizeClientPlatform(ctx.req.headers["x-client-platform"]);
       const phone = normalizePhone(input.phone);
       if (!phone) fail("Informe um telefone válido em formato E.164");
       const ip =
@@ -149,13 +166,17 @@ export const authRouter = router({
         registerAttempt(`phone-otp:verify:ip:${ip}`),
         registerAttempt(`phone-otp:verify:phone:${phone}`),
       ]);
-      if (!ipLimit.allowed || !phoneLimit.allowed)
+      if (!ipLimit.allowed || !phoneLimit.allowed) {
+        await recordOperationMetric({ operation: "otp.verify", platform, outcome: "rate_limited", reason: "rate_limit" });
         fail(
           `Muitas tentativas. Tente novamente em ${Math.max(ipLimit.retryAfterSec, phoneLimit.retryAfterSec)}s.`,
           "FORBIDDEN"
         );
-      if (!(await verifyOtpCode(phone, input.code)))
+      }
+      if (!(await verifyOtpCode(phone, input.code))) {
+        await recordOperationMetric({ operation: "otp.verify", platform, outcome: "failure", reason: "invalid" });
         fail("Código inválido ou expirado", "UNAUTHORIZED");
+      }
       const d = await getDb();
       if (!d) fail("Banco de dados indisponível", "INTERNAL_SERVER_ERROR");
       const requestedName = input.name?.trim() || undefined;
@@ -169,11 +190,16 @@ export const authRouter = router({
               username: users.username,
               phone: users.phone,
               phoneVerifiedAt: users.phoneVerifiedAt,
+              suspendedUntil: users.suspendedUntil,
             })
             .from(users)
             .where(eq(users.phone, phone))
             .limit(1);
           if (found) {
+            if (found.suspendedUntil && found.suspendedUntil.getTime() > Date.now()) {
+              await recordOperationMetric({ operation: "otp.verify", platform, outcome: "failure", reason: "suspended" });
+              fail(`Esta conta está suspensa até ${found.suspendedUntil.toLocaleString("pt-BR")}.`, "FORBIDDEN");
+            }
             if (!isVerifiedPhoneAccount(found))
               fail(
                 "Esta conta ainda não tem telefone verificado. Entre em contato com o suporte para regularizar o acesso.",
@@ -279,8 +305,16 @@ export const authRouter = router({
           };
         }
       );
-      const token = await createSession(identity.userId);
+      let token: string;
+      try {
+        token = await createSession(identity.userId);
+      } catch (error) {
+        await recordOperationMetric({ operation: "otp.verify", platform, outcome: "failure", reason: error instanceof AccountSuspendedError ? "suspended" : "internal" });
+        if (error instanceof AccountSuspendedError) fail(error.message, "FORBIDDEN");
+        throw error;
+      }
       setSessionCookie(ctx.res, token);
+      await recordOperationMetric({ operation: "otp.verify", platform, outcome: "success", reason: "accepted" });
       return { token, needsName: identity.needsName };
     }),
   updateProfile: protectedProcedure

@@ -69,7 +69,7 @@ export function StoriesTray() {
         if (result.requiresAuth) {
           const token = await SecureStore.getItemAsync(TOKEN_KEY);
           if (!token) throw new Error("Sessão ausente");
-          setMediaHeaders({ "x-nexo-token": token });
+          setMediaHeaders({ "x-nexo-token": token, "x-client-platform": "mobile" });
           setMediaUrl(new URL(result.url, API_BASE_URL).toString());
         } else {
           setMediaUrl(result.url);
@@ -118,14 +118,15 @@ export function StoriesTray() {
         const blob = await response.blob();
         const size = blob.size || mediaAsset.fileSize || 0;
         if (!size || size > MAX_BYTES) throw new Error("A foto ou vídeo pode ter até 25 MB.");
-        const signed = await trpc.files.presignStory.mutate({ fileName, mimeType: mime, size });
+        const signed = await trpc.files.presignStory.mutate({ fileName, mimeType: mime, size, serverUpload: true });
         let uploaded: Response;
-        if (signed.uploadMode === "local") {
+        if (signed.uploadMode === "local" || signed.uploadMode === "server") {
           const token = await SecureStore.getItemAsync(TOKEN_KEY);
           uploaded = await fetch(new URL(signed.uploadUrl, API_BASE_URL).toString(), {
             method: "POST",
             headers: {
               "content-type": signed.mimeType,
+              "x-client-platform": "mobile",
               "x-story-key": signed.key,
               ...(token ? { "x-nexo-token": token } : {}),
             },
@@ -250,6 +251,7 @@ export function StoriesTray() {
         <View style={{ flexDirection: "row", alignItems: "center", gap: 22, marginTop: 12 }}>
           {currentGroup?.user.isOwn && currentStory ? <Pressable onPress={() => trpc.chat.deleteStory.mutate({ storyId: currentStory.id }).then(() => load()).finally(() => setActive(null))} accessibilityRole="button"><Text style={{ color: "#ffaaaa" }}>Excluir Story</Text></Pressable> : null}
           {currentGroup && !currentGroup.user.isOwn ? <Pressable onPress={toggleBlock} accessibilityRole="button" style={{ padding: 8 }}><Text style={{ color: "#ffaaaa", fontWeight: "700" }}>{blockedByMe ? "Desbloquear" : "Bloquear"}</Text></Pressable> : null}
+          {currentGroup && !currentGroup.user.isOwn && currentStory ? <Pressable onPress={() => Alert.alert("Denunciar Story", "Enviar esta denúncia para a equipe de moderação?", [{ text: "Cancelar", style: "cancel" }, { text: "Denunciar", style: "destructive", onPress: () => trpc.chat.reportUser.mutate({ targetUserId: currentGroup.user.id, storyId: currentStory.id, reason: "other", details: "Denúncia enviada pelo app móvel." }).then(() => Alert.alert("Denúncia enviada", "A equipe vai analisar o Story.")).catch((error: any) => Alert.alert("Não foi possível denunciar", error?.message || "Tente novamente.")) }])} accessibilityRole="button" style={{ padding: 8 }}><Text style={{ color: "#ffdd99" }}>Denunciar</Text></Pressable> : null}
           {currentStory ? <Pressable onPress={advance} accessibilityRole="button" style={{ padding: 8 }}><Text style={{ color: colors.cyan, fontWeight: "800" }}>Avançar ›</Text></Pressable> : null}
         </View>
         <Pressable onPress={() => setActive(null)} accessibilityRole="button" style={{ position: "absolute", top: 50, right: 24 }}><Text style={{ color: "white", fontSize: 22 }}>✕</Text></Pressable>

@@ -22,4 +22,13 @@ describe("admin settings access control", () => {
       mobileApiUrl: "https://chat.example.test/api/trpc",
     })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
+
+  it("denies regular users access to session controls, moderation and service diagnostics", async () => {
+    const caller = callerAs("user");
+    await expect(caller.admin.userSessions({ userId: 99 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.admin.revokeUserSessions({ userId: 99 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.admin.setSuspension({ userId: 99, hours: 24, reason: "teste" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.admin.testStoryStorage()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller.admin.testSms({ phone: "+5511999999999", confirmed: true })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
 });

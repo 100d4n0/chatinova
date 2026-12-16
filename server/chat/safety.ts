@@ -1,6 +1,7 @@
 import { and, eq, or } from "drizzle-orm";
-import { abuseReports, conversationMembers, messages, userBlocks, users } from "../../drizzle/schema";
+import { abuseReports, conversationMembers, messages, stories, userBlocks, users } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { findDirectContactIds } from "./privacy";
 
 async function db() {
   const instance = await getDb();
@@ -63,6 +64,7 @@ export async function submitAbuseReport(input: {
   targetUserId: number;
   conversationId?: number | null;
   messageId?: number | null;
+  storyId?: number | null;
   reason: ReportReason;
   details?: string | null;
 }) {
@@ -92,11 +94,25 @@ export async function submitAbuseReport(input: {
     }
   }
 
+  if (input.storyId) {
+    const [story] = await d.select({ id: stories.id, userId: stories.userId })
+      .from(stories).where(and(eq(stories.id, input.storyId), eq(stories.userId, input.targetUserId))).limit(1);
+    if (!story) throw new Error("Story não encontrado para denúncia");
+    const contacts = await findDirectContactIds(d, input.reporterId, [input.targetUserId]);
+    if (!contacts.has(input.targetUserId) || await isBlockedBetween(input.reporterId, input.targetUserId)) {
+      throw new Error("Você não tem acesso a este Story");
+    }
+  }
+  if (Number(Boolean(input.messageId)) + Number(Boolean(input.storyId)) > 1) {
+    throw new Error("A denúncia só pode apontar para um conteúdo por vez");
+  }
+
   const [created] = await d.insert(abuseReports).values({
     reporterId: input.reporterId,
     targetUserId: input.targetUserId,
     conversationId: input.conversationId ?? null,
     messageId: input.messageId ?? null,
+    storyId: input.storyId ?? null,
     reason: input.reason,
     details: input.details?.trim().slice(0, 2000) || null,
   });

@@ -644,6 +644,11 @@ export default function Chat() {
                 }
               );
             }}
+            onOpenSearch={() => {
+              setDetailsOpen(false);
+              setSearchOpen(true);
+              setSearchTerm("");
+            }}
             onUpdate={input => {
               if (!activeId) return;
               updateConversation.mutate(

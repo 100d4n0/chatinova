@@ -14,6 +14,7 @@ import {
   Crown,
   Flag,
   LogOut,
+  Search,
   Shield,
   ShieldOff,
   UserPlus,
@@ -33,6 +34,7 @@ type DetailsPanelProps = {
   onLeave: () => void;
   onToggleMute: () => void;
   onToggleArchive: () => void;
+  onOpenSearch: () => void;
   onUpdate: (input: { title?: string; description?: string | null }) => void;
   onSetDisappearing: (ttlSeconds: number | null) => void;
   onOpenDirect: (member: MemberView) => void;
@@ -52,6 +54,7 @@ export function DetailsPanel({
   onLeave,
   onToggleMute,
   onToggleArchive,
+  onOpenSearch,
   onUpdate,
   onSetDisappearing,
   onOpenDirect,
@@ -86,7 +89,7 @@ export function DetailsPanel({
   return (
     <aside className="nexo-details-panel flex h-full max-h-[100dvh] w-full min-h-0 flex-col border-l border-cyan-200/10 bg-[#081829]/95 lg:w-[320px]">
       <header className="nexo-details-header flex items-center justify-between border-b border-cyan-200/10 px-4 py-3">
-        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Detalhes</h3>
+        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Perfil da conversa</h3>
         <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8" aria-label="Fechar detalhes">
           <X className="h-4 w-4" />
         </Button>
@@ -101,9 +104,11 @@ export function DetailsPanel({
             online={conversation.kind === "direct" ? header.peer?.online : undefined}
             size="xl"
           />
-          <h4 className="mt-3 text-[15px] font-semibold">{conversation.title}</h4>
+          <h4 className="mt-3 text-[17px] font-semibold tracking-tight">{conversation.title}</h4>
           <p className="text-[11.5px] text-muted-foreground">
-            {conversation.kind === "channel"
+            {conversation.kind === "direct" && header.peer?.username
+              ? `@${header.peer.username}`
+              : conversation.kind === "channel"
               ? `Canal · ${conversation.memberCount} inscritos`
               : conversation.kind === "group"
                 ? `Grupo · ${conversation.memberCount} membros`
@@ -112,6 +117,20 @@ export function DetailsPanel({
           {conversation.description ? (
             <p className="mt-2 text-[12px] leading-relaxed text-slate-300/80">{conversation.description}</p>
           ) : null}
+        </div>
+
+        <div className="mt-5 grid grid-cols-3 gap-2 border-y border-cyan-200/10 py-3">
+          <Button variant="ghost" size="sm" onClick={onOpenSearch} className="h-14 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
+            <Search className="h-4 w-4 text-cyan-300" /> Buscar
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onToggleMute} className="h-14 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
+            {conversation.muted ? <BellRing className="h-4 w-4 text-cyan-300" /> : <BellOff className="h-4 w-4 text-cyan-300" />}
+            {conversation.muted ? "Ativar" : "Silenciar"}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onToggleArchive} className="h-14 flex-col gap-1 rounded-xl text-[10px] text-cyan-100 hover:bg-cyan-300/10">
+            <Archive className="h-4 w-4 text-cyan-300" />
+            {conversation.archived ? "Desarquivar" : "Arquivar"}
+          </Button>
         </div>
 
         {conversation.kind !== "direct" && conversation.inviteCode ? (
@@ -168,27 +187,6 @@ export function DetailsPanel({
             <option value={7776000}>90 dias</option>
           </select>
           <p className="mt-2 text-[10.5px] leading-relaxed text-muted-foreground">Aplica-se apenas às mensagens enviadas depois da alteração. Cópias e backups podem sobreviver.</p>
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onToggleMute}
-            className="h-9 justify-start border-cyan-200/10 bg-white/[0.02] text-[11.5px] hover:border-cyan-300/30"
-          >
-            {conversation.muted ? <BellRing className="mr-2 h-3.5 w-3.5" /> : <BellOff className="mr-2 h-3.5 w-3.5" />}
-            {conversation.muted ? "Ativar alertas" : "Silenciar"}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onToggleArchive}
-            className="h-9 justify-start border-cyan-200/10 bg-white/[0.02] text-[11.5px] hover:border-cyan-300/30"
-          >
-            <Archive className="mr-2 h-3.5 w-3.5" />
-            {conversation.archived ? "Desarquivar" : "Arquivar"}
-          </Button>
         </div>
 
         {conversation.kind === "direct" && header.peer ? (

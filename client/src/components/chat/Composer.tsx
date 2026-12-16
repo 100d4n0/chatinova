@@ -362,11 +362,6 @@ export function Composer({
             <DropdownMenuItem onClick={() => setLocationOpen(true)} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
               <MapPin className="h-9 w-9 rounded-full bg-amber-500/20 p-2 text-amber-300" /> Localização
             </DropdownMenuItem>
-            {allowPolls ? (
-              <DropdownMenuItem onClick={() => setPollOpen(true)} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-cyan-500/20 text-[10px] font-bold text-cyan-300">ENQ</span> Enquete
-              </DropdownMenuItem>
-            ) : null}
             <DropdownMenuItem onClick={() => setTemporaryOpen(true)} className="h-[76px] flex-col justify-center gap-1 px-1 py-2 text-[10px] text-slate-300">
               <Timer className="h-9 w-9 rounded-full bg-orange-500/20 p-2 text-orange-300" /> Temporárias
             </DropdownMenuItem>

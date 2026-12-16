@@ -76,19 +76,27 @@ export function StoriesTray() {
   const orderedGroups = useMemo(() => groups, [groups]);
   const [mediaFailed, setMediaFailed] = useState(false);
   const [mediaSource, setMediaSource] = useState<string | null>(null);
-
-  useEffect(() => { setMediaFailed(false); setMediaSource(null); }, [activeStory?.id]);
+  const [proxyFallback, setProxyFallback] = useState(false);
 
   useEffect(() => {
-    const url = media.data?.url;
+    setMediaFailed(false);
+    setMediaSource(null);
+    setProxyFallback(false);
+  }, [activeStory?.id]);
+
+  useEffect(() => {
+    const mediaData = media.data;
+    const url = mediaData?.url;
     if (!url) { setMediaSource(null); return; }
-    if (!media.data?.requiresAuth) { setMediaSource(url); return; }
+    const requiresAuth = mediaData.requiresAuth;
+    if (!requiresAuth && !proxyFallback) { setMediaSource(url); return; }
     let cancelled = false;
     let objectUrl: string | undefined;
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 15_000);
     const token = getSessionToken();
-    const mediaUrl = url.startsWith("/") ? `${getServerOrigin()}${url}` : url;
+    const proxyUrl = requiresAuth ? url : `/api/stories/${activeStory?.id}/media`;
+    const mediaUrl = proxyUrl.startsWith("/") ? `${getServerOrigin()}${proxyUrl}` : proxyUrl;
     void fetch(mediaUrl, {
       credentials: "include",
       cache: "no-store",
@@ -96,9 +104,12 @@ export function StoriesTray() {
       headers: token ? { "x-nexo-token": token } : undefined,
     }).then(response => {
       if (!response.ok) throw new Error("Mídia não autorizada ou indisponível");
+      const contentType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+      if (!contentType || !isSupportedStoryMediaMimeType(contentType)) throw new Error("O servidor não retornou uma mídia de Story válida");
       return response.blob();
     }).then(blob => {
       if (cancelled) return;
+      if (blob.size === 0) throw new Error("O servidor retornou uma mídia vazia");
       objectUrl = URL.createObjectURL(blob);
       setMediaSource(objectUrl);
     }).catch(() => {
@@ -110,7 +121,16 @@ export function StoriesTray() {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [media.data?.url, media.data?.requiresAuth]);
+  }, [activeStory?.id, media.data?.url, media.data?.requiresAuth, proxyFallback]);
+
+  const handleMediaError = () => {
+    if (!media.data?.requiresAuth && !proxyFallback) {
+      setMediaSource(null);
+      setProxyFallback(true);
+      return;
+    }
+    setMediaFailed(true);
+  };
 
   useEffect(() => {
     if (!activeGroup || !active || active.index >= activeGroup.stories.length) setActive(null);
@@ -228,7 +248,7 @@ export function StoriesTray() {
               <button type="button" onClick={() => setActive(null)} aria-label="Fechar Story">✕</button>
             </div>
           </div>
-          {activeStory.kind === "text" ? <p className="whitespace-pre-wrap break-words text-2xl">{activeStory.body}</p> : media.isError ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 1: não foi possível obter o endereço da mídia do Story pela API.</p> : mediaFailed ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 2: o navegador não conseguiu carregar a mídia do storage.</p> : mediaSource ? activeStory.kind === "video" ? <video src={mediaSource} controls autoPlay playsInline onError={() => setMediaFailed(true)} className="max-h-full max-w-full" /> : <img src={mediaSource} alt="Mídia do Story" onError={() => setMediaFailed(true)} className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-slate-300">Carregando mídia…</p>}
+          {activeStory.kind === "text" ? <p className="whitespace-pre-wrap break-words text-2xl">{activeStory.body}</p> : media.isError ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 1: não foi possível obter o endereço da mídia do Story pela API.</p> : mediaFailed ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 2: o navegador não conseguiu carregar a mídia do storage.</p> : mediaSource ? activeStory.kind === "video" ? <video src={mediaSource} controls autoPlay playsInline onError={handleMediaError} className="max-h-full max-w-full" /> : <img src={mediaSource} alt="Mídia do Story" onError={handleMediaError} className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-slate-300">Carregando mídia…</p>}
           {activeStory.body && activeStory.kind !== "text" ? <p className="mt-3 whitespace-pre-wrap">{activeStory.body}</p> : null}
           <p className="absolute bottom-4 text-xs text-slate-400">{storyExpiryLabel(activeStory.expiresAt)}</p>
           {activeGroup.user.isOwn ? <button type="button" onClick={() => remove.mutate({ storyId: activeStory.id })} className="absolute bottom-4 right-4 text-xs text-red-300">Excluir</button> : null}

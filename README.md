@@ -50,12 +50,15 @@ wsl --install
 wsl --update
 ```
 
-Baixe o instalador pelo [guia oficial do Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/). Se o arquivo estiver em `Downloads`, instale-o para o usuário atual com:
+No PowerShell, baixe e instale o instalador oficial para o usuário atual. O arquivo vai para a pasta temporária, então o comando não depende de um download manual nem do nome do arquivo em `Downloads`:
 
 ```powershell
-Set-Location "$HOME\Downloads"
-Start-Process 'Docker Desktop Installer.exe' -Wait -ArgumentList 'install', '--user'
+$installer = Join-Path $env:TEMP 'Docker Desktop Installer.exe'
+curl.exe -fL 'https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe' -o $installer
+Start-Process -FilePath $installer -Wait -ArgumentList 'install', '--user'
 ```
+
+O comando usa o instalador x64 publicado pelo Docker. Para Windows com processador Arm, escolha a versão Arm no [guia oficial do Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/).
 
 Abra Docker Desktop pelo menu Iniciar e espere ele indicar que está em execução. Confira Docker e Compose v2 no PowerShell:
 

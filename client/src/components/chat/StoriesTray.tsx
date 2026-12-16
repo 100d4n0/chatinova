@@ -152,7 +152,8 @@ export function StoriesTray() {
         let response: Response;
         if (signed.uploadMode !== "s3") {
           const token = getSessionToken();
-          response = await fetch(signed.uploadUrl, {
+          const uploadUrl = new URL(signed.uploadUrl, getServerOrigin()).toString();
+          response = await fetch(uploadUrl, {
             method: "POST",
             credentials: "include",
             headers: {

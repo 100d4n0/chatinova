@@ -54,8 +54,11 @@ No PowerShell, baixe e instale o instalador oficial para o usuário atual. O arq
 
 ```powershell
 $installer = Join-Path $env:TEMP 'Docker Desktop Installer.exe'
-curl.exe -fL 'https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe' -o $installer
-Start-Process -FilePath $installer -Wait -ArgumentList 'install', '--user'
+curl.exe --fail --location --retry 3 --retry-delay 2 --silent --show-error 'https://desktop.docker.com/win/main/amd64/Docker%20Desktop%20Installer.exe' -o $installer
+if ($LASTEXITCODE -ne 0) { throw 'Falha ao baixar o instalador oficial do Docker Desktop.' }
+if (-not (Test-Path -LiteralPath $installer)) { throw 'O instalador não foi encontrado após o download.' }
+$process = Start-Process -FilePath $installer -Wait -PassThru -ArgumentList 'install', '--user'
+if ($process.ExitCode -ne 0) { throw "O instalador do Docker Desktop retornou o código $($process.ExitCode)." }
 ```
 
 O comando usa o instalador x64 publicado pelo Docker. Para Windows com processador Arm, escolha a versão Arm no [guia oficial do Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/).
@@ -129,6 +132,12 @@ pnpm --dir mobile install
 pnpm --dir mobile check
 pnpm --dir mobile start
 ```
+
+## Gateway SMS com chip Android
+
+O diretório [`gateway-sms/`](gateway-sms/README.md) contém um serviço Docker independente e um app Android nativo que envia SMS pelo chip do aparelho. Ele não é iniciado pelo Compose principal do Chatinova. Siga o README do gateway para instalar o serviço e publicar sua API por HTTPS.
+
+No painel **Configuração do aplicativo e SMS**, informe a URL HTTPS do gateway e `GATEWAY_API_KEY`. O token `GATEWAY_DEVICE_TOKEN` fica apenas no app Android. O aparelho precisa ter SIM, permissão de SMS e o app aberto em primeiro plano. Para teste temporário, o app aceita HTTP em IP privado da LAN após mostrar um aviso; a conexão do Chatinova com gateways remotos continua exigindo HTTPS.
 
 ## Desenvolvimento
 

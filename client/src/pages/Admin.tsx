@@ -8,10 +8,14 @@ import { cn } from "@/lib/utils";
 import {
   Activity,
   ArrowLeft,
+  BellRing,
+  ClipboardList,
   Globe,
   KeyRound,
+  LayoutDashboard,
   Loader2,
   Radio,
+  ServerCog,
   Search,
   Smartphone,
   Shield,
@@ -54,19 +58,50 @@ export default function Admin() {
     enabled: Boolean(user?.role === "admin"),
     refetchInterval: 15000,
   });
-  const operationMetrics = trpc.admin.operationMetrics.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 30000 });
-  const userSessions = trpc.admin.userSessions.useQuery({ userId: selectedUserId ?? 0 }, { enabled: Boolean(user?.role === "admin" && selectedUserId) });
+  const operationMetrics = trpc.admin.operationMetrics.useQuery(undefined, {
+    enabled: Boolean(user?.role === "admin"),
+    refetchInterval: 30000,
+  });
+  const userSessions = trpc.admin.userSessions.useQuery(
+    { userId: selectedUserId ?? 0 },
+    { enabled: Boolean(user?.role === "admin" && selectedUserId) }
+  );
   const settingsQuery = trpc.admin.settings.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
   });
   const [mobileApiUrl, setMobileApiUrl] = useState("");
   const [smsGatewayUrl, setSmsGatewayUrl] = useState("");
   const [smsApiKey, setSmsApiKey] = useState("");
-  const testSms = trpc.admin.testSms.useMutation({ onSuccess: () => toast.success("Solicitação de SMS aceita pelo gateway"), onError: error => toast.error(error.message) });
-  const testStorage = trpc.admin.testStoryStorage.useMutation({ onSuccess: () => toast.success("Upload, leitura e limpeza privada funcionaram"), onError: error => toast.error(error.message) });
-  const revokeSession = trpc.admin.revokeSession.useMutation({ onSuccess: () => { void userSessions.refetch(); toast.success("Sessão revogada"); }, onError: error => toast.error(error.message) });
-  const revokeUserSessions = trpc.admin.revokeUserSessions.useMutation({ onSuccess: () => { void userSessions.refetch(); toast.success("Todas as sessões revogadas"); }, onError: error => toast.error(error.message) });
-  const setSuspension = trpc.admin.setSuspension.useMutation({ onSuccess: () => { void usersQuery.refetch(); toast.success("Status da conta atualizado"); }, onError: error => toast.error(error.message) });
+  const testSms = trpc.admin.testSms.useMutation({
+    onSuccess: () => toast.success("Solicitação de SMS aceita pelo gateway"),
+    onError: error => toast.error(error.message),
+  });
+  const testStorage = trpc.admin.testStoryStorage.useMutation({
+    onSuccess: () =>
+      toast.success("Upload, leitura e limpeza privada funcionaram"),
+    onError: error => toast.error(error.message),
+  });
+  const revokeSession = trpc.admin.revokeSession.useMutation({
+    onSuccess: () => {
+      void userSessions.refetch();
+      toast.success("Sessão revogada");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const revokeUserSessions = trpc.admin.revokeUserSessions.useMutation({
+    onSuccess: () => {
+      void userSessions.refetch();
+      toast.success("Todas as sessões revogadas");
+    },
+    onError: error => toast.error(error.message),
+  });
+  const setSuspension = trpc.admin.setSuspension.useMutation({
+    onSuccess: () => {
+      void usersQuery.refetch();
+      toast.success("Status da conta atualizado");
+    },
+    onError: error => toast.error(error.message),
+  });
   useEffect(() => {
     if (!settingsQuery.data) return;
     setMobileApiUrl(settingsQuery.data.mobileApiUrl);
@@ -111,7 +146,8 @@ export default function Admin() {
       smsGatewayUrl?: string;
       smsApiKey?: string;
     } = { mobileApiUrl: mobileApiUrl.trim() };
-    const gatewayChanged = smsGatewayUrl.trim() !== (current?.smsGatewayUrl ?? "");
+    const gatewayChanged =
+      smsGatewayUrl.trim() !== (current?.smsGatewayUrl ?? "");
     if (gatewayChanged || smsApiKey.trim()) {
       payload.smsGatewayUrl = smsGatewayUrl.trim();
       if (smsApiKey.trim()) payload.smsApiKey = smsApiKey.trim();
@@ -126,17 +162,31 @@ export default function Admin() {
       endpoint.pathname = `${endpoint.pathname.replace(/\/api\/trpc\/?$/, "").replace(/\/+$/, "")}/api/health`;
       endpoint.search = "";
       endpoint.hash = "";
-      const response = await fetch(endpoint.toString(), { method: "GET", cache: "no-store" });
-      setHealthResult(response.ok ? `API respondeu HTTP ${response.status}. Isso confirma o health endpoint, mas não a autenticação do app.` : `A API respondeu HTTP ${response.status}.`);
+      const response = await fetch(endpoint.toString(), {
+        method: "GET",
+        cache: "no-store",
+      });
+      setHealthResult(
+        response.ok
+          ? `API respondeu HTTP ${response.status}. Isso confirma o health endpoint, mas não a autenticação do app.`
+          : `A API respondeu HTTP ${response.status}.`
+      );
     } catch {
-      setHealthResult("Inconclusivo: o navegador não conseguiu ler a resposta (rede/CORS). O app nativo pode funcionar mesmo quando o navegador não permite CORS.");
+      setHealthResult(
+        "Inconclusivo: o navegador não conseguiu ler a resposta (rede/CORS). O app nativo pode funcionar mesmo quando o navegador não permite CORS."
+      );
     }
   };
 
   const sendSmsTest = () => {
     const phone = smsTestPhone.trim();
-    if (!phone) return toast.error("Informe o telefone de teste em formato E.164");
-    if (window.confirm(`Enviar um SMS REAL de teste para ${phone}? O gateway poderá cobrar essa mensagem.`)) {
+    if (!phone)
+      return toast.error("Informe o telefone de teste em formato E.164");
+    if (
+      window.confirm(
+        `Enviar um SMS REAL de teste para ${phone}? O gateway poderá cobrar essa mensagem.`
+      )
+    ) {
       testSms.mutate({ phone, confirmed: true });
     }
   };
@@ -188,15 +238,38 @@ export default function Admin() {
     mensagens: item.count,
   }));
 
+  const navigation = [
+    { id: "overview", label: "Visão geral", icon: LayoutDashboard },
+    { id: "services", label: "Serviços e SMS", icon: ServerCog },
+    {
+      id: "reports",
+      label: "Denúncias",
+      icon: ClipboardList,
+      count: reportsQuery.data?.length ?? 0,
+    },
+    {
+      id: "users",
+      label: "Usuários",
+      icon: Users,
+      count: usersQuery.data?.length ?? 0,
+    },
+    { id: "channels", label: "Canais", icon: Radio },
+  ];
+
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top_right,rgba(34,211,238,0.08),transparent_32rem)]">
       <header className="sticky top-0 z-20 border-b border-cyan-200/10 bg-[#071322]/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
           <BrandMark className="h-8 w-8" />
           <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-semibold tracking-tight">
-              Painel da empresa
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-[13.5px] font-semibold tracking-tight">
+                Painel da empresa
+              </p>
+              <span className="rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wider text-emerald-200">
+                Admin
+              </span>
+            </div>
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-cyan-200/60">
               Nexo Chat · administração
             </p>
@@ -216,495 +289,944 @@ export default function Admin() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-        <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <MetricCard
-            label="Usuários"
-            value={m?.users}
-            hint={`${m?.activeUsers ?? 0} ativos em 7 dias`}
-            icon={<Users className="h-4 w-4" />}
-          />
-          <MetricCard
-            label="Mensagens"
-            value={m?.messages}
-            hint={`${m?.messages7d ?? 0} nos últimos 7 dias`}
-            icon={<Sparkles className="h-4 w-4" />}
-          />
-          <MetricCard
-            label="Grupos"
-            value={m?.groups}
-            hint={`${m?.memberships ?? 0} participações`}
-            icon={<Users className="h-4 w-4" />}
-          />
-          <MetricCard
-            label="Canais"
-            value={m?.channels}
-            hint={`${m?.directs ?? 0} conversas diretas`}
-            icon={<Radio className="h-4 w-4" />}
-          />
-        </section>
-
-        <section className="glass rounded-2xl p-4 sm:p-5">
-          <div className="mb-4">
-            <h2 className="text-[13.5px] font-semibold">Configuração do aplicativo e SMS</h2>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Defina a URL global usada por celulares e o gateway que envia os códigos de login.
+      <main className="mx-auto grid max-w-7xl gap-5 px-4 py-5 sm:px-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start lg:py-7">
+        <aside className="space-y-3 lg:sticky lg:top-[76px]">
+          <div className="glass rounded-2xl p-3">
+            <p className="px-2 pb-2 text-[9px] font-semibold uppercase tracking-[0.18em] text-cyan-200/50">
+              Navegação
+            </p>
+            <nav
+              className="grid grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-1"
+              aria-label="Seções administrativas"
+            >
+              {navigation.map(item => {
+                const Icon = item.icon;
+                return (
+                  <a
+                    key={item.id}
+                    href={`#${item.id}`}
+                    className="group flex items-center gap-2 rounded-xl px-2.5 py-2 text-[11px] text-muted-foreground transition hover:bg-cyan-300/10 hover:text-cyan-50"
+                  >
+                    <Icon className="h-3.5 w-3.5 text-cyan-200/65 transition group-hover:text-cyan-100" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {item.label}
+                    </span>
+                    {item.count !== undefined ? (
+                      <span className="rounded-full bg-white/5 px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
+                        {item.count}
+                      </span>
+                    ) : null}
+                  </a>
+                );
+              })}
+            </nav>
+          </div>
+          <div className="hidden rounded-2xl border border-amber-200/10 bg-amber-300/[0.04] p-3 lg:block">
+            <div className="flex items-center gap-2 text-amber-100">
+              <Shield className="h-3.5 w-3.5" />
+              <span className="text-[10px] font-semibold">Área sensível</span>
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
+              Suspensões, revogações e moderação ficam registradas na auditoria.
             </p>
           </div>
-          {settingsQuery.isLoading ? (
-            <div className="flex items-center gap-2 py-5 text-[12px] text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" /> Carregando configuração...
-            </div>
-          ) : settingsQuery.isError ? (
-            <p className="rounded-xl border border-red-300/15 bg-red-400/5 p-3 text-[12px] text-red-100">
-              Não foi possível carregar as configurações. Confira se a migration de configurações foi aplicada.
-            </p>
-          ) : (
-            <div className="grid gap-4 lg:grid-cols-2">
-              <label className="block space-y-1.5">
-                <span className="flex items-center gap-2 text-[11px] font-medium text-cyan-100">
-                  <Globe className="h-3.5 w-3.5" /> URL da API móvel
-                </span>
-                <Input
-                  type="url"
-                  value={mobileApiUrl}
-                  onChange={event => setMobileApiUrl(event.target.value)}
-                  placeholder="https://chat.seudominio.com/api/trpc"
-                  autoComplete="url"
-                  className="h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
-                />
-                <span className="block text-[10.5px] leading-relaxed text-muted-foreground">
-                  Deve terminar em /api/trpc. Celulares já conectados sincronizam ao abrir o app; uma instalação sem endereço inicial ainda precisa ser configurada uma vez.
-                </span>
-              </label>
+        </aside>
 
-              <div className="space-y-3">
+        <div className="min-w-0 space-y-5">
+          <section id="overview" className="scroll-mt-24">
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-200/55">
+                  Centro de controle
+                </p>
+                <h1 className="mt-1 text-xl font-semibold tracking-tight text-cyan-50">
+                  Visão geral do workspace
+                </h1>
+              </div>
+              <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+                <BellRing className="h-3.5 w-3.5 text-cyan-200/70" />
+                Atualização automática ativa
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+              <MetricCard
+                label="Usuários"
+                value={m?.users}
+                hint={`${m?.activeUsers ?? 0} ativos em 7 dias`}
+                icon={<Users className="h-4 w-4" />}
+              />
+              <MetricCard
+                label="Mensagens"
+                value={m?.messages}
+                hint={`${m?.messages7d ?? 0} nos últimos 7 dias`}
+                icon={<Sparkles className="h-4 w-4" />}
+              />
+              <MetricCard
+                label="Grupos"
+                value={m?.groups}
+                hint={`${m?.memberships ?? 0} participações`}
+                icon={<Users className="h-4 w-4" />}
+              />
+              <MetricCard
+                label="Canais"
+                value={m?.channels}
+                hint={`${m?.directs ?? 0} conversas diretas`}
+                icon={<Radio className="h-4 w-4" />}
+              />
+            </div>
+          </section>
+
+          <section
+            id="services"
+            className="glass scroll-mt-24 rounded-2xl p-4 sm:p-5"
+          >
+            <div className="mb-4">
+              <h2 className="text-[13.5px] font-semibold">
+                Configuração do aplicativo e SMS
+              </h2>
+              <p className="mt-1 text-[11px] text-muted-foreground">
+                Defina a URL global usada por celulares e o gateway que envia os
+                códigos de login.
+              </p>
+            </div>
+            {settingsQuery.isLoading ? (
+              <div className="flex items-center gap-2 py-5 text-[12px] text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Carregando
+                configuração...
+              </div>
+            ) : settingsQuery.isError ? (
+              <p className="rounded-xl border border-red-300/15 bg-red-400/5 p-3 text-[12px] text-red-100">
+                Não foi possível carregar as configurações. Confira se a
+                migration de configurações foi aplicada.
+              </p>
+            ) : (
+              <div className="grid gap-4 lg:grid-cols-2">
                 <label className="block space-y-1.5">
                   <span className="flex items-center gap-2 text-[11px] font-medium text-cyan-100">
-                    <KeyRound className="h-3.5 w-3.5" /> URL-base do gateway SMS
+                    <Globe className="h-3.5 w-3.5" /> URL da API móvel
                   </span>
                   <Input
                     type="url"
-                    value={smsGatewayUrl}
-                    onChange={event => setSmsGatewayUrl(event.target.value)}
-                    placeholder="https://sms.seudominio.com"
+                    value={mobileApiUrl}
+                    onChange={event => setMobileApiUrl(event.target.value)}
+                    placeholder="https://chat.seudominio.com/api/trpc"
                     autoComplete="url"
                     className="h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
                   />
-                </label>
-                <label className="block space-y-1.5">
-                  <span className="text-[11px] font-medium text-cyan-100">API key do gateway</span>
-                  <Input
-                    type="password"
-                    value={smsApiKey}
-                    onChange={event => setSmsApiKey(event.target.value)}
-                    placeholder={settingsQuery.data?.smsApiKeyConfigured ? "Chave configurada; deixe em branco para manter" : "Informe a API key"}
-                    autoComplete="new-password"
-                    disabled={!settingsQuery.data?.secretStorageReady}
-                    className="h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
-                  />
                   <span className="block text-[10.5px] leading-relaxed text-muted-foreground">
-                    {settingsQuery.data?.smsApiKeyConfigured
-                      ? `Chave ativa (${settingsQuery.data.smsApiKeySource === "admin" ? "salva no servidor" : "variável de ambiente"}); o valor nunca é exibido novamente.`
-                      : "Nenhuma chave SMS configurada."}{" "}
-                    A chave digitada é cifrada no servidor e não volta ao navegador.
+                    Deve terminar em /api/trpc. Celulares já conectados
+                    sincronizam ao abrir o app; uma instalação sem endereço
+                    inicial ainda precisa ser configurada uma vez.
                   </span>
-                  {!settingsQuery.data?.secretStorageReady ? (
-                    <span className="block text-[10.5px] text-amber-100">
-                      Armazenamento seguro indisponível: configure ADMIN_SETTINGS_ENCRYPTION_KEY ou um segredo estável do servidor.
-                    </span>
-                  ) : null}
                 </label>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <Button
-                    onClick={saveSettings}
-                    disabled={updateSettings.isPending || settingsQuery.isLoading}
-                    className="h-9 bg-cyan-400/15 text-[11.5px] text-cyan-50 hover:bg-cyan-400/25"
-                  >
-                    {updateSettings.isPending ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : null}
-                    Salvar configurações
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => updateSettings.mutate({ mobileApiUrl: mobileApiUrl.trim(), useEnvironmentSms: true })}
-                    disabled={updateSettings.isPending}
-                    className="h-9 border-cyan-200/15 text-[11.5px] text-cyan-100"
-                  >
-                    Voltar gateway ao .env
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
 
-        <section className="grid gap-4 lg:grid-cols-2">
-          <div className="glass rounded-2xl p-4">
-            <div className="mb-3 flex items-center gap-2"><Activity className="h-4 w-4 text-cyan-200" /><h2 className="text-[13.5px] font-semibold">Diagnósticos dos serviços</h2></div>
-            <p className="mb-3 text-[11px] text-muted-foreground">O teste da URL é iniciado no navegador. CORS pode tornar o resultado inconclusivo para clientes móveis.</p>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => void testMobileApi()} disabled={!mobileApiUrl.trim()} className="h-8 text-[11px]"><Smartphone className="mr-1.5 h-3.5 w-3.5" />Testar URL do app</Button>
-              <Button variant="outline" onClick={() => testStorage.mutate()} disabled={testStorage.isPending} className="h-8 text-[11px]">{testStorage.isPending ? "Testando storage…" : "Testar storage privado"}</Button>
-            </div>
-            {healthResult ? <p role="status" className="mt-2 rounded-lg bg-white/[0.03] p-2 text-[11px] text-slate-200">{healthResult}</p> : null}
-            <div className="mt-4 border-t border-white/8 pt-3">
-              <p className="mb-2 text-[11px] text-muted-foreground">Teste SMS envia uma mensagem real; use somente um telefone controlado por você.</p>
-              <div className="flex gap-2"><Input value={smsTestPhone} onChange={event => setSmsTestPhone(event.target.value)} placeholder="+5511999999999" className="h-8 max-w-xs text-[11px]"/><Button onClick={sendSmsTest} disabled={testSms.isPending} className="h-8 text-[11px]">{testSms.isPending ? "Enviando…" : "Enviar teste SMS"}</Button></div>
-            </div>
-          </div>
-          <div className="glass rounded-2xl p-4">
-            <h2 className="text-[13.5px] font-semibold">Falhas por plataforma · últimos 7 dias</h2>
-            <p className="mb-3 text-[11px] text-muted-foreground">Contadores agregados; sem conteúdo, telefone, IP ou identificadores pessoais.</p>
-            <div className="space-y-2">
-              {Array.from(new Set((operationMetrics.data ?? []).map(row => row.operation))).map(operation => {
-                const rows = (operationMetrics.data ?? []).filter(row => row.operation === operation);
-                return <div key={operation} className="rounded-lg border border-white/5 p-2"><p className="mb-1 text-[11px] font-medium">{operation}</p><div className="grid grid-cols-3 gap-2 text-[10px] text-muted-foreground">{(["web", "mobile", "unknown"] as const).map(platform => { const subset = rows.filter(row => row.platform === platform); return <span key={platform}>{platform}: <b className="text-rose-200">{subset.filter(row => row.outcome !== "success").reduce((sum, row) => sum + row.count, 0)} falhas</b> / {subset.reduce((sum, row) => sum + row.count, 0)} total</span>; })}</div></div>;
-              })}
-              {!operationMetrics.data?.length ? <p className="py-4 text-center text-[11px] text-muted-foreground">Sem métricas registradas na janela.</p> : null}
-            </div>
-          </div>
-        </section>
-
-        <section className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-          <div className="glass rounded-2xl p-4">
-            <div className="mb-3 flex items-center justify-between">
-              <div>
-                <h2 className="text-[13.5px] font-semibold">
-                  Mensagens por dia
-                </h2>
-                <p className="text-[11px] text-muted-foreground">
-                  Últimos 7 dias em todo o workspace
-                </p>
-              </div>
-              <span className="rounded-full border border-cyan-200/15 px-2 py-0.5 font-mono text-[10px] text-cyan-200/70">
-                7d
-              </span>
-            </div>
-            <div className="h-[220px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart
-                  data={chartData}
-                  margin={{ top: 8, right: 8, bottom: 0, left: -18 }}
-                >
-                  <defs>
-                    <linearGradient id="messages" x1="0" y1="0" x2="0" y2="1">
-                      <stop
-                        offset="0%"
-                        stopColor="#4CC9F0"
-                        stopOpacity={0.45}
-                      />
-                      <stop offset="100%" stopColor="#4CC9F0" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="rgba(124,184,232,0.08)"
-                  />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fill: "#8FA3BC", fontSize: 10 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fill: "#8FA3BC", fontSize: 10 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      background: "#0c2038",
-                      border: "1px solid rgba(124,184,232,0.18)",
-                      borderRadius: 12,
-                      fontSize: 11,
-                    }}
-                    labelStyle={{ color: "#8FA3BC" }}
-                  />
-                  <Area
-                    type="monotone"
-                    dataKey="mensagens"
-                    stroke="#4CC9F0"
-                    strokeWidth={2}
-                    fill="url(#messages)"
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-
-          <div className="glass rounded-2xl p-4">
-            <h2 className="text-[13.5px] font-semibold">
-              Conversas mais ativas
-            </h2>
-            <p className="text-[11px] text-muted-foreground">
-              Volume total de mensagens
-            </p>
-            <ul className="mt-3 space-y-2.5">
-              {(m?.topConversations ?? []).map(item => {
-                const max = m?.topConversations[0]?.messages || 1;
-                return (
-                  <li key={item.id}>
-                    <div className="flex items-center justify-between text-[11.5px]">
-                      <span className="truncate pr-2">{item.title}</span>
-                      <span className="font-mono text-[10px] text-muted-foreground">
-                        {item.messages}
+                <div className="space-y-3">
+                  <label className="block space-y-1.5">
+                    <span className="flex items-center gap-2 text-[11px] font-medium text-cyan-100">
+                      <KeyRound className="h-3.5 w-3.5" /> URL-base do gateway
+                      SMS
+                    </span>
+                    <Input
+                      type="url"
+                      value={smsGatewayUrl}
+                      onChange={event => setSmsGatewayUrl(event.target.value)}
+                      placeholder="https://sms.seudominio.com"
+                      autoComplete="url"
+                      className="h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
+                    />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-medium text-cyan-100">
+                      API key do gateway
+                    </span>
+                    <Input
+                      type="password"
+                      value={smsApiKey}
+                      onChange={event => setSmsApiKey(event.target.value)}
+                      placeholder={
+                        settingsQuery.data?.smsApiKeyConfigured
+                          ? "Chave configurada; deixe em branco para manter"
+                          : "Informe a API key"
+                      }
+                      autoComplete="new-password"
+                      disabled={!settingsQuery.data?.secretStorageReady}
+                      className="h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
+                    />
+                    <span className="block text-[10.5px] leading-relaxed text-muted-foreground">
+                      {settingsQuery.data?.smsApiKeyConfigured
+                        ? `Chave ativa (${settingsQuery.data.smsApiKeySource === "admin" ? "salva no servidor" : "variável de ambiente"}); o valor nunca é exibido novamente.`
+                        : "Nenhuma chave SMS configurada."}{" "}
+                      A chave digitada é cifrada no servidor e não volta ao
+                      navegador.
+                    </span>
+                    {!settingsQuery.data?.secretStorageReady ? (
+                      <span className="block text-[10.5px] text-amber-100">
+                        Armazenamento seguro indisponível: configure
+                        ADMIN_SETTINGS_ENCRYPTION_KEY ou um segredo estável do
+                        servidor.
                       </span>
-                    </div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/5">
-                      <div
-                        className="h-full rounded-full bg-cyan-400/70"
-                        style={{
-                          width: `${Math.max(6, (item.messages / max) * 100)}%`,
-                        }}
-                      />
-                    </div>
-                  </li>
-                );
-              })}
-              {(m?.topConversations ?? []).length === 0 ? (
-                <li className="py-6 text-center text-[12px] text-muted-foreground">
-                  Sem mensagens ainda.
-                </li>
-              ) : null}
-            </ul>
-          </div>
-        </section>
-
-        <section className="glass rounded-2xl p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-[13.5px] font-semibold">Denúncias</h2>
-              <p className="text-[11px] text-muted-foreground">Acesso restrito a administradores · revise os relatos recebidos</p>
-            </div>
-            <span className="font-mono text-[10px] text-muted-foreground">{reportsQuery.data?.length ?? 0} recentes</span>
-          </div>
-          <div className="space-y-2">
-            {(reportsQuery.data ?? []).map(report => <AdminReportCard key={report.id} report={report} onStatus={(reportId, status) => setReportStatus.mutate({ reportId, status })} onRefresh={() => void reportsQuery.refetch()} />)}
-            {(reportsQuery.data ?? []).length === 0 ? <p className="py-5 text-center text-[12px] text-muted-foreground">Nenhuma denúncia recebida.</p> : null}
-          </div>
-        </section>
-
-        <section className="glass rounded-2xl">
-          <div className="flex flex-col gap-3 border-b border-white/8 p-4 sm:flex-row sm:items-center">
-            <div className="flex-1">
-              <h2 className="text-[13.5px] font-semibold">Usuários</h2>
-              <p className="text-[11px] text-muted-foreground">
-                Promova administradores ou volte ao papel de membro
-              </p>
-            </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={event => setQuery(event.target.value)}
-                placeholder="Buscar usuário ou telefone"
-                className="h-9 border-cyan-200/10 bg-[#0e2239]/70 pl-9 text-[12.5px]"
-              />
-            </div>
-            <Button
-              onClick={() => seedDemo.mutate()}
-              disabled={seedDemo.isPending}
-              variant="outline"
-              className="h-9 border-cyan-200/15 bg-cyan-400/5 text-[11.5px] text-cyan-100 hover:bg-cyan-400/10"
-            >
-              {seedDemo.isPending ? (
-                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Sparkles className="mr-2 h-3.5 w-3.5" />
-              )}
-              Dados de demonstração
-            </Button>
-          </div>
-          <div className="chat-scroll overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left">
-              <thead>
-                <tr className="border-b border-white/5 text-[10px] uppercase tracking-wider text-muted-foreground">
-                  <th className="px-4 py-2 font-medium">Usuário</th>
-                  <th className="px-4 py-2 font-medium">Telefone</th>
-                  <th className="px-4 py-2 font-medium">Último acesso</th>
-                  <th className="px-4 py-2 font-medium">Papel</th>
-                  <th className="px-4 py-2 font-medium text-right">Ação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredUsers.map(item => (
-                  <tr
-                    key={item.id}
-                    className="border-b border-white/[0.04] text-[12px] last:border-0"
-                  >
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <ChatAvatar
-                          name={item.name ?? item.username}
-                          size="sm"
-                          online={item.online}
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate font-medium">
-                            {item.name ?? item.username}
-                          </p>
-                          <p className="font-mono text-[10px] text-muted-foreground">
-                            @{item.username}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-2.5 font-mono text-muted-foreground">
-                      {item.phoneVerifiedAt
-                        ? maskPhone(item.phone)
-                        : "Não verificado"}
-                    </td>
-                    <td className="px-4 py-2.5 text-muted-foreground">
-                      {item.lastSeenAt
-                        ? new Date(item.lastSeenAt).toLocaleString("pt-BR", {
-                            day: "2-digit",
-                            month: "2-digit",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })
-                        : "nunca"}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span
-                        className={cn(
-                          "rounded-full border px-2 py-0.5 text-[10px]",
-                          item.role === "admin"
-                            ? "border-cyan-300/40 bg-cyan-400/10 text-cyan-100"
-                            : "border-white/10 bg-white/[0.03] text-muted-foreground"
-                        )}
-                      >
-                        {item.role === "admin" ? "admin" : "membro"}
-                      </span>
-                      {item.suspendedUntil && new Date(item.suspendedUntil).getTime() > Date.now() ? <span className="ml-2 text-[10px] text-rose-200">suspenso</span> : null}
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="flex flex-wrap justify-end gap-1">
-                      <Button size="sm" variant="outline" onClick={() => setSelectedUserId(selectedUserId === item.id ? null : item.id)} className="h-7 px-2 text-[10px]">Sessões</Button>
-                      {item.role !== "admin" ? (item.suspendedUntil ? <Button size="sm" variant="outline" onClick={() => setSuspension.mutate({ userId: item.id, hours: null, reason: null })} className="h-7 px-2 text-[10px]">Reativar</Button> : <Button size="sm" variant="outline" onClick={() => { if (window.confirm(`Suspender ${item.name ?? item.username} por 24 horas? As sessões serão encerradas.`)) setSuspension.mutate({ userId: item.id, hours: 24, reason: "Suspensão administrativa" }); }} className="h-7 px-2 text-[10px] text-rose-200">Suspender</Button>) : null}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          setRole.mutate({
-                            userId: item.id,
-                            role: item.role === "admin" ? "user" : "admin",
-                          })
-                        }
-                        disabled={item.id === user.id}
-                        className="h-7 px-2 text-[10.5px] text-cyan-200 hover:text-cyan-100"
-                      >
-                        {item.role === "admin" ? (
-                          <ShieldOff className="mr-1 h-3 w-3" />
-                        ) : (
-                          <Shield className="mr-1 h-3 w-3" />
-                        )}
-                        {item.role === "admin"
-                          ? "Tornar membro"
-                          : "Tornar admin"}
-                      </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {selectedUserId ? <div className="m-3 rounded-xl border border-cyan-200/10 bg-white/[0.02] p-3">
-              <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><div><p className="text-[11px] font-medium">Sessões ativas da conta #{selectedUserId}</p><p className="text-[10px] text-muted-foreground">O painel não exibe tokens, hashes, IPs ou informações de dispositivo.</p></div><Button size="sm" variant="outline" disabled={revokeUserSessions.isPending || !(userSessions.data?.length)} onClick={() => { if (window.confirm("Encerrar todas as sessões desta conta?")) revokeUserSessions.mutate({ userId: selectedUserId }); }} className="h-7 text-[10px]">Revogar todas</Button></div>
-              <div className="space-y-1">{(userSessions.data ?? []).map(session => <div key={session.id} className="flex items-center justify-between gap-2 rounded-lg bg-black/10 px-2 py-1.5 text-[10px]"><span>Iniciada {new Date(session.createdAt).toLocaleString("pt-BR")} · expira {new Date(session.expiresAt).toLocaleString("pt-BR")}</span><Button size="sm" variant="ghost" onClick={() => { if (window.confirm("Revogar esta sessão?")) revokeSession.mutate({ userId: selectedUserId, sessionId: session.id }); }} className="h-6 text-[10px] text-rose-200">Revogar</Button></div>)}{!userSessions.isLoading && !userSessions.data?.length ? <p className="text-[10px] text-muted-foreground">Nenhuma sessão ativa.</p> : null}</div>
-            </div> : null}
-            {filteredUsers.length === 0 ? (
-              <p className="px-4 py-8 text-center text-[12px] text-muted-foreground">
-                Nenhum usuário encontrado.
-              </p>
-            ) : null}
-          </div>
-        </section>
-
-        <section className="glass rounded-2xl p-4">
-          <div className="mb-3 flex items-center justify-between">
-            <div>
-              <h2 className="text-[13.5px] font-semibold">Canais da empresa</h2>
-              <p className="text-[11px] text-muted-foreground">
-                Comunicados oficiais e alcance
-              </p>
-            </div>
-            <span className="font-mono text-[10px] text-muted-foreground">
-              {channelsQuery.data?.length ?? 0} canais
-            </span>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(channelsQuery.data ?? []).map(channel => (
-              <div
-                key={channel.id}
-                className="rounded-xl border border-white/8 bg-white/[0.02] p-3"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-cyan-400/10 text-cyan-200">
-                    <Radio className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12.5px] font-medium">
-                      {channel.title ?? "Canal"}
-                    </p>
-                    <p className="font-mono text-[10px] text-muted-foreground">
-                      {channel.members} inscritos · {channel.messageCount} posts
-                    </p>
+                    ) : null}
+                  </label>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <Button
+                      onClick={saveSettings}
+                      disabled={
+                        updateSettings.isPending || settingsQuery.isLoading
+                      }
+                      className="h-9 bg-cyan-400/15 text-[11.5px] text-cyan-50 hover:bg-cyan-400/25"
+                    >
+                      {updateSettings.isPending ? (
+                        <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                      ) : null}
+                      Salvar configurações
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={() =>
+                        updateSettings.mutate({
+                          mobileApiUrl: mobileApiUrl.trim(),
+                          useEnvironmentSms: true,
+                        })
+                      }
+                      disabled={updateSettings.isPending}
+                      className="h-9 border-cyan-200/15 text-[11.5px] text-cyan-100"
+                    >
+                      Voltar gateway ao .env
+                    </Button>
                   </div>
-                  <code className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[9.5px] text-cyan-200/70">
-                    {channel.inviteCode}
-                  </code>
                 </div>
-                {channel.description ? (
-                  <p className="mt-1.5 line-clamp-2 text-[11px] text-muted-foreground">
-                    {channel.description}
+              </div>
+            )}
+          </section>
+
+          <section className="grid gap-4 lg:grid-cols-2">
+            <div className="glass rounded-2xl p-4">
+              <div className="mb-3 flex items-center gap-2">
+                <Activity className="h-4 w-4 text-cyan-200" />
+                <h2 className="text-[13.5px] font-semibold">
+                  Diagnósticos dos serviços
+                </h2>
+              </div>
+              <p className="mb-3 text-[11px] text-muted-foreground">
+                O teste da URL é iniciado no navegador. CORS pode tornar o
+                resultado inconclusivo para clientes móveis.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => void testMobileApi()}
+                  disabled={!mobileApiUrl.trim()}
+                  className="h-8 text-[11px]"
+                >
+                  <Smartphone className="mr-1.5 h-3.5 w-3.5" />
+                  Testar URL do app
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => testStorage.mutate()}
+                  disabled={testStorage.isPending}
+                  className="h-8 text-[11px]"
+                >
+                  {testStorage.isPending
+                    ? "Testando storage…"
+                    : "Testar storage privado"}
+                </Button>
+              </div>
+              {healthResult ? (
+                <p
+                  role="status"
+                  className="mt-2 rounded-lg bg-white/[0.03] p-2 text-[11px] text-slate-200"
+                >
+                  {healthResult}
+                </p>
+              ) : null}
+              <div className="mt-4 border-t border-white/8 pt-3">
+                <p className="mb-2 text-[11px] text-muted-foreground">
+                  Teste SMS envia uma mensagem real; use somente um telefone
+                  controlado por você.
+                </p>
+                <div className="flex gap-2">
+                  <Input
+                    value={smsTestPhone}
+                    onChange={event => setSmsTestPhone(event.target.value)}
+                    placeholder="+5511999999999"
+                    className="h-8 max-w-xs text-[11px]"
+                  />
+                  <Button
+                    onClick={sendSmsTest}
+                    disabled={testSms.isPending}
+                    className="h-8 text-[11px]"
+                  >
+                    {testSms.isPending ? "Enviando…" : "Enviar teste SMS"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+            <div className="glass rounded-2xl p-4">
+              <h2 className="text-[13.5px] font-semibold">
+                Falhas por plataforma · últimos 7 dias
+              </h2>
+              <p className="mb-3 text-[11px] text-muted-foreground">
+                Contadores agregados; sem conteúdo, telefone, IP ou
+                identificadores pessoais.
+              </p>
+              <div className="space-y-2">
+                {Array.from(
+                  new Set(
+                    (operationMetrics.data ?? []).map(row => row.operation)
+                  )
+                ).map(operation => {
+                  const rows = (operationMetrics.data ?? []).filter(
+                    row => row.operation === operation
+                  );
+                  return (
+                    <div
+                      key={operation}
+                      className="rounded-lg border border-white/5 p-2"
+                    >
+                      <p className="mb-1 text-[11px] font-medium">
+                        {operation}
+                      </p>
+                      <div className="grid grid-cols-3 gap-2 text-[10px] text-muted-foreground">
+                        {(["web", "mobile", "unknown"] as const).map(
+                          platform => {
+                            const subset = rows.filter(
+                              row => row.platform === platform
+                            );
+                            return (
+                              <span key={platform}>
+                                {platform}:{" "}
+                                <b className="text-rose-200">
+                                  {subset
+                                    .filter(row => row.outcome !== "success")
+                                    .reduce(
+                                      (sum, row) => sum + row.count,
+                                      0
+                                    )}{" "}
+                                  falhas
+                                </b>{" "}
+                                /{" "}
+                                {subset.reduce(
+                                  (sum, row) => sum + row.count,
+                                  0
+                                )}{" "}
+                                total
+                              </span>
+                            );
+                          }
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                {!operationMetrics.data?.length ? (
+                  <p className="py-4 text-center text-[11px] text-muted-foreground">
+                    Sem métricas registradas na janela.
                   </p>
                 ) : null}
               </div>
-            ))}
-            {(channelsQuery.data ?? []).length === 0 ? (
-              <p className="col-span-2 py-6 text-center text-[12px] text-muted-foreground">
-                Nenhum canal criado ainda. Crie um na lista de conversas.
+            </div>
+          </section>
+
+          <section className="grid gap-4 lg:grid-cols-[1.6fr_1fr]">
+            <div className="glass rounded-2xl p-4">
+              <div className="mb-3 flex items-center justify-between">
+                <div>
+                  <h2 className="text-[13.5px] font-semibold">
+                    Mensagens por dia
+                  </h2>
+                  <p className="text-[11px] text-muted-foreground">
+                    Últimos 7 dias em todo o workspace
+                  </p>
+                </div>
+                <span className="rounded-full border border-cyan-200/15 px-2 py-0.5 font-mono text-[10px] text-cyan-200/70">
+                  7d
+                </span>
+              </div>
+              <div className="h-[220px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart
+                    data={chartData}
+                    margin={{ top: 8, right: 8, bottom: 0, left: -18 }}
+                  >
+                    <defs>
+                      <linearGradient id="messages" x1="0" y1="0" x2="0" y2="1">
+                        <stop
+                          offset="0%"
+                          stopColor="#4CC9F0"
+                          stopOpacity={0.45}
+                        />
+                        <stop
+                          offset="100%"
+                          stopColor="#4CC9F0"
+                          stopOpacity={0}
+                        />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="rgba(124,184,232,0.08)"
+                    />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: "#8FA3BC", fontSize: 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      tick={{ fill: "#8FA3BC", fontSize: 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        background: "#0c2038",
+                        border: "1px solid rgba(124,184,232,0.18)",
+                        borderRadius: 12,
+                        fontSize: 11,
+                      }}
+                      labelStyle={{ color: "#8FA3BC" }}
+                    />
+                    <Area
+                      type="monotone"
+                      dataKey="mensagens"
+                      stroke="#4CC9F0"
+                      strokeWidth={2}
+                      fill="url(#messages)"
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+
+            <div className="glass rounded-2xl p-4">
+              <h2 className="text-[13.5px] font-semibold">
+                Conversas mais ativas
+              </h2>
+              <p className="text-[11px] text-muted-foreground">
+                Volume total de mensagens
               </p>
-            ) : null}
-          </div>
-        </section>
+              <ul className="mt-3 space-y-2.5">
+                {(m?.topConversations ?? []).map(item => {
+                  const max = m?.topConversations[0]?.messages || 1;
+                  return (
+                    <li key={item.id}>
+                      <div className="flex items-center justify-between text-[11.5px]">
+                        <span className="truncate pr-2">{item.title}</span>
+                        <span className="font-mono text-[10px] text-muted-foreground">
+                          {item.messages}
+                        </span>
+                      </div>
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/5">
+                        <div
+                          className="h-full rounded-full bg-cyan-400/70"
+                          style={{
+                            width: `${Math.max(6, (item.messages / max) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    </li>
+                  );
+                })}
+                {(m?.topConversations ?? []).length === 0 ? (
+                  <li className="py-6 text-center text-[12px] text-muted-foreground">
+                    Sem mensagens ainda.
+                  </li>
+                ) : null}
+              </ul>
+            </div>
+          </section>
+
+          <section id="reports" className="glass scroll-mt-24 rounded-2xl p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h2 className="text-[13.5px] font-semibold">Denúncias</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Acesso restrito a administradores · revise os relatos
+                  recebidos
+                </p>
+              </div>
+              <span className="font-mono text-[10px] text-muted-foreground">
+                {reportsQuery.data?.length ?? 0} recentes
+              </span>
+            </div>
+            <div className="space-y-2">
+              {(reportsQuery.data ?? []).map(report => (
+                <AdminReportCard
+                  key={report.id}
+                  report={report}
+                  onStatus={(reportId, status) =>
+                    setReportStatus.mutate({ reportId, status })
+                  }
+                  onRefresh={() => void reportsQuery.refetch()}
+                />
+              ))}
+              {(reportsQuery.data ?? []).length === 0 ? (
+                <p className="py-5 text-center text-[12px] text-muted-foreground">
+                  Nenhuma denúncia recebida.
+                </p>
+              ) : null}
+            </div>
+          </section>
+
+          <section id="users" className="glass scroll-mt-24 rounded-2xl">
+            <div className="flex flex-col gap-3 border-b border-white/8 p-4 sm:flex-row sm:items-center">
+              <div className="flex-1">
+                <h2 className="text-[13.5px] font-semibold">Usuários</h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Promova administradores ou volte ao papel de membro
+                </p>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query}
+                  onChange={event => setQuery(event.target.value)}
+                  placeholder="Buscar usuário ou telefone"
+                  className="h-9 border-cyan-200/10 bg-[#0e2239]/70 pl-9 text-[12.5px]"
+                />
+              </div>
+              <Button
+                onClick={() => seedDemo.mutate()}
+                disabled={seedDemo.isPending}
+                variant="outline"
+                className="h-9 border-cyan-200/15 bg-cyan-400/5 text-[11.5px] text-cyan-100 hover:bg-cyan-400/10"
+              >
+                {seedDemo.isPending ? (
+                  <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="mr-2 h-3.5 w-3.5" />
+                )}
+                Dados de demonstração
+              </Button>
+            </div>
+            <div className="chat-scroll overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left">
+                <thead>
+                  <tr className="border-b border-white/5 text-[10px] uppercase tracking-wider text-muted-foreground">
+                    <th className="px-4 py-2 font-medium">Usuário</th>
+                    <th className="px-4 py-2 font-medium">Telefone</th>
+                    <th className="px-4 py-2 font-medium">Último acesso</th>
+                    <th className="px-4 py-2 font-medium">Papel</th>
+                    <th className="px-4 py-2 font-medium text-right">Ação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredUsers.map(item => (
+                    <tr
+                      key={item.id}
+                      className="border-b border-white/[0.04] text-[12px] last:border-0"
+                    >
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <ChatAvatar
+                            name={item.name ?? item.username}
+                            size="sm"
+                            online={item.online}
+                          />
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">
+                              {item.name ?? item.username}
+                            </p>
+                            <p className="font-mono text-[10px] text-muted-foreground">
+                              @{item.username}
+                            </p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-muted-foreground">
+                        {item.phoneVerifiedAt
+                          ? maskPhone(item.phone)
+                          : "Não verificado"}
+                      </td>
+                      <td className="px-4 py-2.5 text-muted-foreground">
+                        {item.lastSeenAt
+                          ? new Date(item.lastSeenAt).toLocaleString("pt-BR", {
+                              day: "2-digit",
+                              month: "2-digit",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : "nunca"}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span
+                          className={cn(
+                            "rounded-full border px-2 py-0.5 text-[10px]",
+                            item.role === "admin"
+                              ? "border-cyan-300/40 bg-cyan-400/10 text-cyan-100"
+                              : "border-white/10 bg-white/[0.03] text-muted-foreground"
+                          )}
+                        >
+                          {item.role === "admin" ? "admin" : "membro"}
+                        </span>
+                        {item.suspendedUntil &&
+                        new Date(item.suspendedUntil).getTime() > Date.now() ? (
+                          <span className="ml-2 text-[10px] text-rose-200">
+                            suspenso
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="flex flex-wrap justify-end gap-1">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setSelectedUserId(
+                                selectedUserId === item.id ? null : item.id
+                              )
+                            }
+                            className="h-7 px-2 text-[10px]"
+                          >
+                            Sessões
+                          </Button>
+                          {item.role !== "admin" ? (
+                            item.suspendedUntil ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setSuspension.mutate({
+                                    userId: item.id,
+                                    hours: null,
+                                    reason: null,
+                                  })
+                                }
+                                className="h-7 px-2 text-[10px]"
+                              >
+                                Reativar
+                              </Button>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Suspender ${item.name ?? item.username} por 24 horas? As sessões serão encerradas.`
+                                    )
+                                  )
+                                    setSuspension.mutate({
+                                      userId: item.id,
+                                      hours: 24,
+                                      reason: "Suspensão administrativa",
+                                    });
+                                }}
+                                className="h-7 px-2 text-[10px] text-rose-200"
+                              >
+                                Suspender
+                              </Button>
+                            )
+                          ) : null}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() =>
+                              setRole.mutate({
+                                userId: item.id,
+                                role: item.role === "admin" ? "user" : "admin",
+                              })
+                            }
+                            disabled={item.id === user.id}
+                            className="h-7 px-2 text-[10.5px] text-cyan-200 hover:text-cyan-100"
+                          >
+                            {item.role === "admin" ? (
+                              <ShieldOff className="mr-1 h-3 w-3" />
+                            ) : (
+                              <Shield className="mr-1 h-3 w-3" />
+                            )}
+                            {item.role === "admin"
+                              ? "Tornar membro"
+                              : "Tornar admin"}
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {selectedUserId ? (
+                <div className="m-3 rounded-xl border border-cyan-200/10 bg-white/[0.02] p-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-medium">
+                        Sessões ativas da conta #{selectedUserId}
+                      </p>
+                      <p className="text-[10px] text-muted-foreground">
+                        O painel não exibe tokens, hashes, IPs ou informações de
+                        dispositivo.
+                      </p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={
+                        revokeUserSessions.isPending ||
+                        !userSessions.data?.length
+                      }
+                      onClick={() => {
+                        if (
+                          window.confirm(
+                            "Encerrar todas as sessões desta conta?"
+                          )
+                        )
+                          revokeUserSessions.mutate({ userId: selectedUserId });
+                      }}
+                      className="h-7 text-[10px]"
+                    >
+                      Revogar todas
+                    </Button>
+                  </div>
+                  <div className="space-y-1">
+                    {(userSessions.data ?? []).map(session => (
+                      <div
+                        key={session.id}
+                        className="flex items-center justify-between gap-2 rounded-lg bg-black/10 px-2 py-1.5 text-[10px]"
+                      >
+                        <span>
+                          Iniciada{" "}
+                          {new Date(session.createdAt).toLocaleString("pt-BR")}{" "}
+                          · expira{" "}
+                          {new Date(session.expiresAt).toLocaleString("pt-BR")}
+                        </span>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            if (window.confirm("Revogar esta sessão?"))
+                              revokeSession.mutate({
+                                userId: selectedUserId,
+                                sessionId: session.id,
+                              });
+                          }}
+                          className="h-6 text-[10px] text-rose-200"
+                        >
+                          Revogar
+                        </Button>
+                      </div>
+                    ))}
+                    {!userSessions.isLoading && !userSessions.data?.length ? (
+                      <p className="text-[10px] text-muted-foreground">
+                        Nenhuma sessão ativa.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
+              {filteredUsers.length === 0 ? (
+                <p className="px-4 py-8 text-center text-[12px] text-muted-foreground">
+                  Nenhum usuário encontrado.
+                </p>
+              ) : null}
+            </div>
+          </section>
+
+          <section id="channels" className="glass scroll-mt-24 rounded-2xl p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h2 className="text-[13.5px] font-semibold">
+                  Canais da empresa
+                </h2>
+                <p className="text-[11px] text-muted-foreground">
+                  Comunicados oficiais e alcance
+                </p>
+              </div>
+              <span className="font-mono text-[10px] text-muted-foreground">
+                {channelsQuery.data?.length ?? 0} canais
+              </span>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {(channelsQuery.data ?? []).map(channel => (
+                <div
+                  key={channel.id}
+                  className="rounded-xl border border-white/8 bg-white/[0.02] p-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-cyan-400/10 text-cyan-200">
+                      <Radio className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[12.5px] font-medium">
+                        {channel.title ?? "Canal"}
+                      </p>
+                      <p className="font-mono text-[10px] text-muted-foreground">
+                        {channel.members} inscritos · {channel.messageCount}{" "}
+                        posts
+                      </p>
+                    </div>
+                    <code className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[9.5px] text-cyan-200/70">
+                      {channel.inviteCode}
+                    </code>
+                  </div>
+                  {channel.description ? (
+                    <p className="mt-1.5 line-clamp-2 text-[11px] text-muted-foreground">
+                      {channel.description}
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+              {(channelsQuery.data ?? []).length === 0 ? (
+                <p className="col-span-2 py-6 text-center text-[12px] text-muted-foreground">
+                  Nenhum canal criado ainda. Crie um na lista de conversas.
+                </p>
+              ) : null}
+            </div>
+          </section>
+        </div>
       </main>
     </div>
   );
 }
 
 type AdminReport = {
-  id: number; reporterId: number; targetUserId: number; conversationId: number | null;
-  messageId: number | null; storyId: number | null; reason: string; details: string | null;
-  status: string; createdAt: string | Date;
+  id: number;
+  reporterId: number;
+  targetUserId: number;
+  conversationId: number | null;
+  messageId: number | null;
+  storyId: number | null;
+  reason: string;
+  details: string | null;
+  status: string;
+  createdAt: string | Date;
 };
 
-function AdminReportCard({ report, onStatus, onRefresh }: {
+function AdminReportCard({
+  report,
+  onStatus,
+  onRefresh,
+}: {
   report: AdminReport;
-  onStatus: (reportId: number, status: "reviewing" | "resolved" | "dismissed") => void;
+  onStatus: (
+    reportId: number,
+    status: "reviewing" | "resolved" | "dismissed"
+  ) => void;
   onRefresh: () => void;
 }) {
   const context = trpc.admin.reportContext.useQuery({ reportId: report.id });
   const moderate = trpc.admin.moderateReport.useMutation({
-    onSuccess: () => { onRefresh(); toast.success("Ação de moderação aplicada e registrada"); },
+    onSuccess: () => {
+      onRefresh();
+      toast.success("Ação de moderação aplicada e registrada");
+    },
     onError: error => toast.error(error.message),
   });
   const runAction = (action: "warn" | "remove_content" | "suspend") => {
-    const label = action === "warn" ? "Enviar aviso" : action === "suspend" ? "Suspender por 24 horas e encerrar sessões" : "Remover o conteúdo denunciado";
-    if (!window.confirm(`${label}? Esta ação será registrada na auditoria.`)) return;
-    moderate.mutate({ reportId: report.id, action, ...(action === "suspend" ? { durationHours: 24, reason: `Denúncia #${report.id}` } : {}) });
+    const label =
+      action === "warn"
+        ? "Enviar aviso"
+        : action === "suspend"
+          ? "Suspender por 24 horas e encerrar sessões"
+          : "Remover o conteúdo denunciado";
+    if (!window.confirm(`${label}? Esta ação será registrada na auditoria.`))
+      return;
+    moderate.mutate({
+      reportId: report.id,
+      action,
+      ...(action === "suspend"
+        ? { durationHours: 24, reason: `Denúncia #${report.id}` }
+        : {}),
+    });
   };
   const target = context.data?.target;
   const reporter = context.data?.reporter;
   const content = context.data?.content;
-  return <article className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
-    <div className="flex flex-wrap items-center gap-2"><span className="text-[12px] font-semibold">Denúncia #{report.id}</span><span className="rounded-full border border-amber-200/15 px-2 py-0.5 text-[10px] text-amber-100">{report.reason}</span><span className="ml-auto text-[10px] text-muted-foreground">{report.status} · {new Date(report.createdAt).toLocaleString("pt-BR")}</span></div>
-    <p className="mt-1 text-[11px] text-muted-foreground">{reporter?.name ?? `Denunciante #${report.reporterId}`} → {target?.name ?? `Conta #${report.targetUserId}`} (@{target?.username ?? "—"}){report.conversationId ? ` · conversa #${report.conversationId}` : ""}{report.messageId ? ` · mensagem #${report.messageId}` : ""}{report.storyId ? ` · Story #${report.storyId}` : ""}</p>
-    {content ? <div className="mt-2 rounded-lg border border-cyan-200/10 bg-black/10 p-2"><p className="text-[10px] uppercase text-cyan-100/70">Contexto: {content.type} {content.kind ? `· ${content.kind}` : ""}{content.deleted ? " · já removido" : ""}</p>{content.preview ? <p className="mt-1 whitespace-pre-wrap break-words text-[11px] text-slate-200">{content.preview}</p> : content.type === "story" ? <p className="mt-1 text-[10px] text-muted-foreground">Story de mídia; a chave privada não é exibida.</p> : null}</div> : context.isLoading ? <p className="mt-2 text-[10px] text-muted-foreground">Carregando contexto…</p> : null}
-    {report.details ? <p className="mt-2 whitespace-pre-wrap text-[12px] text-slate-200">Relato: {report.details}</p> : null}
-    <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => onStatus(report.id, "reviewing")} className="h-7 text-[10px]">Em análise</Button><Button size="sm" variant="outline" disabled={moderate.isPending} onClick={() => runAction("warn")} className="h-7 text-[10px]">Avisar usuário</Button>{report.messageId || report.storyId ? <Button size="sm" variant="outline" disabled={moderate.isPending || Boolean(content?.deleted)} onClick={() => runAction("remove_content")} className="h-7 text-[10px] text-rose-200">Remover conteúdo</Button> : null}<Button size="sm" variant="outline" disabled={moderate.isPending} onClick={() => runAction("suspend")} className="h-7 text-[10px] text-rose-200">Suspender 24h</Button><Button size="sm" variant="ghost" onClick={() => onStatus(report.id, "dismissed")} className="h-7 text-[10px]">Descartar</Button></div>
-  </article>;
+  return (
+    <article className="rounded-xl border border-white/8 bg-white/[0.02] p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[12px] font-semibold">Denúncia #{report.id}</span>
+        <span className="rounded-full border border-amber-200/15 px-2 py-0.5 text-[10px] text-amber-100">
+          {report.reason}
+        </span>
+        <span className="ml-auto text-[10px] text-muted-foreground">
+          {report.status} · {new Date(report.createdAt).toLocaleString("pt-BR")}
+        </span>
+      </div>
+      <p className="mt-1 text-[11px] text-muted-foreground">
+        {reporter?.name ?? `Denunciante #${report.reporterId}`} →{" "}
+        {target?.name ?? `Conta #${report.targetUserId}`} (@
+        {target?.username ?? "—"})
+        {report.conversationId ? ` · conversa #${report.conversationId}` : ""}
+        {report.messageId ? ` · mensagem #${report.messageId}` : ""}
+        {report.storyId ? ` · Story #${report.storyId}` : ""}
+      </p>
+      {content ? (
+        <div className="mt-2 rounded-lg border border-cyan-200/10 bg-black/10 p-2">
+          <p className="text-[10px] uppercase text-cyan-100/70">
+            Contexto: {content.type} {content.kind ? `· ${content.kind}` : ""}
+            {content.deleted ? " · já removido" : ""}
+          </p>
+          {content.preview ? (
+            <p className="mt-1 whitespace-pre-wrap break-words text-[11px] text-slate-200">
+              {content.preview}
+            </p>
+          ) : content.type === "story" ? (
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              Story de mídia; a chave privada não é exibida.
+            </p>
+          ) : null}
+        </div>
+      ) : context.isLoading ? (
+        <p className="mt-2 text-[10px] text-muted-foreground">
+          Carregando contexto…
+        </p>
+      ) : null}
+      {report.details ? (
+        <p className="mt-2 whitespace-pre-wrap text-[12px] text-slate-200">
+          Relato: {report.details}
+        </p>
+      ) : null}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => onStatus(report.id, "reviewing")}
+          className="h-7 text-[10px]"
+        >
+          Em análise
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={moderate.isPending}
+          onClick={() => runAction("warn")}
+          className="h-7 text-[10px]"
+        >
+          Avisar usuário
+        </Button>
+        {report.messageId || report.storyId ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={moderate.isPending || Boolean(content?.deleted)}
+            onClick={() => runAction("remove_content")}
+            className="h-7 text-[10px] text-rose-200"
+          >
+            Remover conteúdo
+          </Button>
+        ) : null}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={moderate.isPending}
+          onClick={() => runAction("suspend")}
+          className="h-7 text-[10px] text-rose-200"
+        >
+          Suspender 24h
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => onStatus(report.id, "dismissed")}
+          className="h-7 text-[10px]"
+        >
+          Descartar
+        </Button>
+      </div>
+    </article>
+  );
 }
 
 function MetricCard({

@@ -257,7 +257,7 @@ export default function Admin() {
   ];
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_right,rgba(34,211,238,0.08),transparent_32rem)]">
+    <div className="chat-scroll h-dvh overflow-y-auto bg-[radial-gradient(circle_at_top_right,rgba(34,211,238,0.08),transparent_32rem)]">
       <header className="sticky top-0 z-20 border-b border-cyan-200/10 bg-[#071322]/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
           <BrandMark className="h-8 w-8" />

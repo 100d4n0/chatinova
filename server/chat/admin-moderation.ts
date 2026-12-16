@@ -100,7 +100,7 @@ export async function adminReportMedia(reportId: number) {
     const [story] = await d.select({ attachmentKey: stories.attachmentKey, attachmentMime: stories.attachmentMime, deletedAt: stories.deletedAt })
       .from(stories).where(and(eq(stories.id, report.storyId), eq(stories.userId, report.targetUserId))).limit(1);
     if (!story?.attachmentKey || story.deletedAt) return null;
-    return { type: "story" as const, key: story.attachmentKey, mimeType: story.attachmentMime || "application/octet-stream", fileName: "story" };
+    return { type: "story" as const, key: story.attachmentKey, mimeType: story.attachmentMime || "", fileName: "story" };
   }
   return null;
 }

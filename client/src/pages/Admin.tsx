@@ -1162,17 +1162,19 @@ function AdminReportCard({
             <p className="mt-1 whitespace-pre-wrap break-words text-[11px] text-slate-200">
               {content.preview}
             </p>
-          ) : content.type === "story" ? (
+          ) : content.type === "story" && !content.hasMedia ? (
             <p className="mt-1 text-[10px] text-muted-foreground">
-              Story de mídia; a chave privada não é exibida.
+              Mídia do Story indisponível ou já removida.
             </p>
           ) : null}
           {content.hasMedia && !content.deleted ? (
             <div className="mt-2 overflow-hidden rounded-lg border border-cyan-200/10 bg-[#071322]">
-              {content.mediaMime?.startsWith("image/") ? (
+              {(content.mediaMime?.startsWith("image/") || content.kind === "image") ? (
                 <img src={`/api/admin/reports/${report.id}/media`} alt={`Mídia denunciada na denúncia ${report.id}`} className="max-h-80 w-full object-contain" loading="lazy" />
-              ) : content.mediaMime?.startsWith("video/") ? (
+              ) : content.mediaMime?.startsWith("video/") || content.kind === "video" ? (
                 <video src={`/api/admin/reports/${report.id}/media`} controls preload="metadata" className="max-h-80 w-full bg-black object-contain" />
+              ) : content.mediaMime?.startsWith("audio/") || content.kind === "audio" ? (
+                <audio src={`/api/admin/reports/${report.id}/media`} controls preload="metadata" className="w-full" />
               ) : (
                 <a href={`/api/admin/reports/${report.id}/media`} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 px-3 py-3 text-[11px] text-cyan-100 hover:bg-cyan-300/10">
                   <span className="truncate">Abrir arquivo denunciado{content.mediaName ? ` · ${content.mediaName}` : ""}</span>

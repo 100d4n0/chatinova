@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -16,6 +17,7 @@ import {
   publicAvatarUrl,
   putAttachmentObject,
   putPreviewStoryObject,
+  putStoryMediaObject,
   putPublicAvatarObject,
   safeExtension,
   storyAttachmentKey,
@@ -156,6 +158,38 @@ describe("S3 storage keys and authorization boundaries", () => {
         rm(filePath, { force: true }),
         rm(`${filePath}.mime`, { force: true }),
       ]);
+    }
+  });
+
+  it("stores authenticated production Story uploads through the internal S3 endpoint", async () => {
+    configureS3();
+    process.env.NODE_ENV = "production";
+    const key = storyAttachmentKey(7, "story.png", "image/png");
+    const bytes = Buffer.from("valid test fixture bytes");
+    let requestEndpoint = "";
+    let requestCommand: unknown;
+    const send = vi.spyOn(S3Client.prototype, "send").mockImplementation((async function (
+      this: S3Client,
+      command: unknown,
+    ) {
+      requestCommand = command;
+      const endpoint = await this.config.endpoint();
+      requestEndpoint = `${endpoint.protocol}//${endpoint.hostname}:${endpoint.port}`;
+      return {} as never;
+    }) as never);
+
+    try {
+      await putStoryMediaObject(key, bytes, "image/png");
+      expect(requestEndpoint).toBe("http://minio.internal:9000");
+      expect(requestCommand).toBeInstanceOf(PutObjectCommand);
+      const input = (requestCommand as PutObjectCommand).input;
+      expect(input.Bucket).toBe("nexochat-files");
+      expect(input.Key).toBe(key);
+      expect(input.Body).toEqual(bytes);
+      expect(input.ContentType).toBe("image/png");
+      expect(input.ContentLength).toBe(bytes.length);
+    } finally {
+      send.mockRestore();
     }
   });
 

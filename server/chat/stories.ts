@@ -266,7 +266,7 @@ export async function purgeExpiredStories(): Promise<number> {
   return deletableIds.length;
 }
 
-export async function storyUpload(userId: number, fileName: string, mimeType: string, size: number) {
+export async function storyUpload(userId: number, fileName: string, mimeType: string, size: number, serverUpload = false) {
   const { storyAttachmentKey, presignUpload, MAX_ATTACHMENT_BYTES } = await import("./storage");
   if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_ATTACHMENT_BYTES) {
     throw new Error("Foto ou vídeo pode ter até 25 MB");
@@ -276,6 +276,9 @@ export async function storyUpload(userId: number, fileName: string, mimeType: st
     throw new Error("Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM.");
   }
   const key = storyAttachmentKey(userId, fileName, mime);
+  if (serverUpload) {
+    return { key, mimeType: mime, uploadUrl: "/api/stories/upload", uploadFields: {}, uploadMode: "server" as const };
+  }
   if (process.env.NODE_ENV === "development") {
     return { key, mimeType: mime, uploadUrl: "/api/stories/upload", uploadFields: {}, uploadMode: "local" as const };
   }

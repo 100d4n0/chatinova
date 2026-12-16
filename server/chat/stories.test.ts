@@ -27,6 +27,18 @@ describe("Story upload environment boundary", () => {
     expect(result.key).toMatch(/^private\/stories\/7\//);
   });
 
+  it("uses the authenticated server upload for the web when requested in production", async () => {
+    process.env.NODE_ENV = "production";
+    for (const name of envNames) delete process.env[name];
+
+    const result = await storyUpload(12, "photo.png", "image/png", 128, true);
+
+    expect(result.uploadMode).toBe("server");
+    expect(result.uploadUrl).toBe("/api/stories/upload");
+    expect(result.uploadFields).toEqual({});
+    expect(result.key).toMatch(/^private\/stories\/12\//);
+  });
+
   it("rejects a Story image format the browser viewer does not support", async () => {
     process.env.NODE_ENV = "development";
     await expect(storyUpload(7, "photo.heic", "image/heic", 128)).rejects.toThrow(

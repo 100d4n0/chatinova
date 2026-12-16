@@ -630,10 +630,11 @@ const filesRouter = router({
       fileName: z.string().min(1).max(200),
       mimeType: z.string().min(1).max(120),
       size: z.number().int().positive(),
+      serverUpload: z.boolean().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
       await enforceLimit(`files:story:${ctx.user.id}`, 20, 60_000);
-      return storyUpload(ctx.user.id, input.fileName, input.mimeType, input.size);
+      return storyUpload(ctx.user.id, input.fileName, input.mimeType, input.size, input.serverUpload === true);
     }),
   presign: protectedProcedure
     .input(

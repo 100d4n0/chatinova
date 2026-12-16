@@ -355,6 +355,28 @@ export async function putPreviewStoryObject(key: string, body: Buffer, contentTy
   }
 }
 
+export async function putStoryMediaObject(key: string, body: Buffer, contentType: string): Promise<void> {
+  assertStorageKey(key);
+  if (!key.startsWith("private/stories/")) throw new Error("Chave de Story inválida");
+  if (!Buffer.isBuffer(body) || body.length === 0 || body.length > MAX_ATTACHMENT_BYTES) {
+    throw new Error("Tamanho de mídia de Story inválido");
+  }
+  const mime = normalizeStoryMediaMimeType(contentType);
+  if (!isSupportedStoryMediaMimeType(mime)) throw new Error("Formato de mídia de Story inválido");
+  if (process.env.NODE_ENV === "development") {
+    await putPreviewStoryObject(key, body, mime);
+    return;
+  }
+  const { client, bucket } = s3(true);
+  await client.send(new PutObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    Body: body,
+    ContentLength: body.length,
+    ContentType: mime,
+  }));
+}
+
 function localStoryPath(key: string): string {
   const parts = key.split("/");
   if (

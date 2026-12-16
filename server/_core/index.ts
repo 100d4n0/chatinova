@@ -27,7 +27,7 @@ import {
   presignDownload,
   publicAvatarUrl,
   putAttachmentObject,
-  putPreviewStoryObject,
+  putStoryMediaObject,
   putPublicAvatarObject,
   safeExtension,
 } from "../chat/storage";
@@ -281,49 +281,55 @@ async function startServer() {
     }
   });
 
-  if (process.env.NODE_ENV === "development") {
-    const parseStoryBody = express.raw({ type: ["image/*", "video/*"], limit: MAX_ATTACHMENT_BYTES });
-    app.post("/api/stories/upload", (req, res) => {
+  const parseStoryBody = express.raw({ type: ["image/*", "video/*"], limit: MAX_ATTACHMENT_BYTES });
+  app.post("/api/stories/upload", async (req, res) => {
+    try {
+      const user = await getUserFromRequest(req);
+      if (!user) {
+        res.status(401).json({ error: "Faça login para enviar a mídia do Story" });
+        return;
+      }
+      const key = req.get("x-story-key") ?? "";
+      const keyMatch = /^private\/stories\/(\d+)\/\d+-[a-f0-9]{16}\.[a-z0-9][a-z0-9._-]{0,31}$/i.exec(key);
+      if (!keyMatch || Number(keyMatch[1]) !== user.id) {
+        res.status(403).json({ error: "Chave de Story inválida" });
+        return;
+      }
+      const incomingMime = (req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+      const normalizedMime = normalizeStoryMediaMimeType(incomingMime);
+      if (!isSupportedStoryMediaMimeType(normalizedMime)) {
+        res.status(415).json({ error: "Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM." });
+        return;
+      }
+      const limit = await consume(`files:story-upload:${user.id}`, 15, 60_000);
+      if (!limit.allowed) {
+        res.set("Retry-After", String(limit.retryAfterSec));
+        res.status(429).json({ error: `Muitos envios. Tente novamente em ${limit.retryAfterSec}s.` });
+        return;
+      }
       parseStoryBody(req, res, (parseError) => {
         if (parseError) {
           const tooLarge = (parseError as { type?: string }).type === "entity.too.large";
           res.status(tooLarge ? 413 : 400).json({ error: tooLarge ? "Story pode ter até 25 MB" : "Arquivo inválido" });
           return;
         }
-        void (async () => {
-          const user = await getUserFromRequest(req);
-          if (!user) {
-            res.status(401).json({ error: "Faça login para enviar a mídia do Story" });
-            return;
-          }
-          const key = req.get("x-story-key") ?? "";
-          const keyMatch = /^private\/stories\/(\d+)\/\d+-[a-f0-9]{16}\.[a-z0-9]{1,8}$/i.exec(key);
-          if (!keyMatch || Number(keyMatch[1]) !== user.id) {
-            res.status(403).json({ error: "Chave de Story inválida" });
-            return;
-          }
-          const incomingMime = (req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-          const normalizedMime = normalizeStoryMediaMimeType(incomingMime);
-          if (!isSupportedStoryMediaMimeType(normalizedMime)) {
-            res.status(415).json({ error: "Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM." });
-            return;
-          }
-          if (!Buffer.isBuffer(req.body) || req.body.length === 0 || req.body.length > MAX_ATTACHMENT_BYTES) {
-            res.status(req.body?.length > MAX_ATTACHMENT_BYTES ? 413 : 400).json({ error: "Mídia de Story vazia ou maior que 25 MB" });
-            return;
-          }
-          try {
-            await putPreviewStoryObject(key, req.body, normalizedMime);
-            res.status(201).json({ uploaded: true });
-          } catch {
-            res.status(500).json({ error: "Não foi possível salvar a mídia do Story" });
-          }
-        })().catch(() => {
-          if (!res.headersSent) res.status(500).json({ error: "Não foi possível enviar a mídia do Story" });
+        const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from([]);
+        if (body.length === 0 || body.length > MAX_ATTACHMENT_BYTES) {
+          res.status(body.length > MAX_ATTACHMENT_BYTES ? 413 : 400).json({ error: "Mídia de Story vazia ou maior que 25 MB" });
+          return;
+        }
+        void putStoryMediaObject(key, body, normalizedMime).then(() => {
+          res.status(201).json({ uploaded: true });
+        }).catch((error) => {
+          console.error("[Stories] upload failed:", error);
+          if (!res.headersSent) res.status(500).json({ error: "Não foi possível salvar a mídia do Story" });
         });
       });
-    });
-  }
+    } catch (error) {
+      console.error("[Stories] upload request failed:", error);
+      if (!res.headersSent) res.status(500).json({ error: "Não foi possível enviar a mídia do Story" });
+    }
+  });
 
   app.get("/api/stories/:id/media", async (req, res) => {
     try {

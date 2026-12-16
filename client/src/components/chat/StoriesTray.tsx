@@ -148,9 +148,9 @@ export function StoriesTray() {
       if (file) {
         if (!isSupportedStoryMediaMimeType(file.type)) throw new Error("Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM.");
         if (file.size <= 0 || file.size > MAX_STORY_FILE_BYTES) throw new Error("A foto ou vídeo pode ter até 25 MB.");
-        const signed = await presign.mutateAsync({ fileName: file.name, mimeType: file.type, size: file.size });
+        const signed = await presign.mutateAsync({ fileName: file.name, mimeType: file.type, size: file.size, serverUpload: true });
         let response: Response;
-        if (signed.uploadMode === "local") {
+        if (signed.uploadMode !== "s3") {
           const token = getSessionToken();
           response = await fetch(signed.uploadUrl, {
             method: "POST",
@@ -168,7 +168,14 @@ export function StoriesTray() {
           form.append("file", file);
           response = await fetch(signed.uploadUrl, { method: "POST", body: form });
         }
-        if (!response.ok) throw new Error("Não foi possível enviar a mídia do Story.");
+        if (!response.ok) {
+          let serverMessage = "";
+          try {
+            const result = await response.json() as { error?: unknown };
+            if (typeof result.error === "string") serverMessage = result.error;
+          } catch { /* Keep the user-facing fallback message for non-JSON responses. */ }
+          throw new Error(serverMessage || "Não foi possível enviar a mídia do Story.");
+        }
         attachmentKey = signed.key;
         attachmentMime = signed.mimeType;
       }

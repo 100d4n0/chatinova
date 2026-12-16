@@ -6,6 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { eq } from "drizzle-orm";
 import { messages } from "../../drizzle/schema";
 import { getUserFromRequest } from "../auth/session";
+import { adminReportMedia } from "../chat/admin-moderation";
 import { verifyFileToken } from "../auth/file-token";
 import { consume } from "../auth/rate-limit";
 import { getMembership } from "../chat/permissions";
@@ -398,6 +399,31 @@ async function startServer() {
       const code = (error as { code?: string })?.code;
       const status = code === "FORBIDDEN" ? 403 : code === "NOT_FOUND" || (error as { name?: string })?.name === "NoSuchKey" ? 404 : 502;
       res.status(status).json({ error: status === 403 ? "Sem acesso a este Story" : status === 404 ? "Story não encontrado" : "Não foi possível abrir a mídia do Story" });
+    }
+  });
+
+  app.get("/api/admin/reports/:id/media", async (req, res) => {
+    try {
+      const user = await getUserFromRequest(req);
+      if (!user) { res.status(401).json({ error: "Faça login para abrir a mídia da denúncia" }); return; }
+      if (user.role !== "admin") { res.status(403).json({ error: "Acesso restrito a administradores" }); return; }
+      const reportId = Number(req.params.id);
+      if (!Number.isSafeInteger(reportId) || reportId <= 0) { res.status(400).json({ error: "Denúncia inválida" }); return; }
+      const media = await adminReportMedia(reportId);
+      if (!media) { res.status(404).json({ error: "Mídia não encontrada ou já removida" }); return; }
+      const object = media.type === "story" ? await getStoryMediaObject(media.key, media.mimeType) : await getAttachmentObject(media.key, req.headers.range);
+      const body = object.Body as Readable | undefined;
+      if (!body || typeof body.pipe !== "function") { res.status(404).json({ error: "Mídia não encontrada" }); return; }
+      res.set({ "Cache-Control": "private, no-store", "Accept-Ranges": media.type === "message" ? "bytes" : "none", "Content-Type": media.mimeType || object.ContentType || "application/octet-stream", "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff" });
+      if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
+      const contentRange = (object as { ContentRange?: string }).ContentRange;
+      if (media.type === "message" && contentRange) res.status(206).set("Content-Range", contentRange);
+      body.once("error", error => { console.error("[AdminReportMedia] stream failed:", error); if (!res.headersSent) res.status(502); res.end(); });
+      body.pipe(res);
+    } catch (error) {
+      const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+      console.error("[AdminReportMedia] read failed:", error);
+      res.status(status === 404 ? 404 : 502).json({ error: status === 404 ? "Mídia não encontrada" : "Não foi possível abrir a mídia da denúncia" });
     }
   });
 

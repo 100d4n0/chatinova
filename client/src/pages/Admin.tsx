@@ -1167,6 +1167,20 @@ function AdminReportCard({
               Story de mídia; a chave privada não é exibida.
             </p>
           ) : null}
+          {content.hasMedia && !content.deleted ? (
+            <div className="mt-2 overflow-hidden rounded-lg border border-cyan-200/10 bg-[#071322]">
+              {content.mediaMime?.startsWith("image/") ? (
+                <img src={`/api/admin/reports/${report.id}/media`} alt={`Mídia denunciada na denúncia ${report.id}`} className="max-h-80 w-full object-contain" loading="lazy" />
+              ) : content.mediaMime?.startsWith("video/") ? (
+                <video src={`/api/admin/reports/${report.id}/media`} controls preload="metadata" className="max-h-80 w-full bg-black object-contain" />
+              ) : (
+                <a href={`/api/admin/reports/${report.id}/media`} target="_blank" rel="noreferrer" className="flex items-center justify-between gap-3 px-3 py-3 text-[11px] text-cyan-100 hover:bg-cyan-300/10">
+                  <span className="truncate">Abrir arquivo denunciado{content.mediaName ? ` · ${content.mediaName}` : ""}</span>
+                  <span className="shrink-0 rounded-full border border-cyan-200/20 px-2 py-1 text-[10px]">Abrir</span>
+                </a>
+              )}
+            </div>
+          ) : null}
         </div>
       ) : context.isLoading ? (
         <p className="mt-2 text-[10px] text-muted-foreground">

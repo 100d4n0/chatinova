@@ -69,19 +69,40 @@ export async function adminReportContext(reportId: number) {
   if (!report) throw new Error("Denúncia não encontrada");
   const [target] = await d.select({ name: users.name, username: users.username }).from(users).where(eq(users.id, report.targetUserId)).limit(1);
   const [reporter] = await d.select({ name: users.name, username: users.username }).from(users).where(eq(users.id, report.reporterId)).limit(1);
-  let content: { type: "message" | "story" | "conversation"; preview: string | null; kind?: string; createdAt?: string; deleted: boolean } | null = null;
+  let content: { type: "message" | "story" | "conversation"; preview: string | null; kind?: string; createdAt?: string; deleted: boolean; hasMedia?: boolean; mediaMime?: string | null; mediaName?: string | null } | null = null;
   if (report.messageId) {
-    const [row] = await d.select({ body: messages.body, kind: messages.kind, createdAt: messages.createdAt, deletedAt: messages.deletedAt })
+    const [row] = await d.select({ body: messages.body, kind: messages.kind, attachmentKey: messages.attachmentKey, attachmentMime: messages.attachmentMime, attachmentName: messages.attachmentName, createdAt: messages.createdAt, deletedAt: messages.deletedAt })
       .from(messages).where(and(eq(messages.id, report.messageId), eq(messages.senderId, report.targetUserId))).limit(1);
-    if (row) content = { type: "message", preview: row.body?.slice(0, 1000) ?? null, kind: row.kind, createdAt: row.createdAt.toISOString(), deleted: Boolean(row.deletedAt) };
+    if (row) content = { type: "message", preview: row.body?.slice(0, 1000) ?? null, kind: row.kind, createdAt: row.createdAt.toISOString(), deleted: Boolean(row.deletedAt), hasMedia: Boolean(row.attachmentKey) && !row.deletedAt, mediaMime: row.attachmentMime, mediaName: row.attachmentName };
   } else if (report.storyId) {
-    const [row] = await d.select({ body: stories.body, kind: stories.kind, createdAt: stories.createdAt, deletedAt: stories.deletedAt })
+    const [row] = await d.select({ body: stories.body, kind: stories.kind, attachmentKey: stories.attachmentKey, attachmentMime: stories.attachmentMime, createdAt: stories.createdAt, deletedAt: stories.deletedAt })
       .from(stories).where(and(eq(stories.id, report.storyId), eq(stories.userId, report.targetUserId))).limit(1);
-    if (row) content = { type: "story", preview: row.body?.slice(0, 1000) ?? null, kind: row.kind, createdAt: row.createdAt.toISOString(), deleted: Boolean(row.deletedAt) };
+    if (row) content = { type: "story", preview: row.body?.slice(0, 1000) ?? null, kind: row.kind, createdAt: row.createdAt.toISOString(), deleted: Boolean(row.deletedAt), hasMedia: Boolean(row.attachmentKey) && !row.deletedAt, mediaMime: row.attachmentMime, mediaName: null };
   } else if (report.conversationId) {
     content = { type: "conversation", preview: `Conversa #${report.conversationId}`, deleted: false };
   }
   return { target: target ? { ...target, id: report.targetUserId } : null, reporter: reporter ? { ...reporter, id: report.reporterId } : null, content };
+}
+
+/** Resolves report media only for the authenticated admin HTTP stream. */
+export async function adminReportMedia(reportId: number) {
+  const d = await db();
+  const [report] = await d.select({ targetUserId: abuseReports.targetUserId, messageId: abuseReports.messageId, storyId: abuseReports.storyId })
+    .from(abuseReports).where(eq(abuseReports.id, reportId)).limit(1);
+  if (!report) throw new Error("Denúncia não encontrada");
+  if (report.messageId) {
+    const [message] = await d.select({ attachmentKey: messages.attachmentKey, attachmentMime: messages.attachmentMime, attachmentName: messages.attachmentName, deletedAt: messages.deletedAt })
+      .from(messages).where(and(eq(messages.id, report.messageId), eq(messages.senderId, report.targetUserId))).limit(1);
+    if (!message?.attachmentKey || message.deletedAt) return null;
+    return { type: "message" as const, key: message.attachmentKey, mimeType: message.attachmentMime || "application/octet-stream", fileName: message.attachmentName || "arquivo" };
+  }
+  if (report.storyId) {
+    const [story] = await d.select({ attachmentKey: stories.attachmentKey, attachmentMime: stories.attachmentMime, deletedAt: stories.deletedAt })
+      .from(stories).where(and(eq(stories.id, report.storyId), eq(stories.userId, report.targetUserId))).limit(1);
+    if (!story?.attachmentKey || story.deletedAt) return null;
+    return { type: "story" as const, key: story.attachmentKey, mimeType: story.attachmentMime || "application/octet-stream", fileName: "story" };
+  }
+  return null;
 }
 
 export async function adminModerateReport(actorId: number, reportId: number, action: "warn" | "remove_content" | "suspend", durationHours?: number, reason?: string) {

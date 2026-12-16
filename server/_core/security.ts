@@ -20,6 +20,18 @@ function isHttps(req: Request): boolean {
   return req.headers["x-forwarded-proto"] === "https";
 }
 
+function configuredStorageOrigin(): string | null {
+  const configured = process.env.S3_ENDPOINT?.trim();
+  if (!configured) return null;
+  try {
+    const url = new URL(configured);
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Baseline security headers. The CSP is only sent in production so the Vite
  * dev server (inline refresh script) keeps working.
@@ -39,15 +51,18 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
     // frame must list the parent origin explicitly, e.g. https://*.manus.ai.
     const frameAncestors = process.env.FRAME_ANCESTORS?.trim() || "'self'";
     const connectSrc = process.env.CSP_CONNECT_SRC?.trim() || "'self' https: wss:";
+    const storageOrigin = configuredStorageOrigin();
+    const imgSrc = ["'self'", "data:", "blob:", ...(storageOrigin ? [storageOrigin] : [])].join(" ");
+    const mediaSrc = ["'self'", "blob:", ...(storageOrigin ? [storageOrigin] : [])].join(" ");
     res.setHeader(
       "Content-Security-Policy",
       [
         "default-src 'self'",
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob:",
+        `img-src ${imgSrc}`,
         "font-src 'self' data:",
-        "media-src 'self' blob:",
+        `media-src ${mediaSrc}`,
         `connect-src ${connectSrc}`,
         "worker-src 'self' blob:",
         "manifest-src 'self'",

@@ -1,5 +1,6 @@
 import { trpc } from "@/lib/trpc";
-import { getSessionToken } from "@/lib/session";
+import { getServerOrigin, getSessionToken } from "@/lib/session";
+import { isSupportedStoryMediaMimeType } from "@shared/story-media";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -84,9 +85,14 @@ export function StoriesTray() {
     if (!media.data?.requiresAuth) { setMediaSource(url); return; }
     let cancelled = false;
     let objectUrl: string | undefined;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
     const token = getSessionToken();
-    void fetch(url, {
+    const mediaUrl = url.startsWith("/") ? `${getServerOrigin()}${url}` : url;
+    void fetch(mediaUrl, {
       credentials: "include",
+      cache: "no-store",
+      signal: controller.signal,
       headers: token ? { "x-nexo-token": token } : undefined,
     }).then(response => {
       if (!response.ok) throw new Error("Mídia não autorizada ou indisponível");
@@ -100,6 +106,8 @@ export function StoriesTray() {
     });
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
+      controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [media.data?.url, media.data?.requiresAuth]);
@@ -118,8 +126,7 @@ export function StoriesTray() {
       let attachmentKey: string | undefined;
       let attachmentMime: string | undefined;
       if (file) {
-        if (!file.type.startsWith("image/") && !file.type.startsWith("video/")) throw new Error("Escolha uma foto ou vídeo.");
-        if (file.type === "image/svg+xml") throw new Error("Esse formato de imagem não é permitido.");
+        if (!isSupportedStoryMediaMimeType(file.type)) throw new Error("Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM.");
         if (file.size <= 0 || file.size > MAX_STORY_FILE_BYTES) throw new Error("A foto ou vídeo pode ter até 25 MB.");
         const signed = await presign.mutateAsync({ fileName: file.name, mimeType: file.type, size: file.size });
         let response: Response;
@@ -221,7 +228,7 @@ export function StoriesTray() {
               <button type="button" onClick={() => setActive(null)} aria-label="Fechar Story">✕</button>
             </div>
           </div>
-          {activeStory.kind === "text" ? <p className="whitespace-pre-wrap break-words text-2xl">{activeStory.body}</p> : media.isError ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 1: não foi possível obter o endereço da mídia do Story pela API.</p> : mediaFailed ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 2: o endereço chegou, mas o navegador não conseguiu abrir a imagem.</p> : mediaSource ? activeStory.kind === "video" ? <video src={mediaSource} controls autoPlay playsInline onError={() => setMediaFailed(true)} className="max-h-full max-w-full" /> : <img src={mediaSource} alt="Mídia do Story" onError={() => setMediaFailed(true)} className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-slate-300">Carregando mídia…</p>}
+          {activeStory.kind === "text" ? <p className="whitespace-pre-wrap break-words text-2xl">{activeStory.body}</p> : media.isError ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 1: não foi possível obter o endereço da mídia do Story pela API.</p> : mediaFailed ? <p role="alert" className="max-w-xs text-sm text-red-200">Etapa 2: a mídia não pôde ser carregada. Use JPG, PNG, WebP, GIF, MP4 ou WebM.</p> : mediaSource ? activeStory.kind === "video" ? <video src={mediaSource} controls autoPlay playsInline onError={() => setMediaFailed(true)} className="max-h-full max-w-full" /> : <img src={mediaSource} alt="Mídia do Story" onError={() => setMediaFailed(true)} className="max-h-full max-w-full object-contain" /> : <p className="text-sm text-slate-300">Carregando mídia…</p>}
           {activeStory.body && activeStory.kind !== "text" ? <p className="mt-3 whitespace-pre-wrap">{activeStory.body}</p> : null}
           <p className="absolute bottom-4 text-xs text-slate-400">{storyExpiryLabel(activeStory.expiresAt)}</p>
           {activeGroup.user.isOwn ? <button type="button" onClick={() => remove.mutate({ storyId: activeStory.id })} className="absolute bottom-4 right-4 text-xs text-red-300">Excluir</button> : null}

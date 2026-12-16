@@ -1,13 +1,16 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+import { Readable } from "node:stream";
 import {
   assertStorageKey,
   avatarKey,
   chatAttachmentKey,
   getAttachmentObject,
   getPreviewStoryObject,
+  getStoryMediaObject,
   getPublicAvatarObject,
   MAX_ATTACHMENT_BYTES,
   presignUpload,
@@ -143,7 +146,7 @@ describe("S3 storage keys and authorization boundaries", () => {
     const filePath = join(tmpdir(), "chatinova-preview-stories", "7", basename(key));
     try {
       await putPreviewStoryObject(key, bytes, "image/jpeg");
-      const object = await getPreviewStoryObject(key);
+      const object = await getStoryMediaObject(key, "image/jpeg");
       expect(object.ContentType).toBe("image/jpeg");
       expect(object.ContentLength).toBe(bytes.length);
       if (!object.Body) throw new Error("Story body ausente");
@@ -155,6 +158,41 @@ describe("S3 storage keys and authorization boundaries", () => {
         rm(filePath, { force: true }),
         rm(`${filePath}.mime`, { force: true }),
       ]);
+    }
+  });
+
+  it("streams Story media from the internal S3 endpoint in production", async () => {
+    configureS3();
+    process.env.NODE_ENV = "production";
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+    let requestEndpoint = "";
+    let requestCommand: unknown;
+    const send = vi.spyOn(S3Client.prototype, "send").mockImplementation((async function (
+      this: S3Client,
+      command: unknown,
+    ) {
+      requestCommand = command;
+      const endpoint = await this.config.endpoint();
+      requestEndpoint = `${endpoint.protocol}//${endpoint.hostname}:${endpoint.port}`;
+      return {
+        Body: Readable.from(bytes),
+        ContentType: "image/jpeg",
+        ContentLength: bytes.length,
+      };
+    }) as never);
+
+    try {
+      const object = await getStoryMediaObject("private/stories/7/1234567890123-0123456789abcdef.jpg", "image/jpeg");
+      expect(requestEndpoint).toBe("http://minio.internal:9000");
+      expect(requestCommand).toBeInstanceOf(GetObjectCommand);
+      expect(object.ContentType).toBe("image/jpeg");
+      expect(object.ContentLength).toBe(bytes.length);
+      if (!object.Body) throw new Error("Story body ausente");
+      const chunks: Buffer[] = [];
+      for await (const chunk of object.Body) chunks.push(Buffer.from(chunk));
+      expect(Buffer.concat(chunks)).toEqual(bytes);
+    } finally {
+      send.mockRestore();
     }
   });
 

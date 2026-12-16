@@ -7,6 +7,7 @@ import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } fro
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { audioFileExtension, normalizeAudioMimeType } from "../../shared/audio";
+import { isSupportedStoryMediaMimeType, normalizeStoryMediaMimeType } from "../../shared/story-media";
 import { getAppOrigin } from "../_core/appOrigin";
 
 export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
@@ -301,8 +302,8 @@ export async function getPreviewStoryObject(key: string) {
       readFile(filePath),
       readFile(`${filePath}.mime`, "utf8"),
     ]);
-    const mime = contentType.trim().toLowerCase();
-    if (!isStoryMime(mime) || mime === "image/svg+xml" || body.length > MAX_ATTACHMENT_BYTES) {
+    const mime = normalizeStoryMediaMimeType(contentType);
+    if (!isSupportedStoryMediaMimeType(mime) || body.length > MAX_ATTACHMENT_BYTES) {
       throw new Error("Mídia de Story inválida");
     }
     return { Body: Readable.from(body), ContentType: mime, ContentLength: body.length };
@@ -317,6 +318,23 @@ export async function getPreviewStoryObject(key: string) {
   }
 }
 
+/** Reads private Story media server-side so the browser never needs direct S3 access. */
+export async function getStoryMediaObject(key: string, fallbackMimeType?: string) {
+  assertStorageKey(key);
+  if (!key.startsWith("private/stories/")) throw new Error("Chave de Story inválida");
+  if (process.env.NODE_ENV === "development") return getPreviewStoryObject(key);
+
+  const { client, bucket } = s3(true);
+  const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  const mime = normalizeStoryMediaMimeType(fallbackMimeType || object.ContentType || "");
+  return {
+    Body: object.Body as Readable | undefined,
+    ContentType: mime || undefined,
+    ContentLength: object.ContentLength,
+    $metadata: object.$metadata,
+  };
+}
+
 export async function putPreviewStoryObject(key: string, body: Buffer, contentType: string): Promise<void> {
   assertStorageKey(key);
   if (process.env.NODE_ENV !== "development") throw new Error("Storage local de Stories disponível somente em development");
@@ -324,8 +342,8 @@ export async function putPreviewStoryObject(key: string, body: Buffer, contentTy
   if (!Buffer.isBuffer(body) || body.length === 0 || body.length > MAX_ATTACHMENT_BYTES) {
     throw new Error("Tamanho de mídia de Story inválido");
   }
-  const mime = contentType.toLowerCase();
-  if (!isStoryMime(mime) || mime === "image/svg+xml") throw new Error("Formato de mídia de Story inválido");
+  const mime = normalizeStoryMediaMimeType(contentType);
+  if (!isSupportedStoryMediaMimeType(mime)) throw new Error("Formato de mídia de Story inválido");
   const filePath = localStoryPath(key);
   await mkdir(join(PREVIEW_STORY_DIR, key.split("/")[2]), { recursive: true, mode: 0o700 });
   try {
@@ -335,10 +353,6 @@ export async function putPreviewStoryObject(key: string, body: Buffer, contentTy
     await Promise.all([rm(filePath, { force: true }), rm(`${filePath}.mime`, { force: true })]);
     throw error;
   }
-}
-
-function isStoryMime(mime: string): boolean {
-  return mime.length <= 120 && (mime.startsWith("image/") || mime.startsWith("video/"));
 }
 
 function localStoryPath(key: string): string {

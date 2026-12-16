@@ -1,10 +1,11 @@
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { isSupportedStoryMediaMimeType, normalizeStoryMediaMimeType } from "../../shared/story-media";
 import { stories, storyViews, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { fail } from "../_core/errors";
 import { displayNameForViewer, findDirectContactIds } from "./privacy";
 import { isBlockedBetween, listBlockedUserIds } from "./safety";
-import { deletePrivateObject, presignDownload } from "./storage";
+import { deletePrivateObject } from "./storage";
 
 const STORY_MEDIA_PREFIX = "private/stories/";
 const STORY_URL_GRACE_MS = 5 * 60 * 1000;
@@ -130,7 +131,7 @@ export async function createStory(
 ) {
   const body = input.body?.trim() || null;
   const key = input.attachmentKey || null;
-  const mime = input.attachmentMime?.toLowerCase() || null;
+  const mime = input.attachmentMime ? normalizeStoryMediaMimeType(input.attachmentMime) : null;
   const durationHours = resolveStoryDurationHours(input.durationHours);
   if (!body && !key) throw new Error("Escreva um texto ou escolha uma foto/vídeo");
   if (body && body.length > 500) throw new Error("O texto do Story pode ter até 500 caracteres");
@@ -140,10 +141,9 @@ export async function createStory(
     if (key.length > 512 || !key.startsWith(`${STORY_MEDIA_PREFIX}${userId}/`)) {
       throw new Error("Arquivo de Story inválido");
     }
-    if (!mime || (!mime.startsWith("image/") && !mime.startsWith("video/"))) {
-      throw new Error("Stories aceitam apenas fotos e vídeos");
+    if (!mime || !isSupportedStoryMediaMimeType(mime)) {
+      throw new Error("Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM.");
     }
-    if (mime === "image/svg+xml") throw new Error("Esse formato de imagem não é permitido");
     kind = mime.startsWith("video/") ? "video" : "image";
   }
 
@@ -199,13 +199,10 @@ export async function storyMediaUrl(viewerId: number, storyId: number) {
   const media = await getStoryMediaForUser(viewerId, storyId);
   const remainingSeconds = Math.floor((media.expiresAt.getTime() - Date.now()) / 1000);
   if (remainingSeconds < 1) fail("Story expirado", "NOT_FOUND");
-  if (process.env.NODE_ENV === "development") {
-    return { url: `/api/stories/${storyId}/media`, mimeType: media.mimeType, requiresAuth: true };
-  }
   return {
-    url: await presignDownload(media.key, Math.min(300, remainingSeconds)),
+    url: `/api/stories/${storyId}/media`,
     mimeType: media.mimeType,
-    requiresAuth: false,
+    requiresAuth: true,
   };
 }
 
@@ -272,9 +269,9 @@ export async function storyUpload(userId: number, fileName: string, mimeType: st
   if (!Number.isSafeInteger(size) || size <= 0 || size > MAX_ATTACHMENT_BYTES) {
     throw new Error("Foto ou vídeo pode ter até 25 MB");
   }
-  const mime = mimeType.toLowerCase();
-  if ((!mime.startsWith("image/") && !mime.startsWith("video/")) || mime === "image/svg+xml") {
-    throw new Error("Stories aceitam apenas fotos e vídeos");
+  const mime = normalizeStoryMediaMimeType(mimeType);
+  if (!isSupportedStoryMediaMimeType(mime)) {
+    throw new Error("Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM.");
   }
   const key = storyAttachmentKey(userId, fileName, mime);
   if (process.env.NODE_ENV === "development") {

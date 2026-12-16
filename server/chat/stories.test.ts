@@ -27,6 +27,13 @@ describe("Story upload environment boundary", () => {
     expect(result.key).toMatch(/^private\/stories\/7\//);
   });
 
+  it("rejects a Story image format the browser viewer does not support", async () => {
+    process.env.NODE_ENV = "development";
+    await expect(storyUpload(7, "photo.heic", "image/heic", 128)).rejects.toThrow(
+      "Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM."
+    );
+  });
+
   it("continues to use a signed S3 upload outside development", async () => {
     process.env.NODE_ENV = "production";
     process.env.S3_ENDPOINT = "https://storage.example.test";

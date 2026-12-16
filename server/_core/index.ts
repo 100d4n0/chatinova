@@ -18,7 +18,7 @@ import {
   avatarKey,
   chatAttachmentKey,
   getAttachmentObject,
-  getPreviewStoryObject,
+  getStoryMediaObject,
   getPublicAvatarObject,
   isAllowedMime,
   looksLikeImageBuffer,
@@ -37,6 +37,7 @@ import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { isSupportedStoryMediaMimeType, normalizeStoryMediaMimeType } from "../../shared/story-media";
 
 async function startServer() {
   const app = express();
@@ -302,17 +303,17 @@ async function startServer() {
             return;
           }
           const incomingMime = (req.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
-          if ((!incomingMime.startsWith("image/") && !incomingMime.startsWith("video/")) || incomingMime === "image/svg+xml") {
-            res.status(415).json({ error: "Stories aceitam apenas fotos e vídeos" });
+          const normalizedMime = normalizeStoryMediaMimeType(incomingMime);
+          if (!isSupportedStoryMediaMimeType(normalizedMime)) {
+            res.status(415).json({ error: "Formato não suportado. Use JPG, PNG, WebP, GIF, MP4 ou WebM." });
             return;
           }
           if (!Buffer.isBuffer(req.body) || req.body.length === 0 || req.body.length > MAX_ATTACHMENT_BYTES) {
             res.status(req.body?.length > MAX_ATTACHMENT_BYTES ? 413 : 400).json({ error: "Mídia de Story vazia ou maior que 25 MB" });
             return;
           }
-          const mime = incomingMime === "image/jpg" ? "image/jpeg" : incomingMime;
           try {
-            await putPreviewStoryObject(key, req.body, mime);
+            await putPreviewStoryObject(key, req.body, normalizedMime);
             res.status(201).json({ uploaded: true });
           } catch {
             res.status(500).json({ error: "Não foi possível salvar a mídia do Story" });
@@ -322,42 +323,48 @@ async function startServer() {
         });
       });
     });
-
-    app.get("/api/stories/:id/media", async (req, res) => {
-      try {
-        const user = await getUserFromRequest(req);
-        if (!user) {
-          res.status(401).json({ error: "Faça login para abrir a mídia do Story" });
-          return;
-        }
-        const storyId = Number(req.params.id);
-        if (!Number.isSafeInteger(storyId) || storyId <= 0) {
-          res.status(400).json({ error: "Story inválido" });
-          return;
-        }
-        const media = await getStoryMediaForUser(user.id, storyId);
-        const object = await getPreviewStoryObject(media.key);
-        const body = object.Body as Readable | undefined;
-        if (!body || typeof body.pipe !== "function" || !object.ContentType) {
-          res.status(404).send("Not Found");
-          return;
-        }
-        res.set("Content-Type", object.ContentType);
-        res.set("Cache-Control", "private, no-store");
-        res.set("X-Content-Type-Options", "nosniff");
-        if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
-        body.once("error", () => {
-          if (!res.headersSent) res.status(502);
-          res.end();
-        });
-        body.pipe(res);
-      } catch (error) {
-        const code = (error as { code?: string })?.code;
-        const status = code === "FORBIDDEN" ? 403 : code === "NOT_FOUND" || (error as { name?: string })?.name === "NoSuchKey" ? 404 : 502;
-        res.status(status).json({ error: status === 403 ? "Sem acesso a este Story" : status === 404 ? "Story não encontrado" : "Não foi possível abrir a mídia do Story" });
-      }
-    });
   }
+
+  app.get("/api/stories/:id/media", async (req, res) => {
+    try {
+      const user = await getUserFromRequest(req);
+      if (!user) {
+        res.status(401).json({ error: "Faça login para abrir a mídia do Story" });
+        return;
+      }
+      const storyId = Number(req.params.id);
+      if (!Number.isSafeInteger(storyId) || storyId <= 0) {
+        res.status(400).json({ error: "Story inválido" });
+        return;
+      }
+      const media = await getStoryMediaForUser(user.id, storyId);
+      const object = await getStoryMediaObject(media.key, media.mimeType ?? undefined);
+      const body = object.Body as Readable | undefined;
+      const contentType = normalizeStoryMediaMimeType(media.mimeType || object.ContentType || "");
+      if (!body || typeof body.pipe !== "function") {
+        res.status(404).send("Story não encontrado");
+        return;
+      }
+      if (!isSupportedStoryMediaMimeType(contentType)) {
+        body.destroy();
+        res.status(415).send("Formato de Story não suportado");
+        return;
+      }
+      res.set("Content-Type", contentType);
+      res.set("Cache-Control", "private, no-store");
+      res.set("X-Content-Type-Options", "nosniff");
+      if (object.ContentLength !== undefined) res.set("Content-Length", String(object.ContentLength));
+      body.once("error", () => {
+        if (!res.headersSent) res.status(502);
+        res.end();
+      });
+      body.pipe(res);
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      const status = code === "FORBIDDEN" ? 403 : code === "NOT_FOUND" || (error as { name?: string })?.name === "NoSuchKey" ? 404 : 502;
+      res.status(status).json({ error: status === 403 ? "Sem acesso a este Story" : status === 404 ? "Story não encontrado" : "Não foi possível abrir a mídia do Story" });
+    }
+  });
 
   // Private attachments stream directly (including Range requests) after
   // current-session authentication or verification of a short-lived file token.

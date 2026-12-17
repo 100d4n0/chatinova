@@ -330,22 +330,20 @@ export default function ContactsScreen() {
                 </View>
                 <Text style={{ color: colors.cyan, fontWeight: "700", fontSize: 12 }}>Abrir</Text>
               </Pressable>
-              {(callHistory[String(item.id)] ?? []).length > 0 ? (
-                <View style={{ borderTopWidth: 1, borderTopColor: "#193553", paddingHorizontal: 14, paddingVertical: 9 }}>
-                  <Text style={{ color: colors.muted, fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 6 }}>Histórico de ligações</Text>
-                  {callHistory[String(item.id)].map(call => {
-                    const missed = call.status === "ringing" || call.status === "missed";
-                    const result = missed ? "Não atendida" : call.status === "declined" ? "Recusada" : "Encerrada";
-                    return (
-                      <View key={call.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 3 }}>
-                        <Text style={{ color: missed ? "#FDA4AF" : colors.cyan, fontSize: 13, width: 23 }}>{call.direction === "incoming" ? "↙" : "↗"}</Text>
-                        <Text style={{ color: colors.text, fontSize: 11, flex: 1 }}>{call.mode === "video" ? "Vídeo" : "Áudio"} · {result}</Text>
-                        <Text style={{ color: colors.muted, fontSize: 10 }}>{new Date(call.createdAt).toLocaleDateString("pt-BR")}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
-              ) : null}
+              <View style={{ borderTopWidth: 1, borderTopColor: "#193553", paddingHorizontal: 14, paddingVertical: 9 }}>
+                <Text style={{ color: colors.muted, fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 6 }}>Histórico de ligações</Text>
+                {(callHistory[String(item.id)] ?? []).length > 0 ? callHistory[String(item.id)].map(call => {
+                  const missed = call.status === "ringing" || call.status === "missed";
+                  const result = missed ? "Não atendida" : call.status === "declined" ? "Recusada" : "Encerrada";
+                  return (
+                    <View key={call.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 3 }}>
+                      <Text style={{ color: missed ? "#FDA4AF" : colors.cyan, fontSize: 13, width: 23 }}>{call.direction === "incoming" ? "↙" : "↗"}</Text>
+                      <Text style={{ color: colors.text, fontSize: 11, flex: 1 }}>{call.mode === "video" ? "Vídeo" : "Áudio"} · {result}</Text>
+                      <Text style={{ color: colors.muted, fontSize: 10 }}>{new Date(call.createdAt).toLocaleDateString("pt-BR")}</Text>
+                    </View>
+                  );
+                }) : <Text style={{ color: colors.muted, fontSize: 11 }}>Nenhuma ligação registrada com este contato.</Text>}
+              </View>
             </View>
           );
         }}

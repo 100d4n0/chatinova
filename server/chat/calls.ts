@@ -70,6 +70,31 @@ export async function getActiveCall(userId: number) {
   };
 }
 
+export async function getAllCallHistory(userId: number, limit = 100) {
+  const d = await db();
+  const rows = await d
+    .select()
+    .from(calls)
+    .where(or(eq(calls.callerId, userId), eq(calls.calleeId, userId)))
+    .orderBy(desc(calls.createdAt))
+    .limit(Math.min(Math.max(limit, 1), 200));
+  const peerIds = [...new Set(rows.map(call => call.callerId === userId ? call.calleeId : call.callerId))];
+  const peers = peerIds.length
+    ? await d.select({ id: users.id, name: users.name, username: users.username, avatarUrl: users.avatarUrl }).from(users).where(or(...peerIds.map(id => eq(users.id, id))))
+    : [];
+  const peerById = new Map(peers.map(peer => [peer.id, peer]));
+  return rows.map(call => ({
+    id: call.id,
+    conversationId: call.conversationId,
+    mode: call.mode,
+    status: call.status,
+    direction: call.callerId === userId ? "outgoing" as const : "incoming" as const,
+    createdAt: call.createdAt,
+    updatedAt: call.updatedAt,
+    peer: peerById.get(call.callerId === userId ? call.calleeId : call.callerId) ?? null,
+  }));
+}
+
 export async function getCallHistory(userId: number, conversationId: number, limit = 30) {
   const d = await db();
   const [membership] = await d

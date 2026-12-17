@@ -15,6 +15,7 @@ import {
   getActiveCall,
   getCallState,
   getCallHistory,
+  getAllCallHistory,
   startCall,
   touchCall,
 } from "./chat/calls";
@@ -177,6 +178,9 @@ const chatRouter = router({
   callHistory: protectedProcedure
     .input(z.object({ conversationId: z.number().int().positive(), limit: z.number().int().min(1).max(100).default(30) }))
     .query(({ input, ctx }) => getCallHistory(ctx.user.id, input.conversationId, input.limit)),
+  callHistoryAll: protectedProcedure
+    .input(z.object({ limit: z.number().int().min(1).max(200).default(100) }))
+    .query(({ input, ctx }) => getAllCallHistory(ctx.user.id, input.limit)),
 
   callAccept: protectedProcedure
     .input(z.object({ callId: z.string().min(1).max(32) }))

@@ -15,6 +15,7 @@ import {
   ProfileDialog,
 } from "@/components/chat/Dialogs";
 import { MobileNav, SideRail } from "@/components/chat/SideRail";
+import { CallHistoryDialog } from "@/components/chat/CallHistoryDialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -43,6 +44,7 @@ export default function Chat() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [contactsOpen, setContactsOpen] = useState(false);
+  const [callsOpen, setCallsOpen] = useState(false);
   const [createMode, setCreateMode] = useState<"group" | "channel" | null>(null);
   const [joinOpen, setJoinOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -450,6 +452,7 @@ export default function Chat() {
         unreadTotal={unreadQuery.data ?? 0}
         notifications={notificationsQuery.data}
         onOpenContacts={() => setContactsOpen(true)}
+        onOpenCalls={() => setCallsOpen(true)}
         onOpenProfile={() => setProfileOpen(true)}
         onOpenNotifications={() => setNotificationsOpen(true)}
         onMarkNotificationsRead={() => {
@@ -724,11 +727,17 @@ export default function Chat() {
           unreadTotal={unreadQuery.data ?? 0}
           notificationCount={notificationCount}
           onOpenContacts={() => setContactsOpen(true)}
+          onOpenCalls={() => setCallsOpen(true)}
           onOpenNotifications={() => setNotificationsOpen(true)}
           onOpenProfile={() => setProfileOpen(true)}
         />
       ) : null}
 
+      <CallHistoryDialog
+        open={callsOpen}
+        onOpenChange={setCallsOpen}
+        onOpenConversation={openConversation}
+      />
       <ContactsDialog
         open={contactsOpen}
         onOpenChange={setContactsOpen}

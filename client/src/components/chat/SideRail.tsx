@@ -4,7 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Account, NotificationItem } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { formatListTime } from "@/lib/format";
-import { Bell, BellRing, LayoutDashboard, MessageSquare, Settings2, User, Users } from "lucide-react";
+import { Bell, BellRing, LayoutDashboard, MessageSquare, Phone, Settings2, User, Users } from "lucide-react";
 import { Link } from "wouter";
 
 type SideRailProps = {
@@ -12,6 +12,7 @@ type SideRailProps = {
   unreadTotal: number;
   notifications: { unread: number; items: NotificationItem[] } | undefined;
   onOpenContacts: () => void;
+  onOpenCalls: () => void;
   onOpenProfile: () => void;
   onOpenNotifications: () => void;
   onMarkNotificationsRead: () => void;
@@ -23,6 +24,7 @@ export function SideRail({
   unreadTotal,
   notifications,
   onOpenContacts,
+  onOpenCalls,
   onOpenProfile,
   onMarkNotificationsRead,
   onOpenConversation,
@@ -58,6 +60,17 @@ export function SideRail({
           title="Contatos"
         >
           <Users className="h-5 w-5" />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onOpenCalls}
+          className="h-10 w-10 rounded-xl text-muted-foreground hover:bg-white/5 hover:text-cyan-200"
+          aria-label="Ligações"
+          title="Ligações"
+        >
+          <Phone className="h-5 w-5" />
         </Button>
 
         <Popover>
@@ -148,11 +161,12 @@ type MobileNavProps = {
   notificationCount: number;
   chatOpen?: boolean;
   onOpenContacts: () => void;
+  onOpenCalls: () => void;
   onOpenNotifications: () => void;
   onOpenProfile: () => void;
 };
 
-export function MobileNav({ account, unreadTotal, notificationCount, chatOpen, onOpenContacts, onOpenNotifications, onOpenProfile }: MobileNavProps) {
+export function MobileNav({ account, unreadTotal, notificationCount, chatOpen, onOpenContacts, onOpenCalls, onOpenNotifications, onOpenProfile }: MobileNavProps) {
   return (
     <nav className={cn("fixed inset-x-0 bottom-0 z-30 items-center justify-around border-t border-cyan-200/10 bg-[#07182b]/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur lg:hidden", chatOpen ? "hidden" : "flex")}>
       <button type="button" className="flex flex-col items-center gap-0.5 px-4 py-1.5 text-cyan-200" aria-label="Conversas">
@@ -174,6 +188,15 @@ export function MobileNav({ account, unreadTotal, notificationCount, chatOpen, o
         title="Contatos"
       >
         <Users className="h-5 w-5" />
+      </button>
+      <button
+        type="button"
+        onClick={onOpenCalls}
+        className="flex flex-col items-center gap-0.5 px-3 py-1.5 text-muted-foreground"
+        aria-label="Ligações"
+      >
+        <Phone className="h-5 w-5" />
+        <span className="text-[9.5px]">Ligações</span>
       </button>
       <button
         type="button"

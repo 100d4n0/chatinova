@@ -824,7 +824,11 @@ export function ProfileDialog({
           <AccountOption icon={Keyboard} title="Atalhos do teclado" subtitle="Ações rápidas" active={accountSection === "shortcuts"} onClick={() => { setAccountSection("shortcuts"); toast.info("Os atalhos serão adicionados nesta seção."); }} />
         </div>
 
-        {accountSection === "profile" ? <div className="space-y-2.5">
+        {accountSection === "profile" ? <section className="space-y-2.5 rounded-2xl border border-cyan-200/10 bg-white/[0.02] p-3">
+          <div className="mb-1">
+            <h3 className="text-[13px] font-semibold text-slate-100">Perfil</h3>
+            <p className="mt-0.5 text-[10.5px] text-muted-foreground">Essas informações aparecem para seus contatos no Chatinova.</p>
+          </div>
           <div>
             <label
               className="text-[11px] uppercase tracking-wider text-muted-foreground"
@@ -840,6 +844,16 @@ export function ProfileDialog({
               maxLength={80}
               className="mt-1 h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[13px]"
             />
+          </div>
+          <div>
+            <label className="text-[11px] uppercase tracking-wider text-muted-foreground" htmlFor="profile-phone">Número de telefone</label>
+            <Input
+              id="profile-phone"
+              value={account.phone ?? "Não informado"}
+              readOnly
+              className="mt-1 h-9 border-cyan-200/10 bg-black/10 text-[13px] text-muted-foreground"
+            />
+            <p className="mt-1 text-[10.5px] leading-relaxed text-muted-foreground">O número é usado para entrar na conta e não pode ser alterado nesta tela.</p>
           </div>
           <div>
             <label
@@ -934,7 +948,7 @@ export function ProfileDialog({
               {logoutOthers.isPending ? "Encerrando…" : "Encerrar outras sessões"}
             </Button>
           </div>
-        </div> : null}
+        </section> : null}
 
         <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
           <Button

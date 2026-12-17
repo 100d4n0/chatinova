@@ -325,7 +325,8 @@ export function Composer({
             onTyping();
           }}
           onKeyDown={event => {
-            if (event.key === "Enter" && !event.shiftKey) {
+            const enterToSend = window.localStorage.getItem("nexo.enterToSend") !== "false";
+            if (event.key === "Enter" && !event.shiftKey && enterToSend) {
               event.preventDefault();
               void submit();
             }

@@ -20,7 +20,7 @@ import type {
   PublicUser,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { Bell, Check, CircleUserRound, Copy, Download, KeyRound, Keyboard, Loader2, LockKeyhole, MessageSquareText, Search, Upload, Users, X } from "lucide-react";
+import { Bell, Check, CircleUserRound, Copy, Download, KeyRound, Keyboard, Loader2, LockKeyhole, MessageSquareText, Search, Upload, Users, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { toast } from "sonner";
 
@@ -615,6 +615,23 @@ export function AddMembersDialog({
   );
 }
 
+function readLocalBoolean(key: string, fallback: boolean): boolean {
+  try {
+    const value = window.localStorage.getItem(key);
+    return value === null ? fallback : value === "true";
+  } catch {
+    return fallback;
+  }
+}
+
+function writeLocalBoolean(key: string, value: boolean): void {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // Preferência opcional; a aplicação continua funcionando sem armazenamento local.
+  }
+}
+
 function AccountOption({
   icon: Icon,
   title,
@@ -672,6 +689,10 @@ export function ProfileDialog({
   );
   const [uploading, setUploading] = useState(false);
   const [accountSection, setAccountSection] = useState<"profile" | "account" | "privacy" | "conversations" | "notifications" | "payments" | "shortcuts">("profile");
+  const [enterToSend, setEnterToSend] = useState(() => readLocalBoolean("nexo.enterToSend", true));
+  const [desktopNotifications, setDesktopNotifications] = useState(() => readLocalBoolean("nexo.desktopNotifications", true));
+  const [notificationSound, setNotificationSound] = useState(() => readLocalBoolean("nexo.notificationSound", true));
+  const [notificationPermission, setNotificationPermission] = useState(() => typeof Notification === "undefined" ? "unsupported" : Notification.permission);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const update = trpc.auth.updateProfile.useMutation({
     onSuccess: () => {
@@ -818,8 +839,8 @@ export function ProfileDialog({
           <AccountOption icon={CircleUserRound} title="Perfil" subtitle="Nome, foto do perfil, nome de usuário" active={accountSection === "profile"} onClick={() => setAccountSection("profile")} />
           <AccountOption icon={KeyRound} title="Conta" subtitle="Notificações de segurança, dados da conta" active={accountSection === "account"} onClick={() => setAccountSection("account")} />
           <AccountOption icon={LockKeyhole} title="Privacidade" subtitle="Contatos bloqueados, mensagens temporárias" active={accountSection === "privacy"} onClick={() => setAccountSection("privacy")} />
-          <AccountOption icon={MessageSquareText} title="Conversas" subtitle="Tema, papel de parede, configurações de conversas" active={accountSection === "conversations"} onClick={() => { setAccountSection("conversations"); toast.info("As opções de conversas serão adicionadas nesta seção."); }} />
-          <AccountOption icon={Bell} title="Notificações" subtitle="Mensagens, grupos, ligações, sons" active={accountSection === "notifications"} onClick={() => { setAccountSection("notifications"); toast.info("As opções de notificações serão adicionadas nesta seção."); }} />
+          <AccountOption icon={MessageSquareText} title="Conversas" subtitle="Configurações de envio e conversas" active={accountSection === "conversations"} onClick={() => setAccountSection("conversations")} />
+          <AccountOption icon={Bell} title="Notificações" subtitle="Mensagens, alertas e sons" active={accountSection === "notifications"} onClick={() => setAccountSection("notifications")} />
           <AccountOption icon={KeyRound} title="Pagamentos" subtitle="Transações e informações de pagamento" active={accountSection === "payments"} onClick={() => { setAccountSection("payments"); toast.info("Pagamentos ainda não estão disponíveis no Chatinova."); }} />
           <AccountOption icon={Keyboard} title="Atalhos do teclado" subtitle="Ações rápidas" active={accountSection === "shortcuts"} onClick={() => { setAccountSection("shortcuts"); toast.info("Os atalhos serão adicionados nesta seção."); }} />
         </div>
@@ -904,6 +925,20 @@ export function ProfileDialog({
           <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] p-3"><div className="min-w-0"><p className="text-[12.5px] font-medium">Ocultar meu telefone</p><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Quem não tem conversa direta verá “Pessoa do Chatinova” quando o telefone for seu nome.</p></div><Switch checked={hidePhoneFromNonContacts} onCheckedChange={setHidePhoneFromNonContacts} aria-label="Ocultar telefone de quem não tem conversa direta" /></div>
           <div className="rounded-xl border border-white/8 bg-black/10 p-3"><p className="text-[12.5px] font-medium">Mensagens temporárias</p><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Essa configuração é definida por conversa e pode ser alterada no perfil de cada conversa.</p></div>
           <div className="rounded-xl border border-white/8 bg-black/10 p-3"><p className="text-[12.5px] font-medium">Contatos bloqueados</p><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">O bloqueio já pode ser gerenciado dentro do perfil de cada conversa. Uma lista geral será adicionada depois.</p></div>
+        </section> : null}
+
+        {accountSection === "conversations" ? <section className="space-y-3 rounded-2xl border border-cyan-200/10 bg-white/[0.02] p-3">
+          <div><h3 className="text-[13px] font-semibold">Conversas</h3><p className="mt-0.5 text-[10.5px] text-muted-foreground">Preferências aplicadas neste navegador.</p></div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] p-3"><div><p className="text-[12.5px] font-medium">Enviar com Enter</p><p className="mt-1 text-[11px] text-muted-foreground">Enter envia a mensagem; Shift + Enter cria uma nova linha.</p></div><Switch checked={enterToSend} onCheckedChange={value => { setEnterToSend(value); writeLocalBoolean("nexo.enterToSend", value); }} aria-label="Enviar mensagens com Enter" /></div>
+          <div className="rounded-xl border border-white/8 bg-black/10 p-3"><p className="text-[12.5px] font-medium">Mensagens temporárias</p><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">O tempo é configurado por conversa no perfil da conversa e já é aplicado ao envio de novas mensagens.</p></div>
+        </section> : null}
+
+        {accountSection === "notifications" ? <section className="space-y-3 rounded-2xl border border-cyan-200/10 bg-white/[0.02] p-3">
+          <div><h3 className="text-[13px] font-semibold">Notificações</h3><p className="mt-0.5 text-[10.5px] text-muted-foreground">Controles reais para este navegador.</p></div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] p-3"><div><p className="text-[12.5px] font-medium">Notificações na área de trabalho</p><p className="mt-1 text-[11px] text-muted-foreground">Receba um alerta quando chegar mensagem com o Chatinova em segundo plano.</p></div><Switch checked={desktopNotifications} onCheckedChange={value => { setDesktopNotifications(value); writeLocalBoolean("nexo.desktopNotifications", value); if (value && typeof Notification !== "undefined" && Notification.permission === "default") void Notification.requestPermission().then(setNotificationPermission); }} aria-label="Ativar notificações na área de trabalho" /></div>
+          <div className="flex items-center gap-2 rounded-xl border border-white/8 bg-black/10 p-3"><Bell className="h-4 w-4 text-cyan-300" /><span className="flex-1 text-[11px] text-muted-foreground">Permissão do navegador: <strong className="text-slate-200">{notificationPermission === "granted" ? "permitida" : notificationPermission === "denied" ? "bloqueada no navegador" : notificationPermission === "unsupported" ? "não disponível" : "não solicitada"}</strong></span>{notificationPermission === "default" ? <Button type="button" variant="outline" className="h-8 text-[11px]" onClick={() => void Notification.requestPermission().then(setNotificationPermission)}>Permitir</Button> : null}</div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] p-3"><div><p className="text-[12.5px] font-medium">Som de novas mensagens</p><p className="mt-1 text-[11px] text-muted-foreground">Reproduz um aviso sonoro quando uma mensagem chega em segundo plano.</p></div><Switch checked={notificationSound} onCheckedChange={value => { setNotificationSound(value); writeLocalBoolean("nexo.notificationSound", value); }} aria-label="Ativar som de novas mensagens" /></div>
+          <div className="flex items-center gap-2 text-[10.5px] text-muted-foreground">{notificationSound ? <Volume2 className="h-3.5 w-3.5 text-cyan-300" /> : <VolumeX className="h-3.5 w-3.5" />} A preferência é salva neste navegador.</div>
         </section> : null}
 
         <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">

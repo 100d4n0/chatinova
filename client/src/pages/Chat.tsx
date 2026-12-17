@@ -161,8 +161,32 @@ export default function Chat() {
   useEffect(() => {
     const unread = unreadQuery.data ?? 0;
     if (unread > lastUnreadRef.current && document.hidden && typeof Notification !== "undefined") {
-      if (Notification.permission === "granted") {
+      const desktopNotifications = window.localStorage.getItem("nexo.desktopNotifications") !== "false";
+      const notificationSound = window.localStorage.getItem("nexo.notificationSound") !== "false";
+      if (desktopNotifications && Notification.permission === "granted") {
         new Notification("Nexo Chat", { body: "Você tem novas mensagens." });
+      }
+      if (notificationSound) {
+        try {
+          const AudioContextClass = window.AudioContext ?? (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+          if (AudioContextClass) {
+            const context = new AudioContextClass();
+            const oscillator = context.createOscillator();
+            const gain = context.createGain();
+            oscillator.type = "sine";
+            oscillator.frequency.value = 740;
+            gain.gain.setValueAtTime(0.0001, context.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.06, context.currentTime + 0.01);
+            gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.16);
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+            oscillator.start();
+            oscillator.stop(context.currentTime + 0.17);
+            oscillator.addEventListener("ended", () => void context.close(), { once: true });
+          }
+        } catch {
+          // O navegador pode bloquear áudio sem gesto; a notificação visual continua funcionando.
+        }
       }
     }
     lastUnreadRef.current = unread;

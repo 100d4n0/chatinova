@@ -427,6 +427,13 @@ export function ConversationView({
         )}
       </div>
 
+      {header?.peer?.username === "botnexo" && !readOnly ? (
+        <div className="border-t border-cyan-300/15 bg-cyan-400/[0.04] px-3 py-2">
+          <Button type="button" size="sm" className="h-8 rounded-full bg-cyan-500 px-5 text-xs font-semibold text-slate-950 hover:bg-cyan-400" onClick={() => void onSendText("/start")}>
+            START
+          </Button>
+        </div>
+      ) : null}
       <Composer
         conversationId={conversation.id}
         conversationKind={conversation.kind}

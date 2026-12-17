@@ -177,19 +177,22 @@ export async function processBotMessage(input: { conversationId: number; senderI
     if (nexoMember) {
       const command = input.body.trim();
       let reply: string | null = null;
-      if (command === "/start" || command === "/help") reply = "Bot Nexo\n\n/newbot Nome|usuario — cria um bot e gera o token\n/mybots — lista seus bots\n/token ID — gera um novo token\n/id — mostra seu ID e o ID desta conversa";
+      if (command === "/start" || command === "/help") reply = "Bot Nexo\n\n/newbot nomebot_bot — cria um bot e gera o token\n/mybots — lista seus bots\n/token ID — gera um novo token\n/id — mostra seu ID e o ID desta conversa";
       else if (command === "/id") reply = `Seu ID: ${input.senderId}\nID desta conversa: ${input.conversationId}`;
       else if (command === "/mybots") {
         const bots = await listBots(input.senderId);
-        reply = bots.length ? bots.map(bot => `${bot.id} — ${bot.name} (@${bot.username ?? ""})`).join("\n") : "Você ainda não criou nenhum bot. Use /newbot Nome|usuario";
+        reply = bots.length ? bots.map(bot => `${bot.id} — ${bot.name} (@${bot.username ?? ""})`).join("\n") : "Você ainda não criou nenhum bot. Use /newbot nomebot_bot";
       } else if (command.startsWith("/token ")) {
         const botId = Number(command.slice(7).trim());
         if (Number.isSafeInteger(botId) && botId > 0) {
           try { const rotated = await rotateBotToken(input.senderId, botId); reply = `Novo token do bot ${botId}:\n${rotated.token}\n\nGuarde este token com segurança.`; } catch { reply = "Não encontrei esse bot na sua conta."; }
         }
       } else if (command.startsWith("/newbot ")) {
-        const [name, username] = command.slice(8).split("|", 2).map(value => value?.trim());
-        if (!name || !username) reply = "Formato: /newbot Nome do Bot|usuario_do_bot";
+        const raw = command.slice(8).trim();
+        const [namePart, usernamePart] = raw.split("|", 2).map(value => value?.trim());
+        const username = usernamePart || namePart;
+        const name = namePart && usernamePart ? namePart : username?.replace(/[_-]+/g, " ").replace(/\bbot\b/i, "Bot").replace(/\b\w/g, letter => letter.toUpperCase());
+        if (!name || !username) reply = "Formato: /newbot nomebot_bot";
         else {
           try { const created = await createBot(input.senderId, { name, username }); reply = `Bot criado com sucesso!\nID: ${created.bot.id}\nUsuário: @${created.bot.username}\nToken:\n${created.token}\n\nGuarde o token. Ele não será exibido novamente.`; } catch (error) { reply = error instanceof Error ? error.message : "Não foi possível criar o bot."; }
         }

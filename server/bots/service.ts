@@ -171,6 +171,32 @@ export async function listBotConversations(botId: number) {
 
 export async function processBotMessage(input: { conversationId: number; senderId: number; messageId: number; body: string }) {
   const d = await db();
+  const [nexo] = await d.select().from(users).where(eq(users.username, "botnexo")).limit(1);
+  if (nexo && input.senderId !== nexo.id) {
+    const [nexoMember] = await d.select({ id: conversationMembers.id }).from(conversationMembers).where(and(eq(conversationMembers.conversationId, input.conversationId), eq(conversationMembers.userId, nexo.id))).limit(1);
+    if (nexoMember) {
+      const command = input.body.trim();
+      let reply: string | null = null;
+      if (command === "/start" || command === "/help") reply = "Bot Nexo\n\n/newbot Nome|usuario — cria um bot e gera o token\n/mybots — lista seus bots\n/token ID — gera um novo token\n/id — mostra seu ID e o ID desta conversa";
+      else if (command === "/id") reply = `Seu ID: ${input.senderId}\nID desta conversa: ${input.conversationId}`;
+      else if (command === "/mybots") {
+        const bots = await listBots(input.senderId);
+        reply = bots.length ? bots.map(bot => `${bot.id} — ${bot.name} (@${bot.username ?? ""})`).join("\n") : "Você ainda não criou nenhum bot. Use /newbot Nome|usuario";
+      } else if (command.startsWith("/token ")) {
+        const botId = Number(command.slice(7).trim());
+        if (Number.isSafeInteger(botId) && botId > 0) {
+          try { const rotated = await rotateBotToken(input.senderId, botId); reply = `Novo token do bot ${botId}:\n${rotated.token}\n\nGuarde este token com segurança.`; } catch { reply = "Não encontrei esse bot na sua conta."; }
+        }
+      } else if (command.startsWith("/newbot ")) {
+        const [name, username] = command.slice(8).split("|", 2).map(value => value?.trim());
+        if (!name || !username) reply = "Formato: /newbot Nome do Bot|usuario_do_bot";
+        else {
+          try { const created = await createBot(input.senderId, { name, username }); reply = `Bot criado com sucesso!\nID: ${created.bot.id}\nUsuário: @${created.bot.username}\nToken:\n${created.token}\n\nGuarde o token. Ele não será exibido novamente.`; } catch (error) { reply = error instanceof Error ? error.message : "Não foi possível criar o bot."; }
+        }
+      }
+      if (reply) await sendMessage(nexo.id, { conversationId: input.conversationId, body: reply, kind: "text" });
+    }
+  }
   const members = await d.select({ userId: conversationMembers.userId }).from(conversationMembers).where(eq(conversationMembers.conversationId, input.conversationId));
   const botUsers = members.length ? await d.select({ bot: botAccounts, user: users }).from(botAccounts).innerJoin(users, eq(users.id, botAccounts.userId)).where(and(inArray(botAccounts.userId, members.map(member => member.userId)), eq(botAccounts.enabled, true))) : [];
   for (const { bot } of botUsers) {

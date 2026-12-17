@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { presentAdminSettings, validateMobileApiUrl, validateSmsGatewayUrl } from "./settings";
+import { DEFAULT_SMS_MESSAGE_TEMPLATE, presentAdminSettings, renderSmsMessage, validateMobileApiUrl, validateSmsGatewayUrl, validateSmsMessageTemplate } from "./settings";
 
 const row = (values: Record<string, unknown> = {}) => ({
   id: 1,
   mobileApiUrl: null,
   smsGatewayUrl: null,
   smsGatewayApiKeyEncrypted: null,
+  smsMessageTemplate: null,
   updatedBy: null,
   updatedAt: new Date("2026-01-01T00:00:00.000Z"),
   ...values,
@@ -24,6 +25,14 @@ describe("admin-managed connection settings", () => {
     expect(() => validateSmsGatewayUrl("http://sms.example.test")).toThrow(/HTTPS/i);
     expect(() => validateSmsGatewayUrl("https://user:pass@sms.example.test")).toThrow(/sem credenciais/i);
     expect(() => validateSmsGatewayUrl("https://sms.example.test?key=secret")).toThrow(/sem credenciais/i);
+  });
+
+  it("validates and renders the configurable SMS message", () => {
+    expect(validateSmsMessageTemplate("Login: {{code}}")) .toBe("Login: {{code}}");
+    expect(renderSmsMessage("Login: {{code}}", "123456")).toBe("Login: 123456");
+    expect(validateSmsMessageTemplate("   ")).toBe(DEFAULT_SMS_MESSAGE_TEMPLATE);
+    expect(() => validateSmsMessageTemplate("sem código")).toThrow(/{{code}}/);
+    expect(() => validateSmsMessageTemplate(`{{code}}${"x".repeat(320)}`)).toThrow(/320/);
   });
 
   it("returns only safe flags and URLs, never the encrypted or plaintext API key", () => {

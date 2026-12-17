@@ -5,9 +5,22 @@ import { decryptSecret, encryptSecret, hasSecretEncryptionKey } from "./secrets"
 
 const SETTINGS_ID = 1;
 const MOBILE_API_PATH = "/api/trpc";
+export const DEFAULT_SMS_MESSAGE_TEMPLATE = "Seu código Chatinova é {{code}}. Ele expira em 5 minutos.";
 
 type SettingsRow = typeof appSettings.$inferSelect;
 export type StoredSmsGatewayConfig = { baseUrl: string | null; apiKey: string | null };
+
+export function validateSmsMessageTemplate(raw: string): string {
+  const value = raw.trim();
+  if (!value) return DEFAULT_SMS_MESSAGE_TEMPLATE;
+  if (value.length > 320) throw new Error("A mensagem SMS pode ter no máximo 320 caracteres.");
+  if (!value.includes("{{code}}")) throw new Error("A mensagem SMS precisa conter o marcador {{code}}.");
+  return value;
+}
+
+export function renderSmsMessage(template: string, code: string): string {
+  return template.replaceAll("{{code}}", code);
+}
 
 async function getSettingsRow(): Promise<SettingsRow | null> {
   const db = await getDb();
@@ -119,6 +132,7 @@ export function presentAdminSettings(row: SettingsRow | null, env: NodeJS.Proces
     smsGatewayUrlSource: row?.smsGatewayUrl ? "admin" as const : !hasDatabaseGateway && env.SMS_GATEWAY_URL?.trim() ? "environment" as const : "none" as const,
     smsApiKeyConfigured,
     smsApiKeySource: row?.smsGatewayApiKeyEncrypted ? "admin" as const : !hasDatabaseGateway && environmentHasSmsPair ? "environment" as const : "none" as const,
+    smsMessageTemplate: row?.smsMessageTemplate || DEFAULT_SMS_MESSAGE_TEMPLATE,
     secretStorageReady: hasSecretEncryptionKey(),
     updatedAt: row?.updatedAt ? new Date(row.updatedAt).toISOString() : null,
   };
@@ -135,10 +149,16 @@ export async function getAdminSettings() {
   return presentAdminSettings(row ?? null);
 }
 
+export async function getSmsMessageTemplate(): Promise<string> {
+  const row = await getSettingsRow();
+  return row?.smsMessageTemplate || DEFAULT_SMS_MESSAGE_TEMPLATE;
+}
+
 export type AdminSettingsInput = {
   mobileApiUrl?: string;
   smsGatewayUrl?: string;
   smsApiKey?: string;
+  smsMessageTemplate?: string;
   useEnvironmentSms?: boolean;
 };
 
@@ -163,6 +183,9 @@ export async function updateAdminSettings(actorId: number, input: AdminSettingsI
     : existing?.smsGatewayApiKeyEncrypted ?? null;
 
   const newKey = input.smsApiKey?.trim();
+  const smsMessageTemplate = input.smsMessageTemplate === undefined
+    ? existing?.smsMessageTemplate || DEFAULT_SMS_MESSAGE_TEMPLATE
+    : validateSmsMessageTemplate(input.smsMessageTemplate);
   if (!input.useEnvironmentSms && newKey) encryptedKey = encryptSecret(newKey);
   if (!smsGatewayUrl) encryptedKey = null;
   if (smsGatewayUrl && !encryptedKey) {
@@ -178,6 +201,7 @@ export async function updateAdminSettings(actorId: number, input: AdminSettingsI
         mobileApiUrl,
         smsGatewayUrl,
         smsGatewayApiKeyEncrypted: encryptedKey,
+        smsMessageTemplate,
         updatedBy: actorId,
         updatedAt: now,
       })
@@ -186,6 +210,7 @@ export async function updateAdminSettings(actorId: number, input: AdminSettingsI
           mobileApiUrl,
           smsGatewayUrl,
           smsGatewayApiKeyEncrypted: encryptedKey,
+          smsMessageTemplate,
           updatedBy: actorId,
           updatedAt: now,
         },

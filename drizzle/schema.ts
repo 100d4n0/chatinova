@@ -549,6 +549,7 @@ export const appSettings = mysqlTable("app_settings", {
   mobileApiUrl: varchar("mobileApiUrl", { length: 2048 }),
   smsGatewayUrl: varchar("smsGatewayUrl", { length: 2048 }),
   smsGatewayApiKeyEncrypted: text("smsGatewayApiKeyEncrypted"),
+  smsMessageTemplate: varchar("smsMessageTemplate", { length: 320 }),
   updatedBy: int("updatedBy"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });

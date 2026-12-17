@@ -72,6 +72,7 @@ export default function Admin() {
   });
   const [mobileApiUrl, setMobileApiUrl] = useState("");
   const [smsGatewayUrl, setSmsGatewayUrl] = useState("");
+  const [smsMessageTemplate, setSmsMessageTemplate] = useState("");
   const [smsApiKey, setSmsApiKey] = useState("");
   const testSms = trpc.admin.testSms.useMutation({
     onSuccess: () => toast.success("Solicitação de SMS aceita pelo gateway"),
@@ -107,6 +108,7 @@ export default function Admin() {
     if (!settingsQuery.data) return;
     setMobileApiUrl(settingsQuery.data.mobileApiUrl);
     setSmsGatewayUrl(settingsQuery.data.smsGatewayUrl);
+    setSmsMessageTemplate(settingsQuery.data.smsMessageTemplate);
   }, [settingsQuery.data]);
   const setRole = trpc.admin.setRole.useMutation({
     onSuccess: () => {
@@ -146,7 +148,8 @@ export default function Admin() {
       mobileApiUrl: string;
       smsGatewayUrl?: string;
       smsApiKey?: string;
-    } = { mobileApiUrl: mobileApiUrl.trim() };
+      smsMessageTemplate: string;
+    } = { mobileApiUrl: mobileApiUrl.trim(), smsMessageTemplate: smsMessageTemplate.trim() };
     const gatewayChanged =
       smsGatewayUrl.trim() !== (current?.smsGatewayUrl ?? "");
     if (gatewayChanged || smsApiKey.trim()) {
@@ -435,6 +438,22 @@ export default function Admin() {
                       autoComplete="url"
                       className="h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12px]"
                     />
+                  </label>
+                  <label className="block space-y-1.5">
+                    <span className="text-[11px] font-medium text-cyan-100">
+                      Mensagem do código de login
+                    </span>
+                    <textarea
+                      value={smsMessageTemplate}
+                      onChange={event => setSmsMessageTemplate(event.target.value)}
+                      maxLength={320}
+                      rows={3}
+                      placeholder="Seu código Chatinova é {{code}}. Ele expira em 5 minutos."
+                      className="w-full resize-y rounded-md border border-cyan-200/10 bg-[#0e2239]/70 px-3 py-2 text-[12px] text-white outline-none transition focus:border-cyan-200/30"
+                    />
+                    <span className="block text-[10.5px] leading-relaxed text-muted-foreground">
+                      Use <code className="text-cyan-100">{"{{code}}"}</code> no ponto onde o código de 6 dígitos deve aparecer. Limite de 320 caracteres; a mensagem é aplicada ao SMS real de login.
+                    </span>
                   </label>
                   <label className="block space-y-1.5">
                     <span className="text-[11px] font-medium text-cyan-100">

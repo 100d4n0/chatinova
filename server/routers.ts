@@ -106,7 +106,7 @@ function clientIp(req: { ip?: string; headers: Record<string, unknown> }): strin
 }
 import { authRouter } from "./auth/router";
 import { systemRouter } from "./_core/systemRouter";
-import { getAdminSettings, getMobileApiUrl, updateAdminSettings } from "./admin/settings";
+import { getAdminSettings, getMobileApiUrl, getSmsMessageTemplate, renderSmsMessage, updateAdminSettings } from "./admin/settings";
 import {
   adminProcedure,
   protectedProcedure,
@@ -744,6 +744,7 @@ const adminRouter = router({
       mobileApiUrl: z.string().trim().max(2048).optional(),
       smsGatewayUrl: z.string().trim().max(2048).optional(),
       smsApiKey: z.string().max(4096).optional(),
+      smsMessageTemplate: z.string().trim().max(320).optional(),
       useEnvironmentSms: z.boolean().optional(),
     }))
     .mutation(({ input, ctx }) => updateAdminSettings(ctx.user!.id, input)),
@@ -766,7 +767,7 @@ const adminRouter = router({
     const phone = normalizePhone(input.phone);
     if (!phone) throw new Error("Informe telefone válido em formato E.164");
     try {
-      await sendSms(phone, "Chatinova: teste de envio do gateway SMS solicitado por um administrador.");
+      await sendSms(phone, renderSmsMessage(await getSmsMessageTemplate(), "123456"));
       await adminRecordAudit(ctx.user!.id, "diagnostic.smsTest", "O gateway aceitou um envio de teste").catch(() => undefined);
     } catch (error) {
       await adminRecordAudit(ctx.user!.id, "diagnostic.smsTest", "Falha ao enviar um SMS de teste").catch(() => undefined);

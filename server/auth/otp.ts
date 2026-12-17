@@ -2,6 +2,7 @@ import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { otpChallenges } from "../../drizzle/schema";
 import { getDb } from "../db";
+import { getSmsMessageTemplate, renderSmsMessage } from "../admin/settings";
 import { sendSms } from "./sms-gateway";
 
 const OTP_TTL_MS = 5 * 60 * 1000;
@@ -67,10 +68,7 @@ export async function issueOtp(
       },
     });
   try {
-    await sendSms(
-      phone,
-      `Seu código Chatinova é ${code}. Ele expira em 5 minutos.`
-    );
+    await sendSms(phone, renderSmsMessage(await getSmsMessageTemplate(), code));
   } catch (error) {
     await db
       .delete(otpChallenges)

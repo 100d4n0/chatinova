@@ -816,8 +816,8 @@ export function ProfileDialog({
 
         <div className="mt-3 overflow-hidden rounded-2xl border border-cyan-200/10 bg-white/[0.02]">
           <AccountOption icon={CircleUserRound} title="Perfil" subtitle="Nome, foto do perfil, nome de usuário" active={accountSection === "profile"} onClick={() => setAccountSection("profile")} />
-          <AccountOption icon={KeyRound} title="Conta" subtitle="Notificações de segurança, dados da conta" active={accountSection === "account"} onClick={() => { setAccountSection("account"); toast.info("As opções de conta serão adicionadas nesta seção."); }} />
-          <AccountOption icon={LockKeyhole} title="Privacidade" subtitle="Contatos bloqueados, mensagens temporárias" active={accountSection === "privacy"} onClick={() => { setAccountSection("privacy"); toast.info("As opções de privacidade serão adicionadas nesta seção."); }} />
+          <AccountOption icon={KeyRound} title="Conta" subtitle="Notificações de segurança, dados da conta" active={accountSection === "account"} onClick={() => setAccountSection("account")} />
+          <AccountOption icon={LockKeyhole} title="Privacidade" subtitle="Contatos bloqueados, mensagens temporárias" active={accountSection === "privacy"} onClick={() => setAccountSection("privacy")} />
           <AccountOption icon={MessageSquareText} title="Conversas" subtitle="Tema, papel de parede, configurações de conversas" active={accountSection === "conversations"} onClick={() => { setAccountSection("conversations"); toast.info("As opções de conversas serão adicionadas nesta seção."); }} />
           <AccountOption icon={Bell} title="Notificações" subtitle="Mensagens, grupos, ligações, sons" active={accountSection === "notifications"} onClick={() => { setAccountSection("notifications"); toast.info("As opções de notificações serão adicionadas nesta seção."); }} />
           <AccountOption icon={KeyRound} title="Pagamentos" subtitle="Transações e informações de pagamento" active={accountSection === "payments"} onClick={() => { setAccountSection("payments"); toast.info("Pagamentos ainda não estão disponíveis no Chatinova."); }} />
@@ -890,64 +890,20 @@ export function ProfileDialog({
               className="mt-1 h-9 border-cyan-200/10 bg-[#0e2239]/70 text-[12.5px]"
             />
           </div>
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] px-3 py-3">
-            <div className="min-w-0">
-              <p className="text-[12.5px] font-medium">Ocultar meu telefone</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                Quem não tem conversa direta com você verá “Pessoa do Chatinova”
-                quando o telefone for seu nome. Estar no mesmo grupo não conta
-                como contato.
-              </p>
-            </div>
-            <Switch
-              checked={hidePhoneFromNonContacts}
-              onCheckedChange={setHidePhoneFromNonContacts}
-              aria-label="Ocultar telefone de quem não tem conversa direta"
-            />
-          </div>
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] px-3 py-3">
-            <div className="min-w-0">
-              <p className="text-[12.5px] font-medium">Exportar meus dados</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                Gera um JSON pontual com seu perfil e conversas acessíveis; mensagens ocultas, apagadas, expiradas, eventos de sistema e anexos ficam de fora. Não é backup.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="shrink-0 border-cyan-200/15 text-[11px]"
-              disabled={exportData.isPending}
-              onClick={() => void downloadExport()}
-            >
-              {exportData.isPending ? (
-                <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Download className="mr-2 h-3.5 w-3.5" />
-              )}
-              {exportData.isPending ? "Preparando…" : "Baixar JSON"}
-            </Button>
-          </div>
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-300/10 bg-rose-300/[0.03] px-3 py-3">
-            <div className="min-w-0">
-              <p className="text-[12.5px] font-medium">Outras sessões</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                Encerra o acesso em outros dispositivos; esta sessão permanece aberta.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="shrink-0 border-rose-300/20 text-[11px] text-rose-200 hover:bg-rose-300/10"
-              disabled={logoutOthers.isPending}
-              onClick={() => {
-                if (window.confirm("Encerrar o acesso do Chatinova em todos os outros dispositivos? Esta sessão continuará aberta.")) {
-                  logoutOthers.mutate();
-                }
-              }}
-            >
-              {logoutOthers.isPending ? "Encerrando…" : "Encerrar outras sessões"}
-            </Button>
-          </div>
+        </section> : null}
+
+        {accountSection === "account" ? <section className="space-y-3 rounded-2xl border border-cyan-200/10 bg-white/[0.02] p-3">
+          <div><h3 className="text-[13px] font-semibold">Conta</h3><p className="mt-0.5 text-[10.5px] text-muted-foreground">Segurança e dados da sua conta.</p></div>
+          <div className="rounded-xl border border-white/8 bg-black/10 p-3"><p className="text-[11px] uppercase tracking-wider text-muted-foreground">Identificação</p><p className="mt-1 text-[12.5px]">{account.phone ?? "Telefone não informado"}</p><p className="mt-1 font-mono text-[11px] text-muted-foreground">ID da conta: {account.id}</p></div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] p-3"><div><p className="text-[12.5px] font-medium">Exportar meus dados</p><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Baixa um JSON com seu perfil e conversas acessíveis. Anexos não são incluídos.</p></div><Button type="button" variant="outline" className="shrink-0 text-[11px]" disabled={exportData.isPending} onClick={() => void downloadExport()}>{exportData.isPending ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Download className="mr-2 h-3.5 w-3.5" />}{exportData.isPending ? "Preparando…" : "Baixar JSON"}</Button></div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-rose-300/10 bg-rose-300/[0.03] p-3"><div><p className="text-[12.5px] font-medium">Outras sessões</p><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Encerra o acesso em outros dispositivos; esta sessão permanece aberta.</p></div><Button type="button" variant="outline" className="shrink-0 border-rose-300/20 text-[11px] text-rose-200" disabled={logoutOthers.isPending} onClick={() => { if (window.confirm("Encerrar o acesso do Chatinova em todos os outros dispositivos? Esta sessão continuará aberta.")) logoutOthers.mutate(); }}>{logoutOthers.isPending ? "Encerrando…" : "Encerrar"}</Button></div>
+        </section> : null}
+
+        {accountSection === "privacy" ? <section className="space-y-3 rounded-2xl border border-cyan-200/10 bg-white/[0.02] p-3">
+          <div><h3 className="text-[13px] font-semibold">Privacidade</h3><p className="mt-0.5 text-[10.5px] text-muted-foreground">Controle quem pode encontrar e identificar você.</p></div>
+          <div className="flex items-center justify-between gap-4 rounded-xl border border-cyan-200/10 bg-white/[0.02] p-3"><div className="min-w-0"><p className="text-[12.5px] font-medium">Ocultar meu telefone</p><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Quem não tem conversa direta verá “Pessoa do Chatinova” quando o telefone for seu nome.</p></div><Switch checked={hidePhoneFromNonContacts} onCheckedChange={setHidePhoneFromNonContacts} aria-label="Ocultar telefone de quem não tem conversa direta" /></div>
+          <div className="rounded-xl border border-white/8 bg-black/10 p-3"><p className="text-[12.5px] font-medium">Mensagens temporárias</p><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Essa configuração é definida por conversa e pode ser alterada no perfil de cada conversa.</p></div>
+          <div className="rounded-xl border border-white/8 bg-black/10 p-3"><p className="text-[12.5px] font-medium">Contatos bloqueados</p><p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">O bloqueio já pode ser gerenciado dentro do perfil de cada conversa. Uma lista geral será adicionada depois.</p></div>
         </section> : null}
 
         <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">

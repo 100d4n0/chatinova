@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, like, or, sql } from "drizzle-orm";
 import {
   adminAuditLog,
   conversationMembers,
@@ -215,7 +215,7 @@ export async function adminListChannels() {
   }));
 }
 
-export async function adminListReports() {
+export async function adminListReports(view: "active" | "snoozed" | "all" = "active") {
   const d = await db();
   const rows = await d.select({
     id: abuseReports.id,
@@ -229,14 +229,16 @@ export async function adminListReports() {
     status: abuseReports.status,
     reviewedBy: abuseReports.reviewedBy,
     createdAt: abuseReports.createdAt,
-  }).from(abuseReports).orderBy(desc(abuseReports.createdAt)).limit(100);
+  }).from(abuseReports)
+    .where(view === "active" ? or(eq(abuseReports.status, "open"), eq(abuseReports.status, "reviewing")) : view === "snoozed" ? eq(abuseReports.status, "snoozed") : undefined)
+    .orderBy(desc(abuseReports.createdAt)).limit(100);
   return rows.map(row => ({ ...row, createdAt: new Date(row.createdAt).toISOString() }));
 }
 
 export async function adminSetReportStatus(
   actorId: number,
   reportId: number,
-  status: "open" | "reviewing" | "resolved" | "dismissed"
+  status: "open" | "reviewing" | "snoozed" | "resolved" | "dismissed"
 ) {
   const d = await db();
   const [report] = await d.select({ id: abuseReports.id }).from(abuseReports).where(eq(abuseReports.id, reportId)).limit(1);

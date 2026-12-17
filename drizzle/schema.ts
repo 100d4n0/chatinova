@@ -127,7 +127,7 @@ export const abuseReports = mysqlTable(
     storyId: int("storyId"),
     reason: mysqlEnum("reason", ["spam", "harassment", "inappropriate", "impersonation", "other"]).notNull(),
     details: text("details"),
-    status: mysqlEnum("status", ["open", "reviewing", "resolved", "dismissed"]).default("open").notNull(),
+    status: mysqlEnum("status", ["open", "reviewing", "snoozed", "resolved", "dismissed"]).default("open").notNull(),
     reviewedBy: int("reviewedBy"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

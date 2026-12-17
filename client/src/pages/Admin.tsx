@@ -43,6 +43,7 @@ export default function Admin() {
   const [smsTestPhone, setSmsTestPhone] = useState("");
   const [healthResult, setHealthResult] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
+  const [reportView, setReportView] = useState<"active" | "snoozed" | "all">("active");
 
   const metrics = trpc.admin.metrics.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
@@ -54,7 +55,7 @@ export default function Admin() {
   const channelsQuery = trpc.admin.channels.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
   });
-  const reportsQuery = trpc.admin.reports.useQuery(undefined, {
+  const reportsQuery = trpc.admin.reports.useQuery({ view: reportView }, {
     enabled: Boolean(user?.role === "admin"),
     refetchInterval: 15000,
   });
@@ -747,9 +748,12 @@ export default function Admin() {
                   recebidos
                 </p>
               </div>
-              <span className="font-mono text-[10px] text-muted-foreground">
-                {reportsQuery.data?.length ?? 0} recentes
-              </span>
+              <span className="font-mono text-[10px] text-muted-foreground">{reportsQuery.data?.length ?? 0} {reportView === "snoozed" ? "em espera" : "na fila"}</span>
+            </div>
+            <div className="mb-3 flex flex-wrap gap-2">
+              {([['active', 'Fila ativa'], ['snoozed', 'Em espera'], ['all', 'Todas']] as const).map(([value, label]) => (
+                <Button key={value} size="sm" variant={reportView === value ? "default" : "outline"} onClick={() => setReportView(value)} className="h-7 text-[10px]">{label}</Button>
+              ))}
             </div>
             <div className="space-y-2">
               {(reportsQuery.data ?? []).map(report => (
@@ -1101,7 +1105,7 @@ function AdminReportCard({
   report: AdminReport;
   onStatus: (
     reportId: number,
-    status: "reviewing" | "resolved" | "dismissed"
+    status: "reviewing" | "snoozed" | "resolved" | "dismissed"
   ) => void;
   onRefresh: () => void;
 }) {
@@ -1141,7 +1145,7 @@ function AdminReportCard({
           {report.reason}
         </span>
         <span className="ml-auto text-[10px] text-muted-foreground">
-          {report.status} · {new Date(report.createdAt).toLocaleString("pt-BR")}
+          {report.status === "snoozed" ? "Em espera" : report.status === "reviewing" ? "Em análise" : report.status === "open" ? "Aberta" : report.status === "resolved" ? "Resolvida" : "Descartada"} · {new Date(report.createdAt).toLocaleString("pt-BR")}
         </span>
       </div>
       <p className="mt-1 text-[11px] text-muted-foreground">
@@ -1202,6 +1206,14 @@ function AdminReportCard({
           className="h-7 text-[10px]"
         >
           Em análise
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => onStatus(report.id, "snoozed")}
+          className="h-7 text-[10px] text-amber-100"
+        >
+          Em espera
         </Button>
         <Button
           size="sm"

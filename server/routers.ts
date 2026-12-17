@@ -758,7 +758,7 @@ const adminRouter = router({
       adminSetRole(ctx.user!.id, input.userId, input.role)
     ),
   channels: adminProcedure.query(() => adminListChannels()),
-  reports: adminProcedure.query(() => adminListReports()),
+  reports: adminProcedure.input(z.object({ view: z.enum(["active", "snoozed", "all"]).default("active") }).optional()).query(({ input }) => adminListReports(input?.view ?? "active")),
   reportContext: adminProcedure.input(z.object({ reportId: z.number().int().positive() })).query(({ input }) => adminReportContext(input.reportId)),
   moderateReport: adminProcedure.input(z.object({ reportId: z.number().int().positive(), action: z.enum(["warn", "remove_content", "suspend"]), durationHours: z.number().int().min(1).max(720).optional(), reason: z.string().trim().max(500).optional() })).mutation(({ input, ctx }) => adminModerateReport(ctx.user!.id, input.reportId, input.action, input.durationHours, input.reason)),
   testSms: adminProcedure.input(z.object({ phone: z.string().trim().min(8).max(32), confirmed: z.literal(true) })).mutation(async ({ input, ctx }) => {
@@ -791,7 +791,7 @@ const adminRouter = router({
     }
   }),
   setReportStatus: adminProcedure
-    .input(z.object({ reportId: z.number().int().positive(), status: z.enum(["open", "reviewing", "resolved", "dismissed"]) }))
+    .input(z.object({ reportId: z.number().int().positive(), status: z.enum(["open", "reviewing", "snoozed", "resolved", "dismissed"]) }))
     .mutation(({ input, ctx }) => adminSetReportStatus(ctx.user!.id, input.reportId, input.status)),
   seedDemo: adminProcedure.mutation(({ ctx }) => seedDemoData(ctx.user!.id)),
 });

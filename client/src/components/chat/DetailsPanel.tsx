@@ -3,6 +3,7 @@ import { useCallStart } from "@/components/chat/CallManager";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { trpc } from "@/lib/trpc";
 import type { ConversationHeader, MemberView } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
@@ -16,6 +17,8 @@ import {
   Flag,
   LogOut,
   Phone,
+  PhoneIncoming,
+  PhoneOutgoing,
   Search,
   Shield,
   ShieldOff,
@@ -72,6 +75,10 @@ export function DetailsPanel({
   const [description, setDescription] = useState(conversation.description ?? "");
   const [copied, setCopied] = useState(false);
   const startCall = useCallStart();
+  const callHistory = trpc.chat.callHistory.useQuery(
+    { conversationId: conversation.id, limit: 30 },
+    { enabled: conversation.kind === "direct" },
+  );
 
   useEffect(() => {
     setTitle(conversation.title);
@@ -134,6 +141,36 @@ export function DetailsPanel({
             <Search className="h-4 w-4 text-cyan-300" /> Pesquisar
           </Button>
         </div>
+
+        {conversation.kind === "direct" ? (
+          <div className="mt-3 rounded-2xl bg-[#0b2137] p-3">
+            <div className="flex items-center justify-between">
+              <h5 className="text-[11px] uppercase tracking-wider text-muted-foreground">Histórico de ligações</h5>
+              {callHistory.isFetching ? <span className="text-[10px] text-muted-foreground">Atualizando…</span> : null}
+            </div>
+            {callHistory.isError ? (
+              <p className="mt-2 text-[11px] text-rose-200">Não foi possível carregar o histórico.</p>
+            ) : callHistory.data?.length ? (
+              <ul className="mt-2 space-y-1.5">
+                {callHistory.data.map(call => {
+                  const missed = call.status === "ringing" || call.status === "missed";
+                  const label = missed ? "Não atendida" : call.status === "declined" ? "Recusada" : "Encerrada";
+                  return (
+                    <li key={call.id} className="flex items-center gap-2 rounded-xl bg-white/[0.03] px-2.5 py-2">
+                      {call.direction === "incoming" ? <PhoneIncoming className={cn("h-3.5 w-3.5", missed ? "text-rose-300" : "text-emerald-300")} /> : <PhoneOutgoing className="h-3.5 w-3.5 text-cyan-300" />}
+                      <span className="min-w-0 flex-1 text-[11px]">
+                        <span className="block">{call.mode === "video" ? "Vídeo" : "Áudio"} · {label}</span>
+                        <span className="block text-[10px] text-muted-foreground">{new Date(call.createdAt).toLocaleString("pt-BR")}</span>
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="mt-2 text-[11px] text-muted-foreground">Nenhuma ligação registrada com este contato.</p>
+            )}
+          </div>
+        ) : null}
 
         <div className="mt-3 overflow-hidden rounded-2xl bg-[#0b2137]">
           <button type="button" onClick={onToggleMute} className="flex h-12 w-full items-center gap-3 px-4 text-left text-[12px] hover:bg-white/[0.04]">

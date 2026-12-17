@@ -107,6 +107,17 @@ export type MessageView = {
 
 export type MessagePage = { messages: MessageView[]; hasMore: boolean };
 
+export type CallHistoryItem = {
+  id: string;
+  conversationId: number;
+  mode: "audio" | "video";
+  status: "ringing" | "accepted" | "declined" | "ended" | "missed";
+  direction: "incoming" | "outgoing";
+  createdAt: Date;
+  updatedAt: Date;
+  peer: PublicUser | null;
+};
+
 export type ConversationHeader = {
   conversation: {
     id: number;
@@ -129,6 +140,7 @@ const publicUser = shape<PublicUser>();
 const conversation = shape<ConversationSummary>();
 const message = shape<MessageView>();
 const messagePage = shape<MessagePage>();
+const callHistoryItem = shape<CallHistoryItem>();
 const conversationHeader = shape<ConversationHeader>();
 
 const conversationId = z.number().int().positive();
@@ -165,6 +177,10 @@ export const mobileContract = t.router({
     searchUsers: query(z.object({ query: z.string().max(80).optional() }), z.array(publicUser)),
     startDirect: mutation(z.object({ peerId: z.number().int().positive() }), z.object({ conversationId })),
     header: query(z.object({ conversationId }), conversationHeader),
+    callHistory: query(
+      z.object({ conversationId, limit: z.number().int().min(1).max(100).default(30) }),
+      z.array(callHistoryItem),
+    ),
     messages: query(
       z.object({
         conversationId,

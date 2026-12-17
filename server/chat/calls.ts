@@ -70,6 +70,38 @@ export async function getActiveCall(userId: number) {
   };
 }
 
+export async function getCallHistory(userId: number, conversationId: number, limit = 30) {
+  const d = await db();
+  const [membership] = await d
+    .select({ userId: conversationMembers.userId })
+    .from(conversationMembers)
+    .where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, userId)))
+    .limit(1);
+  if (!membership) throw new Error("Você não participa desta conversa");
+
+  const rows = await d
+    .select()
+    .from(calls)
+    .where(and(eq(calls.conversationId, conversationId), or(eq(calls.callerId, userId), eq(calls.calleeId, userId))))
+    .orderBy(desc(calls.createdAt))
+    .limit(Math.min(Math.max(limit, 1), 100));
+  const peerIds = [...new Set(rows.map(call => call.callerId === userId ? call.calleeId : call.callerId))];
+  const peers = peerIds.length
+    ? await d.select({ id: users.id, name: users.name, username: users.username, avatarUrl: users.avatarUrl }).from(users).where(or(...peerIds.map(id => eq(users.id, id))))
+    : [];
+  const peerById = new Map(peers.map(peer => [peer.id, peer]));
+  return rows.map(call => ({
+    id: call.id,
+    conversationId: call.conversationId,
+    mode: call.mode,
+    status: call.status,
+    direction: call.callerId === userId ? "outgoing" as const : "incoming" as const,
+    createdAt: call.createdAt,
+    updatedAt: call.updatedAt,
+    peer: peerById.get(call.callerId === userId ? call.calleeId : call.callerId) ?? null,
+  }));
+}
+
 export async function getCallState(userId: number, callId: string, afterSignalId: number) {
   const d = await db();
   const [call] = await d.select().from(calls).where(eq(calls.id, callId)).limit(1);

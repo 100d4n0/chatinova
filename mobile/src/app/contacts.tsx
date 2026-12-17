@@ -20,6 +20,14 @@ type Person = {
   online?: boolean;
 };
 
+type CallHistoryItem = {
+  id: string;
+  mode: "audio" | "video";
+  status: "ringing" | "accepted" | "declined" | "ended" | "missed";
+  direction: "incoming" | "outgoing";
+  createdAt: string | Date;
+};
+
 type DirectConversation = {
   id: number | string;
   kind: string;
@@ -74,6 +82,7 @@ export default function ContactsScreen() {
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [startingId, setStartingId] = useState<number | null>(null);
+  const [callHistory, setCallHistory] = useState<Record<string, CallHistoryItem[]>>({});
   const focused = useRef(false);
 
   const loadContacts = useCallback(async () => {
@@ -82,8 +91,19 @@ export default function ContactsScreen() {
     try {
       const result = (await trpc.chat.conversations.query()) as DirectConversation[];
       if (focused.current) {
-        setConversations(result.filter(item => item.kind === "direct"));
+        const direct = result.filter(item => item.kind === "direct");
+        setConversations(direct);
+        setCallHistory({});
         setContactsError("");
+        const histories = await Promise.all(direct.map(async item => {
+          try {
+            const history = await trpc.chat.callHistory.query({ conversationId: Number(item.id), limit: 5 }) as CallHistoryItem[];
+            return [String(item.id), history] as const;
+          } catch {
+            return [String(item.id), []] as const;
+          }
+        }));
+        if (focused.current) setCallHistory(Object.fromEntries(histories));
       }
     } catch (error: any) {
       if (focused.current) {
@@ -292,23 +312,41 @@ export default function ContactsScreen() {
         renderItem={({ item }) => {
           const title = item.title || item.peer?.name || item.peer?.username || "Contato";
           return (
-            <Pressable
-              onPress={() => openConversation(item.id)}
-              accessibilityRole="button"
-              accessibilityLabel={`Abrir conversa com ${title}`}
-              style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, marginBottom: 9, borderRadius: 14, borderWidth: 1, borderColor: "#193553", backgroundColor: colors.panel }}
-            >
-              <ContactAvatar name={item.peer?.name ?? title} uri={item.avatarUrl ?? item.peer?.avatarUrl} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
-                  {title}
-                </Text>
-                <Text numberOfLines={1} style={{ color: item.peer?.online ? "#62D6A4" : colors.muted, fontSize: 12, marginTop: 3 }}>
-                  {item.peer?.online ? "online" : item.peer?.username ? personLabel(item.peer.username) : item.peer?.lastSeenLabel || "Conversa direta"}
-                </Text>
-              </View>
-              <Text style={{ color: colors.cyan, fontWeight: "700", fontSize: 12 }}>Abrir</Text>
-            </Pressable>
+            <View style={{ marginBottom: 9, borderRadius: 14, borderWidth: 1, borderColor: "#193553", backgroundColor: colors.panel, overflow: "hidden" }}>
+              <Pressable
+                onPress={() => openConversation(item.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Abrir conversa com ${title}`}
+                style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}
+              >
+                <ContactAvatar name={item.peer?.name ?? title} uri={item.avatarUrl ?? item.peer?.avatarUrl} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text numberOfLines={1} style={{ color: colors.text, fontWeight: "700", fontSize: 15 }}>
+                    {title}
+                  </Text>
+                  <Text numberOfLines={1} style={{ color: item.peer?.online ? "#62D6A4" : colors.muted, fontSize: 12, marginTop: 3 }}>
+                    {item.peer?.online ? "online" : item.peer?.username ? personLabel(item.peer.username) : item.peer?.lastSeenLabel || "Conversa direta"}
+                  </Text>
+                </View>
+                <Text style={{ color: colors.cyan, fontWeight: "700", fontSize: 12 }}>Abrir</Text>
+              </Pressable>
+              {(callHistory[String(item.id)] ?? []).length > 0 ? (
+                <View style={{ borderTopWidth: 1, borderTopColor: "#193553", paddingHorizontal: 14, paddingVertical: 9 }}>
+                  <Text style={{ color: colors.muted, fontSize: 10, fontWeight: "800", textTransform: "uppercase", letterSpacing: 0.7, marginBottom: 6 }}>Histórico de ligações</Text>
+                  {callHistory[String(item.id)].map(call => {
+                    const missed = call.status === "ringing" || call.status === "missed";
+                    const result = missed ? "Não atendida" : call.status === "declined" ? "Recusada" : "Encerrada";
+                    return (
+                      <View key={call.id} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 3 }}>
+                        <Text style={{ color: missed ? "#FDA4AF" : colors.cyan, fontSize: 13, width: 23 }}>{call.direction === "incoming" ? "↙" : "↗"}</Text>
+                        <Text style={{ color: colors.text, fontSize: 11, flex: 1 }}>{call.mode === "video" ? "Vídeo" : "Áudio"} · {result}</Text>
+                        <Text style={{ color: colors.muted, fontSize: 10 }}>{new Date(call.createdAt).toLocaleDateString("pt-BR")}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+            </View>
           );
         }}
       />

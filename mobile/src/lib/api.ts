@@ -132,6 +132,7 @@ export const api = {
   searchUsers: (query: string) => call(trpcClient => trpcClient.chat.searchUsers.query({ query })),
   startDirect: (peerId: number) => call(trpcClient => trpcClient.chat.startDirect.mutate({ peerId })),
   header: (conversationId: number) => call(trpcClient => trpcClient.chat.header.query({ conversationId })),
+  callHistory: (conversationId: number, limit = 30) => call(trpcClient => trpcClient.chat.callHistory.query({ conversationId, limit })),
   messages: (conversationId: number, beforeId?: number) =>
     call(trpcClient => trpcClient.chat.messages.query({ conversationId, limit: 100, ...(beforeId ? { beforeId } : {}) })),
   send: (conversationId: number, body: string) =>

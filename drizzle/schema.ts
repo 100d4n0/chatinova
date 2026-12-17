@@ -553,3 +553,36 @@ export const appSettings = mysqlTable("app_settings", {
   updatedBy: int("updatedBy"),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 });
+
+export const botAccounts = mysqlTable(
+  "bot_accounts",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    ownerId: int("ownerId").notNull(),
+    userId: int("userId").notNull().unique(),
+    name: varchar("name", { length: 80 }).notNull(),
+    tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
+    tokenPrefix: varchar("tokenPrefix", { length: 24 }).notNull(),
+    webhookUrl: varchar("webhookUrl", { length: 2048 }),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [index("bot_accounts_owner_idx").on(table.ownerId)]
+);
+
+export const botRules = mysqlTable(
+  "bot_rules",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    triggerType: mysqlEnum("triggerType", ["keyword", "contains", "any"]).notNull(),
+    triggerText: varchar("triggerText", { length: 160 }),
+    responseText: varchar("responseText", { length: 4000 }).notNull(),
+    priority: int("priority").notNull().default(100),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [index("bot_rules_bot_idx").on(table.botId, table.enabled, table.priority)]
+);

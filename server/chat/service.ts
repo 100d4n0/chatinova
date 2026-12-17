@@ -739,6 +739,11 @@ export async function sendMessage(userId: number, input: SendInput): Promise<{ i
   });
 
   const messageId = Number(inserted.insertId);
+  if (body) {
+    void import("../bots/service")
+      .then(({ processBotMessage }) => processBotMessage({ conversationId: input.conversationId, senderId: userId, messageId, body }))
+      .catch(() => undefined);
+  }
   await d
     .update(conversations)
     .set({ lastMessageAt: new Date() })

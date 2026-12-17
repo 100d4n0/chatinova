@@ -40,6 +40,7 @@ import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { isSupportedStoryMediaMimeType, normalizeStoryMediaMimeType } from "../../shared/story-media";
 import { normalizeClientPlatform, recordOperationMetric } from "../admin/operation-metrics";
+import { handleBotsApi } from "../bots/http";
 
 async function startServer() {
   const app = express();
@@ -81,6 +82,7 @@ async function startServer() {
   app.get("/api/platform/config.js", (_req, res) => {
     res.set("Cache-Control", "no-store").type("application/javascript").send(publicPlatformScript());
   });
+  app.use("/api/v1", handleBotsApi);
 
   // Retain main's authenticated raw upload contract; the parser and storage
   // both enforce the 25 MB ceiling before accepting an attachment.

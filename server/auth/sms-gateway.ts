@@ -35,6 +35,9 @@ export async function getSmsGatewayConfig(env: NodeJS.ProcessEnv = process.env):
 
   if (stored && (stored.baseUrl || stored.apiKey)) {
     if (!stored.baseUrl || !stored.apiKey) {
+      const environmentUrl = env.SMS_GATEWAY_URL?.trim() ?? "";
+      const environmentKey = env.SMS_GATEWAY_API_KEY?.trim() ?? "";
+      if (environmentUrl && environmentKey) return validateConfig(environmentUrl, environmentKey);
       throw new SmsGatewayOperationalError("A configuração SMS do painel está incompleta. Informe URL e chave ou volte à configuração do servidor.");
     }
     return validateConfig(stored.baseUrl, stored.apiKey);

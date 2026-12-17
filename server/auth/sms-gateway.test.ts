@@ -42,11 +42,14 @@ describe("SMS gateway adapter", () => {
     });
   });
 
-  it("fails closed for an incomplete panel pair instead of mixing secrets", async () => {
+  it("uses the complete environment pair when the saved panel pair is incomplete", async () => {
     vi.stubEnv("SMS_GATEWAY_URL", "https://env.example.test");
     vi.stubEnv("SMS_GATEWAY_API_KEY", "test-only-env-key");
     storedConfig.mockResolvedValue({ baseUrl: "https://panel.example.test", apiKey: null });
-    await expect(getSmsGatewayConfig()).rejects.toThrow(/configuração SMS do painel está incompleta/i);
+    await expect(getSmsGatewayConfig()).resolves.toEqual({
+      baseUrl: "https://env.example.test",
+      apiKey: "test-only-env-key",
+    });
   });
 
   it("does not fall back to environment credentials when the saved settings cannot be read", async () => {

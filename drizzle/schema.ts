@@ -586,3 +586,123 @@ export const botRules = mysqlTable(
   },
   table => [index("bot_rules_bot_idx").on(table.botId, table.enabled, table.priority)]
 );
+
+export const botCommands = mysqlTable(
+  "bot_commands",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    command: varchar("command", { length: 32 }).notNull(),
+    description: varchar("description", { length: 160 }).notNull(),
+    responseText: varchar("responseText", { length: 4000 }),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [uniqueIndex("bot_commands_bot_command_idx").on(table.botId, table.command), index("bot_commands_bot_idx").on(table.botId, table.enabled)]
+);
+
+export const botMenus = mysqlTable(
+  "bot_menus",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    title: varchar("title", { length: 120 }).notNull(),
+    body: varchar("body", { length: 4000 }),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [index("bot_menus_bot_idx").on(table.botId, table.enabled)]
+);
+
+export const botMenuButtons = mysqlTable(
+  "bot_menu_buttons",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    menuId: int("menuId").notNull(),
+    label: varchar("label", { length: 80 }).notNull(),
+    actionType: mysqlEnum("actionType", ["callback", "url", "reply", "phone", "location"]).notNull(),
+    actionValue: varchar("actionValue", { length: 2048 }).notNull(),
+    position: int("position").notNull().default(0),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("bot_menu_buttons_menu_idx").on(table.menuId, table.position)]
+);
+
+export const botFlows = mysqlTable(
+  "bot_flows",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    triggerType: mysqlEnum("triggerType", ["command", "keyword", "contains", "any", "callback"]).notNull(),
+    triggerText: varchar("triggerText", { length: 160 }),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [index("bot_flows_bot_idx").on(table.botId, table.enabled, table.triggerType)]
+);
+
+export const botFlowSteps = mysqlTable(
+  "bot_flow_steps",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    flowId: int("flowId").notNull(),
+    position: int("position").notNull(),
+    kind: mysqlEnum("kind", ["message", "condition", "delay", "handoff", "end"]).notNull(),
+    payloadJson: text("payloadJson").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [uniqueIndex("bot_flow_steps_position_idx").on(table.flowId, table.position)]
+);
+
+export const botTemplates = mysqlTable(
+  "bot_templates",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    name: varchar("name", { length: 120 }).notNull(),
+    category: mysqlEnum("category", ["authentication", "utility", "marketing", "custom"]).notNull().default("custom"),
+    language: varchar("language", { length: 16 }).notNull().default("pt_BR"),
+    body: varchar("body", { length: 4000 }).notNull(),
+    variablesJson: text("variablesJson"),
+    status: mysqlEnum("status", ["draft", "pending", "approved", "rejected"]).notNull().default("draft"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [uniqueIndex("bot_templates_bot_name_language_idx").on(table.botId, table.name, table.language), index("bot_templates_bot_status_idx").on(table.botId, table.status)]
+);
+
+export const botCallbacks = mysqlTable(
+  "bot_callbacks",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    messageId: int("messageId").notNull(),
+    userId: int("userId").notNull(),
+    data: varchar("data", { length: 2048 }).notNull(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    usedAt: timestamp("usedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("bot_callbacks_lookup_idx").on(table.botId, table.messageId, table.userId), index("bot_callbacks_expiry_idx").on(table.expiresAt)]
+);
+
+export const botWebhookDeliveries = mysqlTable(
+  "bot_webhook_deliveries",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    event: varchar("event", { length: 64 }).notNull(),
+    payloadJson: text("payloadJson").notNull(),
+    status: mysqlEnum("status", ["pending", "delivered", "failed"]).notNull().default("pending"),
+    attempts: int("attempts").notNull().default(0),
+    lastError: varchar("lastError", { length: 500 }),
+    nextAttemptAt: timestamp("nextAttemptAt"),
+    deliveredAt: timestamp("deliveredAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("bot_webhook_delivery_queue_idx").on(table.status, table.nextAttemptAt, table.id), index("bot_webhook_delivery_bot_idx").on(table.botId, table.createdAt)]
+);

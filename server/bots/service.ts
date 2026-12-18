@@ -3,6 +3,8 @@ import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { botAccounts, botRules, conversationMembers, conversations, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { sendMessage } from "../chat/service";
+import { queueBotWebhook } from "./features";
+import { botCommands } from "../../drizzle/schema";
 
 const TOKEN_PREFIX = "nexo_bot_";
 
@@ -142,10 +144,24 @@ export async function deleteBotRule(ownerId: number, ruleId: number) {
 }
 
 export async function sendAsBot(botId: number, conversationId: number, body: string) {
+  return sendRichAsBot(botId, conversationId, { body, kind: "text" });
+}
+
+export async function sendRichAsBot(botId: number, conversationId: number, input: {
+  body?: string | null;
+  kind?: "text" | "image" | "video" | "file" | "audio";
+  attachmentKey?: string | null;
+  attachmentName?: string | null;
+  attachmentMime?: string | null;
+  attachmentSize?: number | null;
+  durationSec?: number | null;
+  topicId?: number | null;
+  replyToId?: number | null;
+}) {
   const d = await db();
   const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.enabled, true))).limit(1);
   if (!bot) throw new Error("Bot não encontrado ou desativado");
-  return sendMessage(bot.userId, { conversationId, body, kind: "text" });
+  return sendMessage(bot.userId, { conversationId, ...input });
 }
 
 export async function addBotToConversation(ownerId: number, botId: number, conversationId: number) {
@@ -204,12 +220,17 @@ export async function processBotMessage(input: { conversationId: number; senderI
   const botUsers = members.length ? await d.select({ bot: botAccounts, user: users }).from(botAccounts).innerJoin(users, eq(users.id, botAccounts.userId)).where(and(inArray(botAccounts.userId, members.map(member => member.userId)), eq(botAccounts.enabled, true))) : [];
   for (const { bot } of botUsers) {
     if (bot.userId === input.senderId) continue;
+    const command = input.body.trim().match(/^\/([a-z0-9_]{1,32})(?:\s|$)(.*)$/i);
+    if (command) {
+      const [configured] = await d.select().from(botCommands).where(and(eq(botCommands.botId, bot.id), eq(botCommands.command, command[1].toLowerCase()), eq(botCommands.enabled, true))).limit(1);
+      if (configured?.responseText) await sendAsBot(bot.id, input.conversationId, configured.responseText.replace(/\{text\}/g, command[2] ?? ""));
+    }
     const rules = await d.select().from(botRules).where(and(eq(botRules.botId, bot.id), eq(botRules.enabled, true))).orderBy(asc(botRules.priority), asc(botRules.id));
     const text = input.body.trim().toLowerCase();
     const rule = rules.find(item => item.triggerType === "any" || (item.triggerType === "keyword" ? text === item.triggerText : text.includes(item.triggerText ?? "")));
     if (rule) await sendAsBot(bot.id, input.conversationId, rule.responseText);
     if (bot.webhookUrl) {
-      void fetch(bot.webhookUrl, { method: "POST", headers: { "content-type": "application/json", "user-agent": "Chatinova-Bot/1.0" }, body: JSON.stringify({ event: "message.created", botId: bot.id, conversationId: input.conversationId, messageId: input.messageId, senderId: input.senderId, text: input.body }) }).catch(() => undefined);
+      void queueBotWebhook(bot.id, "message.created", { event: "message.created", botId: bot.id, conversationId: input.conversationId, messageId: input.messageId, senderId: input.senderId, text: input.body });
     }
   }
 }

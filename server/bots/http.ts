@@ -1,7 +1,8 @@
 import type { Request, Response } from "express";
 import { getUserFromRequest } from "../auth/session";
 import { consume } from "../auth/rate-limit";
-import { authenticateBotToken, addBotRule, addBotToConversation, createBot, deleteBotRule, listBotConversations, listBotRules, listBots, rotateBotToken, sendAsBot, updateBot } from "./service";
+import { authenticateBotToken, addBotRule, addBotToConversation, createBot, deleteBotRule, listBotConversations, listBotRules, listBots, rotateBotToken, sendRichAsBot, updateBot } from "./service";
+import { consumeBotCallback, createBotCommand, createBotFlow, createBotMenu, createBotTemplate, deleteBotCommand, listBotCommands, listBotFlows, listBotMenus, listBotTemplates, sendBotMenu, type BotButtonInput } from "./features";
 
 function jsonBody(req: Request): Record<string, unknown> { return req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {}; }
 function id(value: string): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new Error("ID inválido"); return parsed; }
@@ -63,9 +64,73 @@ export async function handleBotsApi(req: Request, res: Response) {
       const bot = await botFromBearer(req, res); if (!bot) return;
       if (bot.id !== botId) return res.status(403).json({ error: "O token não pertence a este bot" });
       const limit = await consume(`bot:send:${bot.id}`, 120, 60_000); if (!limit.allowed) { res.set("Retry-After", String(limit.retryAfterSec)); return res.status(429).json({ error: "Limite de mensagens excedido" }); }
-      const input = jsonBody(req); const conversationId = Number(input.conversationId); const body = text(input.text)?.trim() ?? "";
-      if (!Number.isSafeInteger(conversationId) || conversationId <= 0 || !body || body.length > 4000) return res.status(400).json({ error: "conversationId e text são obrigatórios" });
-      return res.status(201).json(await sendAsBot(bot.id, conversationId, body));
+      const input = jsonBody(req); const conversationId = Number(input.conversationId); const body = text(input.text)?.trim() || null;
+      const kind = input.kind === "image" || input.kind === "video" || input.kind === "file" || input.kind === "audio" ? input.kind : "text";
+      if (!Number.isSafeInteger(conversationId) || conversationId <= 0 || (!body && !text(input.attachmentKey))) return res.status(400).json({ error: "conversationId e text ou attachmentKey são obrigatórios" });
+      if (body && body.length > 4000) return res.status(400).json({ error: "text muito longo" });
+      return res.status(201).json(await sendRichAsBot(bot.id, conversationId, { body, kind, attachmentKey: text(input.attachmentKey), attachmentName: text(input.attachmentName), attachmentMime: text(input.attachmentMime), attachmentSize: typeof input.attachmentSize === "number" ? input.attachmentSize : null, durationSec: typeof input.durationSec === "number" ? input.durationSec : null, topicId: typeof input.topicId === "number" ? input.topicId : null, replyToId: typeof input.replyToId === "number" ? input.replyToId : null }));
+    }
+    if (req.method === "GET" && path[2] === "commands" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json({ commands: await listBotCommands(user.id, botId) });
+    }
+    if (req.method === "POST" && path[2] === "commands" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req);
+      return res.status(201).json({ command: await createBotCommand(user.id, botId, { command: text(input.command) ?? "", description: text(input.description) ?? "", responseText: input.responseText === null ? null : text(input.responseText) }) });
+    }
+    if (req.method === "DELETE" && path[2] === "commands" && path[3] && path.length === 4) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json(await deleteBotCommand(user.id, id(path[3])));
+    }
+    if (req.method === "GET" && path[2] === "menus" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json({ menus: await listBotMenus(user.id, botId) });
+    }
+    if (req.method === "POST" && path[2] === "menus" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req);
+      const rawButtons = Array.isArray(input.buttons) ? input.buttons : [];
+      const buttons: BotButtonInput[] = rawButtons.map(button => {
+        const item = button && typeof button === "object" ? button as Record<string, unknown> : {};
+        const actionType = item.actionType;
+        return { label: text(item.label) ?? "", actionType: actionType === "callback" || actionType === "url" || actionType === "reply" || actionType === "phone" || actionType === "location" ? actionType : "callback", actionValue: text(item.actionValue) ?? "", position: typeof item.position === "number" ? item.position : undefined };
+      });
+      return res.status(201).json({ menu: await createBotMenu(user.id, botId, { title: text(input.title) ?? "", body: input.body === null ? null : text(input.body), buttons }) });
+    }
+    if (req.method === "POST" && path[2] === "menus" && path[3] && path[4] === "send" && path.length === 5) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req); const conversationId = Number(input.conversationId); const userId = typeof input.userId === "number" ? input.userId : undefined;
+      if (!Number.isSafeInteger(conversationId) || conversationId <= 0) return res.status(400).json({ error: "conversationId é obrigatório" });
+      return res.status(201).json(await sendBotMenu(user.id, botId, conversationId, id(path[3]), userId));
+    }
+    if (req.method === "GET" && path[2] === "flows" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json({ flows: await listBotFlows(user.id, botId) });
+    }
+    if (req.method === "POST" && path[2] === "flows" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req); const triggerType = input.triggerType;
+      if (triggerType !== "command" && triggerType !== "keyword" && triggerType !== "contains" && triggerType !== "any" && triggerType !== "callback") return res.status(400).json({ error: "triggerType inválido" });
+      const steps: Array<{ kind: "message" | "condition" | "delay" | "handoff" | "end"; payload: unknown }> = Array.isArray(input.steps) ? input.steps.map(step => { const item = step && typeof step === "object" ? step as Record<string, unknown> : {}; const kind = item.kind; return { kind: kind === "message" || kind === "condition" || kind === "delay" || kind === "handoff" || kind === "end" ? kind : "message", payload: item.payload ?? {} }; }) : [];
+      return res.status(201).json({ flow: await createBotFlow(user.id, botId, { name: text(input.name) ?? "", triggerType, triggerText: text(input.triggerText), steps }) });
+    }
+    if (req.method === "GET" && path[2] === "templates" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json({ templates: await listBotTemplates(user.id, botId) });
+    }
+    if (req.method === "POST" && path[2] === "templates" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req); const category = input.category;
+      if (category !== undefined && category !== "authentication" && category !== "utility" && category !== "marketing" && category !== "custom") return res.status(400).json({ error: "category inválida" });
+      return res.status(201).json({ template: await createBotTemplate(user.id, botId, { name: text(input.name) ?? "", category, language: text(input.language), body: text(input.body) ?? "", variables: Array.isArray(input.variables) ? input.variables.filter((item): item is string => typeof item === "string") : [] }) });
+    }
+    if (req.method === "POST" && path[2] === "callbacks" && path[3] && path.length === 4) {
+      const bot = await botFromBearer(req, res); if (!bot) return;
+      if (bot.id !== botId) return res.status(403).json({ error: "O token não pertence a este bot" });
+      const input = jsonBody(req); const userId = Number(input.userId);
+      if (!Number.isSafeInteger(userId) || userId <= 0) return res.status(400).json({ error: "userId é obrigatório" });
+      return res.json(await consumeBotCallback(bot.id, id(path[3]), userId));
     }
     return res.status(404).json({ error: "Endpoint não encontrado" });
   } catch (error) { fail(res, error); }

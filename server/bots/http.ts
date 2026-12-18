@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { getUserFromRequest } from "../auth/session";
 import { consume } from "../auth/rate-limit";
-import { authenticateBotToken, addBotRule, addBotToConversation, createBot, createPollAsBot, createPollAsBotOwner, deleteAsBot, deleteAsBotOwner, deleteBotRule, editAsBot, editAsBotOwner, forwardAsBot, forwardAsBotOwner, listBotConversations, listBotRules, listBots, listOwnedBotConversations, reactAsBot, reactAsBotOwner, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, sendRichAsBotOwner, setBotConversationRole, setBotGroupPrivacy, updateBot } from "./service";
+import { authenticateBotToken, addBotRule, addBotToConversation, createBot, createPollAsBot, createPollAsBotOwner, deleteAsBot, deleteAsBotOwner, deleteBotRule, editAsBot, editAsBotOwner, forwardAsBot, forwardAsBotOwner, listBotConversations, listBotRules, listBots, listOwnedBotConversations, listOwnedBotWebhookDeliveries, reactAsBot, reactAsBotOwner, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, sendRichAsBotOwner, setBotConversationRole, setBotGroupPrivacy, updateBot } from "./service";
 import { consumeBotCallback, createBotCommand, createBotFlow, createBotMenu, createBotTemplate, deleteBotCommand, listBotCommands, listBotFlows, listBotMenus, listBotTemplates, sendBotMenu, type BotButtonInput } from "./features";
 import { getBotSchedule, listBotModerationEvents, listBotModerationPolicies, setBotModerationPolicy, setBotSchedule } from "./automation-config";
 
@@ -43,6 +43,10 @@ export async function handleBotsApi(req: Request, res: Response) {
     if (req.method === "GET" && path[2] === "conversations" && path.length === 3) {
       const user = await sessionUser(req, res); if (!user) return;
       return res.json({ conversations: await listOwnedBotConversations(user.id, botId) });
+    }
+    if (req.method === "GET" && path[2] === "webhooks" && path[3] === "deliveries" && path.length === 4) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json({ deliveries: await listOwnedBotWebhookDeliveries(user.id, botId) });
     }
     if (req.method === "POST" && path[2] === "rotate-token" && path.length === 3) {
       const user = await sessionUser(req, res); if (!user) return;

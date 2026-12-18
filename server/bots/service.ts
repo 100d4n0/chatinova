@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
-import { botAccounts, botRules, conversationMembers, conversations, users } from "../../drizzle/schema";
+import { botAccounts, botRules, botWebhookDeliveries, conversationMembers, conversations, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { createPoll, deleteMessage, editMessage, forwardMessage, sendMessage, toggleReaction } from "../chat/service";
 import { queueBotWebhook } from "./features";
@@ -311,6 +311,13 @@ export async function listOwnedBotConversations(ownerId: number, botId: number) 
     .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
     .where(eq(conversationMembers.userId, bot.userId));
   return rows.map(({ conversation, member }) => ({ id: conversation.id, type: conversation.kind, title: conversation.title, botRole: member.role }));
+}
+
+export async function listOwnedBotWebhookDeliveries(ownerId: number, botId: number, limit = 100) {
+  const d = await db();
+  const [bot] = await d.select({ id: botAccounts.id }).from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId))).limit(1);
+  if (!bot) throw new Error("Bot não encontrado");
+  return d.select().from(botWebhookDeliveries).where(eq(botWebhookDeliveries.botId, botId)).orderBy(desc(botWebhookDeliveries.id)).limit(Math.max(1, Math.min(200, limit)));
 }
 
 export async function processBotMessage(input: { conversationId: number; senderId: number; messageId: number; body: string }) {

@@ -59,6 +59,14 @@ export function serveStatic(app: Express) {
     );
   }
 
+  // O Web e o Android WebView precisam sempre buscar o HTML novo; os assets
+  // versionados pelo Vite continuam podendo usar cache normalmente.
+  app.use((req, res, next) => {
+    if (req.path === "/" || !path.extname(req.path)) {
+      res.set({ "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate", Pragma: "no-cache", Expires: "0" });
+    }
+    next();
+  });
   app.use(express.static(distPath));
 
   // the app's not-found page keeps a real 404 status for crawlers

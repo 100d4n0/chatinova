@@ -178,7 +178,7 @@ export const styles = StyleSheet.create({
     minHeight: 52,
     marginTop: 8,
   },
-  quiet: { backgroundColor: "transparent", borderWidth: 1, borderColor: colors.line },
+  quiet: { backgroundColor: "#102F50", borderWidth: 1, borderColor: "#4B82A8" },
   buttonInactive: { opacity: 0.5 },
   buttonPressed: { opacity: 0.82 },
   buttonText: { color: colors.bg, fontSize: 16, fontWeight: "800" },

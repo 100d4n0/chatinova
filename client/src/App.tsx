@@ -10,6 +10,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 // loading it on demand keeps the first paint of the login screen small.
 const Chat = lazy(() => import("./pages/Chat"));
 const Admin = lazy(() => import("./pages/Admin"));
+const Bots = lazy(() => import("./pages/Bots"));
 
 function RouteFallback() {
   return (
@@ -25,6 +26,7 @@ function Router() {
       <Switch>
         <Route path="/" component={Chat} />
         <Route path="/admin" component={Admin} />
+        <Route path="/bots" component={Bots} />
         <Route path="/404" component={NotFound} />
         <Route component={NotFound} />
       </Switch>

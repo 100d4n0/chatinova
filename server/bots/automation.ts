@@ -126,6 +126,13 @@ export async function moderateBotMessage(botId: number, conversationId: number, 
   if (!link && !banned && !spam) return { blocked: false };
   const reason = link ? "anti_link" : banned ? "banned_word" : "anti_spam";
   const action = policy.autoBan ? "ban" : "delete";
+  const [botMember] = await d.select({ role: conversationMembers.role }).from(conversationMembers)
+    .innerJoin(botAccounts, eq(botAccounts.userId, conversationMembers.userId))
+    .where(and(eq(botAccounts.id, botId), eq(conversationMembers.conversationId, conversationId))).limit(1);
+  if (!botMember || botMember.role !== "admin" && botMember.role !== "owner") {
+    await d.insert(botModerationEvents).values({ botId, conversationId, userId: senderId, messageId, reason, action: "permission_denied" });
+    return { blocked: false, reason, action: "permission_denied" as const };
+  }
   await d.insert(botModerationEvents).values({ botId, conversationId, userId: senderId, messageId, reason, action });
   try { await deleteMessage(messageId, (await d.select({ userId: botAccounts.userId }).from(botAccounts).where(eq(botAccounts.id, botId)).limit(1))[0].userId); } catch { /* bot may not have delete permission */ }
   if (policy.autoBan) await d.delete(conversationMembers).where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, senderId)));

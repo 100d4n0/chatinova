@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { getUserFromRequest } from "../auth/session";
 import { consume } from "../auth/rate-limit";
-import { authenticateBotToken, addBotRule, addBotToConversation, createBot, createPollAsBot, deleteAsBot, deleteBotRule, editAsBot, forwardAsBot, listBotConversations, listBotRules, listBots, reactAsBot, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, setBotGroupPrivacy, updateBot } from "./service";
+import { authenticateBotToken, addBotRule, addBotToConversation, createBot, createPollAsBot, deleteAsBot, deleteBotRule, editAsBot, forwardAsBot, listBotConversations, listBotRules, listBots, reactAsBot, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, setBotConversationRole, setBotGroupPrivacy, updateBot } from "./service";
 import { consumeBotCallback, createBotCommand, createBotFlow, createBotMenu, createBotTemplate, deleteBotCommand, listBotCommands, listBotFlows, listBotMenus, listBotTemplates, sendBotMenu, type BotButtonInput } from "./features";
 import { getBotSchedule, listBotModerationPolicies, setBotModerationPolicy, setBotSchedule } from "./automation-config";
 
@@ -65,6 +65,12 @@ export async function handleBotsApi(req: Request, res: Response) {
     if (req.method === "POST" && path[2] === "conversations" && path[3] && path.length === 4) {
       const user = await sessionUser(req, res); if (!user) return;
       return res.status(201).json(await addBotToConversation(user.id, botId, id(path[3])));
+    }
+    if (req.method === "PATCH" && path[2] === "conversations" && path[3] && path[4] === "permissions" && path.length === 5) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req);
+      if (input.role !== "admin" && input.role !== "member") return res.status(400).json({ error: "role deve ser admin ou member" });
+      return res.json(await setBotConversationRole(user.id, botId, id(path[3]), input.role));
     }
     if (req.method === "DELETE" && path[2] === "conversations" && path[3] && path.length === 4) {
       const user = await sessionUser(req, res); if (!user) return;

@@ -223,10 +223,22 @@ export async function addBotToConversation(ownerId: number, botId: number, conve
   const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId), eq(botAccounts.enabled, true))).limit(1);
   if (!bot) throw new Error("Bot não encontrado ou desativado");
   const [ownerMembership] = await d.select().from(conversationMembers).where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, ownerId))).limit(1);
-  if (!ownerMembership) throw new Error("Você não participa desta conversa");
+  if (!ownerMembership || (ownerMembership.role !== "owner" && ownerMembership.role !== "admin")) throw new Error("Apenas proprietários e administradores podem adicionar bots");
   const [existing] = await d.select().from(conversationMembers).where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, bot.userId))).limit(1);
-  if (!existing) await d.insert(conversationMembers).values({ conversationId, userId: bot.userId, role: "member" });
+  if (!existing) await d.insert(conversationMembers).values({ conversationId, userId: bot.userId, role: "admin" });
   return { ok: true as const, conversationId, botId };
+}
+
+export async function setBotConversationRole(ownerId: number, botId: number, conversationId: number, role: "admin" | "member") {
+  const d = await db();
+  const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId))).limit(1);
+  if (!bot) throw new Error("Bot não encontrado");
+  const [actor] = await d.select().from(conversationMembers).where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, ownerId))).limit(1);
+  if (!actor || (actor.role !== "owner" && actor.role !== "admin")) throw new Error("Apenas proprietários e administradores podem alterar permissões");
+  const [member] = await d.select().from(conversationMembers).where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, bot.userId))).limit(1);
+  if (!member) throw new Error("O bot não está nesta conversa");
+  await d.update(conversationMembers).set({ role }).where(eq(conversationMembers.id, member.id));
+  return { ok: true as const, conversationId, botId, role };
 }
 
 export async function removeBotFromConversation(ownerId: number, botId: number, conversationId: number) {

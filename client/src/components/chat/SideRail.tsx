@@ -4,7 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import type { Account, NotificationItem } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { formatListTime } from "@/lib/format";
-import { Bell, BellRing, LayoutDashboard, MessageSquare, Phone, Settings2, User, Users } from "lucide-react";
+import { Bell, BellRing, Bot, LayoutDashboard, MessageSquare, Phone, Settings2, User, Users } from "lucide-react";
 import { Link } from "wouter";
 
 type SideRailProps = {
@@ -136,6 +136,9 @@ export function SideRail({
             <LayoutDashboard className="h-5 w-5" />
           </Link>
         ) : null}
+        <Link href="/bots" className="flex h-10 w-10 items-center justify-center rounded-xl text-muted-foreground transition hover:bg-white/5 hover:text-cyan-200" aria-label="Gerenciar bots" title="Gerenciar bots">
+          <Bot className="h-5 w-5" />
+        </Link>
       </div>
 
       <div className="flex flex-col items-center gap-3">

@@ -565,6 +565,7 @@ export const botAccounts = mysqlTable(
     tokenPrefix: varchar("tokenPrefix", { length: 24 }).notNull(),
     webhookUrl: varchar("webhookUrl", { length: 2048 }),
     enabled: boolean("enabled").notNull().default(true),
+    groupPrivacy: boolean("groupPrivacy").notNull().default(true),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
     updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   },

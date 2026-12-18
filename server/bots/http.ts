@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { getUserFromRequest } from "../auth/session";
 import { consume } from "../auth/rate-limit";
-import { authenticateBotToken, addBotRule, addBotToConversation, createBot, deleteBotRule, listBotConversations, listBotRules, listBots, rotateBotToken, sendRichAsBot, updateBot } from "./service";
+import { authenticateBotToken, addBotRule, addBotToConversation, createBot, deleteBotRule, listBotConversations, listBotRules, listBots, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, setBotGroupPrivacy, updateBot } from "./service";
 import { consumeBotCallback, createBotCommand, createBotFlow, createBotMenu, createBotTemplate, deleteBotCommand, listBotCommands, listBotFlows, listBotMenus, listBotTemplates, sendBotMenu, type BotButtonInput } from "./features";
 
 function jsonBody(req: Request): Record<string, unknown> { return req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {}; }
@@ -37,11 +37,20 @@ export async function handleBotsApi(req: Request, res: Response) {
     const botId = id(path[1]);
     if (req.method === "PATCH" && path.length === 2) {
       const user = await sessionUser(req, res); if (!user) return;
-      const input = jsonBody(req); return res.json({ bot: await updateBot(user.id, botId, { name: text(input.name), webhookUrl: input.webhookUrl === null ? null : text(input.webhookUrl), enabled: typeof input.enabled === "boolean" ? input.enabled : undefined }) });
+      const input = jsonBody(req); return res.json({ bot: await updateBot(user.id, botId, { name: text(input.name), username: text(input.username), avatarUrl: input.avatarUrl === null ? null : text(input.avatarUrl), bio: input.bio === null ? null : text(input.bio), groupPrivacy: typeof input.groupPrivacy === "boolean" ? input.groupPrivacy : undefined, webhookUrl: input.webhookUrl === null ? null : text(input.webhookUrl), enabled: typeof input.enabled === "boolean" ? input.enabled : undefined }) });
     }
     if (req.method === "POST" && path[2] === "rotate-token" && path.length === 3) {
       const user = await sessionUser(req, res); if (!user) return;
       return res.json(await rotateBotToken(user.id, botId));
+    }
+    if (req.method === "POST" && path[2] === "revoke-token" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json(await revokeBotToken(user.id, botId));
+    }
+    if (req.method === "PATCH" && path[2] === "privacy" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req); if (typeof input.groupPrivacy !== "boolean") return res.status(400).json({ error: "groupPrivacy deve ser boolean" });
+      return res.json(await setBotGroupPrivacy(user.id, botId, input.groupPrivacy));
     }
     if (req.method === "GET" && path[2] === "rules" && path.length === 3) {
       const user = await sessionUser(req, res); if (!user) return;
@@ -55,6 +64,10 @@ export async function handleBotsApi(req: Request, res: Response) {
     if (req.method === "POST" && path[2] === "conversations" && path[3] && path.length === 4) {
       const user = await sessionUser(req, res); if (!user) return;
       return res.status(201).json(await addBotToConversation(user.id, botId, id(path[3])));
+    }
+    if (req.method === "DELETE" && path[2] === "conversations" && path[3] && path.length === 4) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json(await removeBotFromConversation(user.id, botId, id(path[3])));
     }
     if (req.method === "DELETE" && path[2] === "rules" && path[3] && path.length === 4) {
       const user = await sessionUser(req, res); if (!user) return;

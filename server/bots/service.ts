@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { botAccounts, botRules, conversationMembers, conversations, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { sendMessage } from "../chat/service";
@@ -31,6 +31,7 @@ function safeBot(row: typeof botAccounts.$inferSelect, username?: string | null)
     tokenPrefix: row.tokenPrefix,
     webhookUrl: row.webhookUrl,
     enabled: row.enabled,
+    groupPrivacy: row.groupPrivacy,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -85,7 +86,7 @@ export async function listBots(ownerId: number) {
   return rows.map(row => safeBot(row.bot, row.username));
 }
 
-export async function updateBot(ownerId: number, botId: number, input: { webhookUrl?: string | null; enabled?: boolean; name?: string }) {
+export async function updateBot(ownerId: number, botId: number, input: { webhookUrl?: string | null; enabled?: boolean; name?: string; username?: string; avatarUrl?: string | null; bio?: string | null; groupPrivacy?: boolean }) {
   const d = await db();
   const [row] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId))).limit(1);
   if (!row) throw new Error("Bot não encontrado");
@@ -101,9 +102,34 @@ export async function updateBot(ownerId: number, botId: number, input: { webhook
     if (webhookUrl && new URL(webhookUrl).protocol !== "https:") throw new Error("O webhook do bot precisa usar HTTPS");
     patch.webhookUrl = webhookUrl;
   }
+  if (input.groupPrivacy !== undefined) patch.groupPrivacy = input.groupPrivacy;
   if (Object.keys(patch).length) await d.update(botAccounts).set(patch).where(eq(botAccounts.id, botId));
+  const userPatch: Partial<typeof users.$inferInsert> = {};
+  if (input.name !== undefined) userPatch.name = input.name.trim();
+  if (input.username !== undefined) {
+    const username = input.username.trim().toLowerCase().replace(/^@/, "");
+    if (!/^[a-z0-9._]{3,32}$/.test(username)) throw new Error("Usuário do bot inválido");
+    const [taken] = await d.select({ id: users.id }).from(users).where(and(eq(users.username, username), ne(users.id, row.userId))).limit(1);
+    if (taken) throw new Error("Esse usuário já está em uso");
+    userPatch.username = username;
+  }
+  if (input.avatarUrl !== undefined) userPatch.avatarUrl = input.avatarUrl?.trim() || null;
+  if (input.bio !== undefined) {
+    const bio = input.bio?.trim() || null;
+    if (bio && bio.length > 160) throw new Error("A descrição deve ter no máximo 160 caracteres");
+    userPatch.bio = bio;
+  }
+  if (Object.keys(userPatch).length) await d.update(users).set(userPatch).where(eq(users.id, row.userId));
   const [updated] = await d.select({ bot: botAccounts, username: users.username }).from(botAccounts).innerJoin(users, eq(users.id, botAccounts.userId)).where(eq(botAccounts.id, botId)).limit(1);
   return safeBot(updated!.bot, updated!.username);
+}
+
+export async function revokeBotToken(ownerId: number, botId: number) {
+  const d = await db();
+  const [row] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId))).limit(1);
+  if (!row) throw new Error("Bot não encontrado");
+  await d.update(botAccounts).set({ tokenHash: tokenHash(`${TOKEN_PREFIX}${randomBytes(48).toString("hex")}`), tokenPrefix: "revoked" }).where(eq(botAccounts.id, botId));
+  return { ok: true as const, revoked: true as const };
 }
 
 export async function rotateBotToken(ownerId: number, botId: number) {
@@ -175,6 +201,22 @@ export async function addBotToConversation(ownerId: number, botId: number, conve
   return { ok: true as const, conversationId, botId };
 }
 
+export async function removeBotFromConversation(ownerId: number, botId: number, conversationId: number) {
+  const d = await db();
+  const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId))).limit(1);
+  if (!bot) throw new Error("Bot não encontrado");
+  await d.delete(conversationMembers).where(and(eq(conversationMembers.conversationId, conversationId), eq(conversationMembers.userId, bot.userId)));
+  return { ok: true as const, conversationId, botId };
+}
+
+export async function setBotGroupPrivacy(ownerId: number, botId: number, groupPrivacy: boolean) {
+  const d = await db();
+  const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId))).limit(1);
+  if (!bot) throw new Error("Bot não encontrado");
+  await d.update(botAccounts).set({ groupPrivacy }).where(eq(botAccounts.id, botId));
+  return { botId, groupPrivacy };
+}
+
 export async function listBotConversations(botId: number) {
   const d = await db();
   const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.enabled, true))).limit(1);
@@ -193,7 +235,7 @@ export async function processBotMessage(input: { conversationId: number; senderI
     if (nexoMember) {
       const command = input.body.trim();
       let reply: string | null = null;
-      if (command === "/start" || command === "/help") reply = "Bot Nexo\n\n/newbot nomebot_bot — cria um bot e gera o token\n/mybots — lista seus bots\n/token ID — gera um novo token\n/id — mostra seu ID e o ID desta conversa";
+      if (command === "/start" || command === "/help") reply = "Bot Nexo\n\n/newbot nomebot_bot — cria um bot e gera o token\n/mybots — lista seus bots\n/token ID — gera um novo token\n/revoke ID — revoga o token atual\n/setname ID|Nome\n/setusername ID|usuario\n/setdescription ID|Descrição\n/setprivacy ID|on|off\n/removebot ID|CONVERSA_ID\n/id — mostra seu ID e o ID desta conversa";
       else if (command === "/id") reply = `Seu ID: ${input.senderId}\nID desta conversa: ${input.conversationId}`;
       else if (command === "/mybots") {
         const bots = await listBots(input.senderId);
@@ -203,6 +245,27 @@ export async function processBotMessage(input: { conversationId: number; senderI
         if (Number.isSafeInteger(botId) && botId > 0) {
           try { const rotated = await rotateBotToken(input.senderId, botId); reply = `Novo token do bot ${botId}:\n${rotated.token}\n\nGuarde este token com segurança.`; } catch { reply = "Não encontrei esse bot na sua conta."; }
         }
+      } else if (command.startsWith("/revoke ")) {
+        const botId = Number(command.slice(8).trim());
+        if (Number.isSafeInteger(botId) && botId > 0) { try { await revokeBotToken(input.senderId, botId); reply = `Token do bot ${botId} revogado.`; } catch { reply = "Não encontrei esse bot na sua conta."; } }
+      } else if (command.startsWith("/setname ")) {
+        const [idText, ...parts] = command.slice(9).split("|"); const botId = Number(idText?.trim());
+        if (Number.isSafeInteger(botId) && botId > 0) { try { await updateBot(input.senderId, botId, { name: parts.join("|").trim() }); reply = "Nome atualizado."; } catch (error) { reply = error instanceof Error ? error.message : "Não foi possível atualizar o nome."; } }
+      } else if (command.startsWith("/setusername ")) {
+        const [idText, username] = command.slice(13).split("|", 2); const botId = Number(idText?.trim());
+        if (Number.isSafeInteger(botId) && botId > 0) { try { await updateBot(input.senderId, botId, { username: username?.trim() }); reply = "Usuário atualizado."; } catch (error) { reply = error instanceof Error ? error.message : "Não foi possível atualizar o usuário."; } }
+      } else if (command.startsWith("/setphoto ")) {
+        const [idText, avatarUrl] = command.slice(10).split("|", 2); const botId = Number(idText?.trim());
+        if (Number.isSafeInteger(botId) && botId > 0 && avatarUrl?.trim()) { try { const parsed = new URL(avatarUrl.trim()); if (parsed.protocol !== "https:") throw new Error("A foto precisa usar HTTPS"); await updateBot(input.senderId, botId, { avatarUrl: parsed.toString() }); reply = "Foto do bot atualizada."; } catch (error) { reply = error instanceof Error ? error.message : "Não foi possível atualizar a foto."; } }
+      } else if (command.startsWith("/setdescription ")) {
+        const [idText, ...parts] = command.slice(16).split("|"); const botId = Number(idText?.trim());
+        if (Number.isSafeInteger(botId) && botId > 0) { try { await updateBot(input.senderId, botId, { bio: parts.join("|").trim() }); reply = "Descrição atualizada."; } catch (error) { reply = error instanceof Error ? error.message : "Não foi possível atualizar a descrição."; } }
+      } else if (command.startsWith("/setprivacy ")) {
+        const [idText, mode] = command.slice(12).split("|", 2); const botId = Number(idText?.trim());
+        if (Number.isSafeInteger(botId) && botId > 0 && (mode === "on" || mode === "off")) { try { await setBotGroupPrivacy(input.senderId, botId, mode === "on"); reply = `Privacidade em grupos: ${mode === "on" ? "ativada" : "desativada"}.`; } catch { reply = "Não encontrei esse bot na sua conta."; } }
+      } else if (command.startsWith("/removebot ")) {
+        const [botText, conversationText] = command.slice(11).split("|", 2); const botId = Number(botText?.trim()); const conversationId = Number(conversationText?.trim());
+        if (Number.isSafeInteger(botId) && botId > 0 && Number.isSafeInteger(conversationId) && conversationId > 0) { try { await removeBotFromConversation(input.senderId, botId, conversationId); reply = "Bot removido da conversa."; } catch { reply = "Não foi possível remover o bot."; } }
       } else if (command.startsWith("/newbot ")) {
         const raw = command.slice(8).trim();
         const [namePart, usernamePart] = raw.split("|", 2).map(value => value?.trim());

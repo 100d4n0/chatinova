@@ -3,6 +3,7 @@ import { getUserFromRequest } from "../auth/session";
 import { consume } from "../auth/rate-limit";
 import { authenticateBotToken, addBotRule, addBotToConversation, createBot, createPollAsBot, deleteAsBot, deleteBotRule, editAsBot, forwardAsBot, listBotConversations, listBotRules, listBots, reactAsBot, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, setBotGroupPrivacy, updateBot } from "./service";
 import { consumeBotCallback, createBotCommand, createBotFlow, createBotMenu, createBotTemplate, deleteBotCommand, listBotCommands, listBotFlows, listBotMenus, listBotTemplates, sendBotMenu, type BotButtonInput } from "./features";
+import { getBotSchedule, listBotModerationPolicies, setBotModerationPolicy, setBotSchedule } from "./automation-config";
 
 function jsonBody(req: Request): Record<string, unknown> { return req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {}; }
 function id(value: string): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new Error("ID inválido"); return parsed; }
@@ -164,6 +165,24 @@ export async function handleBotsApi(req: Request, res: Response) {
       const input = jsonBody(req); const category = input.category;
       if (category !== undefined && category !== "authentication" && category !== "utility" && category !== "marketing" && category !== "custom") return res.status(400).json({ error: "category inválida" });
       return res.status(201).json({ template: await createBotTemplate(user.id, botId, { name: text(input.name) ?? "", category, language: text(input.language), body: text(input.body) ?? "", variables: Array.isArray(input.variables) ? input.variables.filter((item): item is string => typeof item === "string") : [] }) });
+    }
+    if (req.method === "GET" && path[2] === "schedule" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json({ schedule: await getBotSchedule(user.id, botId) });
+    }
+    if (req.method === "PUT" && path[2] === "schedule" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req);
+      return res.json({ schedule: await setBotSchedule(user.id, botId, { timezone: text(input.timezone), days: Array.isArray(input.days) ? input.days.map(Number) : undefined, startTime: text(input.startTime), endTime: text(input.endTime), awayText: input.awayText === null ? null : text(input.awayText), enabled: typeof input.enabled === "boolean" ? input.enabled : undefined }) });
+    }
+    if (req.method === "GET" && path[2] === "moderation" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json({ policies: await listBotModerationPolicies(user.id, botId) });
+    }
+    if (req.method === "POST" && path[2] === "moderation" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req);
+      return res.status(201).json({ policy: await setBotModerationPolicy(user.id, botId, { conversationId: input.conversationId === null ? null : typeof input.conversationId === "number" ? input.conversationId : undefined, antiLink: typeof input.antiLink === "boolean" ? input.antiLink : undefined, maxMessages: typeof input.maxMessages === "number" ? input.maxMessages : undefined, windowSeconds: typeof input.windowSeconds === "number" ? input.windowSeconds : undefined, bannedWords: Array.isArray(input.bannedWords) ? input.bannedWords.filter((item): item is string => typeof item === "string") : undefined, autoBan: typeof input.autoBan === "boolean" ? input.autoBan : undefined, enabled: typeof input.enabled === "boolean" ? input.enabled : undefined }) });
     }
     if (req.method === "POST" && path[2] === "callbacks" && path[3] && path.length === 4) {
       const bot = await botFromBearer(req, res); if (!bot) return;

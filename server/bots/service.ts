@@ -5,6 +5,7 @@ import { getDb } from "../db";
 import { createPoll, deleteMessage, editMessage, forwardMessage, sendMessage, toggleReaction } from "../chat/service";
 import { queueBotWebhook } from "./features";
 import { botCommands } from "../../drizzle/schema";
+import { moderateBotMessage, processBotAutomation } from "./automation";
 
 const TOKEN_PREFIX = "nexo_bot_";
 
@@ -310,6 +311,10 @@ export async function processBotMessage(input: { conversationId: number; senderI
   const botUsers = members.length ? await d.select({ bot: botAccounts, user: users }).from(botAccounts).innerJoin(users, eq(users.id, botAccounts.userId)).where(and(inArray(botAccounts.userId, members.map(member => member.userId)), eq(botAccounts.enabled, true))) : [];
   for (const { bot } of botUsers) {
     if (bot.userId === input.senderId) continue;
+    const moderation = await moderateBotMessage(bot.id, input.conversationId, input.senderId, input.messageId, input.body);
+    if (moderation.blocked) continue;
+    const automated = await processBotAutomation(bot.id, input.conversationId, input.senderId, input.body);
+    if (automated.handled) continue;
     const command = input.body.trim().match(/^\/([a-z0-9_]{1,32})(?:\s|$)(.*)$/i);
     if (command) {
       const [configured] = await d.select().from(botCommands).where(and(eq(botCommands.botId, bot.id), eq(botCommands.command, command[1].toLowerCase()), eq(botCommands.enabled, true))).limit(1);

@@ -712,3 +712,73 @@ export const botWebhookDeliveries = mysqlTable(
   },
   table => [index("bot_webhook_delivery_queue_idx").on(table.status, table.nextAttemptAt, table.id), index("bot_webhook_delivery_bot_idx").on(table.botId, table.createdAt)]
 );
+
+export const botAutomationStates = mysqlTable(
+  "bot_automation_states",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    conversationId: int("conversationId").notNull(),
+    userId: int("userId").notNull(),
+    flowId: int("flowId"),
+    stepPosition: int("stepPosition").notNull().default(0),
+    variablesJson: text("variablesJson").notNull(),
+    attemptCount: int("attemptCount").notNull().default(0),
+    status: mysqlEnum("status", ["active", "waiting", "handoff", "closed"]).notNull().default("active"),
+    nextAttemptAt: timestamp("nextAttemptAt"),
+    lastInteractionAt: timestamp("lastInteractionAt").defaultNow().notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [uniqueIndex("bot_automation_state_key_idx").on(table.botId, table.conversationId, table.userId), index("bot_automation_state_due_idx").on(table.status, table.nextAttemptAt)]
+);
+
+export const botSchedules = mysqlTable(
+  "bot_schedules",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    timezone: varchar("timezone", { length: 64 }).notNull().default("America/Sao_Paulo"),
+    daysJson: varchar("daysJson", { length: 64 }).notNull().default("[1,2,3,4,5]"),
+    startTime: varchar("startTime", { length: 5 }).notNull().default("08:00"),
+    endTime: varchar("endTime", { length: 5 }).notNull().default("18:00"),
+    awayText: varchar("awayText", { length: 4000 }),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [uniqueIndex("bot_schedule_bot_idx").on(table.botId)]
+);
+
+export const botModerationPolicies = mysqlTable(
+  "bot_moderation_policies",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    conversationId: int("conversationId"),
+    antiLink: boolean("antiLink").notNull().default(false),
+    maxMessages: int("maxMessages").notNull().default(8),
+    windowSeconds: int("windowSeconds").notNull().default(10),
+    bannedWordsJson: text("bannedWordsJson").notNull(),
+    autoBan: boolean("autoBan").notNull().default(false),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [uniqueIndex("bot_moderation_policy_scope_idx").on(table.botId, table.conversationId), index("bot_moderation_policy_bot_idx").on(table.botId, table.enabled)]
+);
+
+export const botModerationEvents = mysqlTable(
+  "bot_moderation_events",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    botId: int("botId").notNull(),
+    conversationId: int("conversationId").notNull(),
+    userId: int("userId").notNull(),
+    messageId: int("messageId").notNull(),
+    reason: varchar("reason", { length: 32 }).notNull(),
+    action: varchar("action", { length: 32 }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("bot_moderation_events_scope_idx").on(table.botId, table.conversationId, table.createdAt)]
+);

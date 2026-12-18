@@ -1,7 +1,7 @@
 import type { Request, Response } from "express";
 import { getUserFromRequest } from "../auth/session";
 import { consume } from "../auth/rate-limit";
-import { authenticateBotToken, addBotRule, addBotToConversation, createBot, deleteBotRule, listBotConversations, listBotRules, listBots, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, setBotGroupPrivacy, updateBot } from "./service";
+import { authenticateBotToken, addBotRule, addBotToConversation, createBot, createPollAsBot, deleteAsBot, deleteBotRule, editAsBot, forwardAsBot, listBotConversations, listBotRules, listBots, reactAsBot, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, setBotGroupPrivacy, updateBot } from "./service";
 import { consumeBotCallback, createBotCommand, createBotFlow, createBotMenu, createBotTemplate, deleteBotCommand, listBotCommands, listBotFlows, listBotMenus, listBotTemplates, sendBotMenu, type BotButtonInput } from "./features";
 
 function jsonBody(req: Request): Record<string, unknown> { return req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {}; }
@@ -82,6 +82,33 @@ export async function handleBotsApi(req: Request, res: Response) {
       if (!Number.isSafeInteger(conversationId) || conversationId <= 0 || (!body && !text(input.attachmentKey))) return res.status(400).json({ error: "conversationId e text ou attachmentKey são obrigatórios" });
       if (body && body.length > 4000) return res.status(400).json({ error: "text muito longo" });
       return res.status(201).json(await sendRichAsBot(bot.id, conversationId, { body, kind, attachmentKey: text(input.attachmentKey), attachmentName: text(input.attachmentName), attachmentMime: text(input.attachmentMime), attachmentSize: typeof input.attachmentSize === "number" ? input.attachmentSize : null, durationSec: typeof input.durationSec === "number" ? input.durationSec : null, topicId: typeof input.topicId === "number" ? input.topicId : null, replyToId: typeof input.replyToId === "number" ? input.replyToId : null }));
+    }
+    if (req.method === "POST" && path[2] === "polls" && path.length === 3) {
+      const bot = await botFromBearer(req, res); if (!bot) return;
+      if (bot.id !== botId) return res.status(403).json({ error: "O token não pertence a este bot" });
+      const input = jsonBody(req); const conversationId = Number(input.conversationId); const options = Array.isArray(input.options) ? input.options.filter((item): item is string => typeof item === "string") : [];
+      return res.status(201).json(await createPollAsBot(bot.id, { conversationId, question: text(input.question) ?? "", options }));
+    }
+    if (req.method === "POST" && path[2] === "messages" && path[3] && path[4] === "reaction" && path.length === 5) {
+      const bot = await botFromBearer(req, res); if (!bot) return;
+      if (bot.id !== botId) return res.status(403).json({ error: "O token não pertence a este bot" });
+      const input = jsonBody(req); return res.json(await reactAsBot(bot.id, id(path[3]), text(input.emoji) ?? ""));
+    }
+    if (req.method === "PATCH" && path[2] === "messages" && path[3] && path.length === 4) {
+      const bot = await botFromBearer(req, res); if (!bot) return;
+      if (bot.id !== botId) return res.status(403).json({ error: "O token não pertence a este bot" });
+      const input = jsonBody(req); return res.json(await editAsBot(bot.id, id(path[3]), text(input.text) ?? ""));
+    }
+    if (req.method === "DELETE" && path[2] === "messages" && path[3] && path.length === 4) {
+      const bot = await botFromBearer(req, res); if (!bot) return;
+      if (bot.id !== botId) return res.status(403).json({ error: "O token não pertence a este bot" });
+      return res.json(await deleteAsBot(bot.id, id(path[3])));
+    }
+    if (req.method === "POST" && path[2] === "messages" && path[3] && path[4] === "forward" && path.length === 5) {
+      const bot = await botFromBearer(req, res); if (!bot) return;
+      if (bot.id !== botId) return res.status(403).json({ error: "O token não pertence a este bot" });
+      const input = jsonBody(req); const conversationIds = Array.isArray(input.conversationIds) ? input.conversationIds.map(Number).filter(value => Number.isSafeInteger(value) && value > 0) : [];
+      return res.json(await forwardAsBot(bot.id, id(path[3]), conversationIds));
     }
     if (req.method === "GET" && path[2] === "commands" && path.length === 3) {
       const user = await sessionUser(req, res); if (!user) return;

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
 import { botAccounts, botRules, conversationMembers, conversations, users } from "../../drizzle/schema";
 import { getDb } from "../db";
-import { sendMessage } from "../chat/service";
+import { createPoll, deleteMessage, editMessage, forwardMessage, sendMessage, toggleReaction } from "../chat/service";
 import { queueBotWebhook } from "./features";
 import { botCommands } from "../../drizzle/schema";
 
@@ -188,6 +188,33 @@ export async function sendRichAsBot(botId: number, conversationId: number, input
   const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.enabled, true))).limit(1);
   if (!bot) throw new Error("Bot não encontrado ou desativado");
   return sendMessage(bot.userId, { conversationId, ...input });
+}
+
+async function activeBotUser(botId: number) {
+  const d = await db();
+  const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.enabled, true))).limit(1);
+  if (!bot) throw new Error("Bot não encontrado ou desativado");
+  return bot.userId;
+}
+
+export async function createPollAsBot(botId: number, input: { conversationId: number; question: string; options: string[] }) {
+  return createPoll(await activeBotUser(botId), input);
+}
+
+export async function reactAsBot(botId: number, messageId: number, emoji: string) {
+  return toggleReaction(messageId, await activeBotUser(botId), emoji);
+}
+
+export async function editAsBot(botId: number, messageId: number, body: string) {
+  return editMessage(messageId, await activeBotUser(botId), body);
+}
+
+export async function deleteAsBot(botId: number, messageId: number) {
+  return deleteMessage(messageId, await activeBotUser(botId));
+}
+
+export async function forwardAsBot(botId: number, messageId: number, conversationIds: number[]) {
+  return forwardMessage(messageId, await activeBotUser(botId), conversationIds);
 }
 
 export async function addBotToConversation(ownerId: number, botId: number, conversationId: number) {

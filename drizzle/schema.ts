@@ -167,6 +167,11 @@ export const messages = mysqlTable(
       "video",
       "file",
       "audio",
+      "voice",
+      "sticker",
+      "animation",
+      "location",
+      "contact",
       "system",
       "poll",
     ])

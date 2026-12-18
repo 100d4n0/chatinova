@@ -175,7 +175,7 @@ export async function sendAsBot(botId: number, conversationId: number, body: str
 
 export async function sendRichAsBot(botId: number, conversationId: number, input: {
   body?: string | null;
-  kind?: "text" | "image" | "video" | "file" | "audio";
+  kind?: "text" | "image" | "video" | "file" | "audio" | "voice" | "sticker" | "animation" | "location" | "contact";
   attachmentKey?: string | null;
   attachmentName?: string | null;
   attachmentMime?: string | null;

@@ -72,7 +72,7 @@ export function isChatAttachmentKeyFor(key: string, conversationId: number): boo
   return Number(match[1]) === conversationId;
 }
 
-export type AttachmentKind = "text" | "image" | "video" | "file" | "audio" | "system" | "poll";
+export type AttachmentKind = "text" | "image" | "video" | "file" | "audio" | "voice" | "sticker" | "animation" | "location" | "contact" | "system" | "poll";
 
 /** Keeps `kind` and MIME type consistent so the UI renders the right player. */
 export function attachmentKindMatches(kind: AttachmentKind, mime: string | null | undefined): boolean {
@@ -84,6 +84,15 @@ export function attachmentKindMatches(kind: AttachmentKind, mime: string | null 
       return value.startsWith("video/");
     case "audio":
       return value.startsWith("audio/");
+    case "voice":
+      return value.startsWith("audio/");
+    case "sticker":
+      return value.startsWith("image/") || value === "application/x-tgsticker";
+    case "animation":
+      return value === "image/gif" || value.startsWith("video/");
+    case "location":
+    case "contact":
+      return value === "";
     case "file":
       return Boolean(value) && !value.startsWith("image/") && !value.startsWith("video/") && !value.startsWith("audio/");
     case "text":

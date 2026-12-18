@@ -265,7 +265,7 @@ export type MessageView = {
   senderId: number | null;
   senderName: string | null;
   senderAvatar: string | null;
-  kind: "text" | "image" | "video" | "file" | "audio" | "system" | "poll";
+  kind: "text" | "image" | "video" | "file" | "audio" | "voice" | "sticker" | "animation" | "location" | "contact" | "system" | "poll";
   body: string | null;
   poll: {
     options: Array<{ id: number; label: string; voteCount: number; voters: Array<{ userId: number; name: string }> }>;
@@ -666,7 +666,7 @@ export async function getTyping(conversationId: number, userId: number): Promise
 type SendInput = {
   conversationId: number;
   body?: string | null;
-  kind?: "text" | "image" | "video" | "file" | "audio";
+  kind?: "text" | "image" | "video" | "file" | "audio" | "voice" | "sticker" | "animation" | "location" | "contact";
   attachmentKey?: string | null;
   attachmentName?: string | null;
   attachmentMime?: string | null;
@@ -700,7 +700,7 @@ export async function sendMessage(userId: number, input: SendInput): Promise<{ i
   }
   if (!body && !input.attachmentKey) throw new Error("Escreva uma mensagem");
   if (body && body.length > 4000) throw new Error("Mensagem muito longa (máx. 4000)");
-  if (kind !== "text" && !input.attachmentKey) throw new Error("Anexo inválido");
+  if (kind !== "text" && kind !== "location" && kind !== "contact" && !input.attachmentKey) throw new Error("Anexo inválido");
   if (kind === "text" && input.attachmentKey) throw new Error("Anexo sem tipo de mensagem");
   if (input.attachmentKey) {
     if (!isChatAttachmentKeyFor(input.attachmentKey, input.conversationId)) {

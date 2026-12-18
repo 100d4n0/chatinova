@@ -1,9 +1,9 @@
 import type { Request, Response } from "express";
 import { getUserFromRequest } from "../auth/session";
 import { consume } from "../auth/rate-limit";
-import { authenticateBotToken, addBotRule, addBotToConversation, createBot, createPollAsBot, deleteAsBot, deleteBotRule, editAsBot, forwardAsBot, listBotConversations, listBotRules, listBots, reactAsBot, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, setBotConversationRole, setBotGroupPrivacy, updateBot } from "./service";
+import { authenticateBotToken, addBotRule, addBotToConversation, createBot, createPollAsBot, createPollAsBotOwner, deleteAsBot, deleteAsBotOwner, deleteBotRule, editAsBot, editAsBotOwner, forwardAsBot, forwardAsBotOwner, listBotConversations, listBotRules, listBots, listOwnedBotConversations, reactAsBot, reactAsBotOwner, removeBotFromConversation, revokeBotToken, rotateBotToken, sendRichAsBot, sendRichAsBotOwner, setBotConversationRole, setBotGroupPrivacy, updateBot } from "./service";
 import { consumeBotCallback, createBotCommand, createBotFlow, createBotMenu, createBotTemplate, deleteBotCommand, listBotCommands, listBotFlows, listBotMenus, listBotTemplates, sendBotMenu, type BotButtonInput } from "./features";
-import { getBotSchedule, listBotModerationPolicies, setBotModerationPolicy, setBotSchedule } from "./automation-config";
+import { getBotSchedule, listBotModerationEvents, listBotModerationPolicies, setBotModerationPolicy, setBotSchedule } from "./automation-config";
 
 function jsonBody(req: Request): Record<string, unknown> { return req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {}; }
 function id(value: string): number { const parsed = Number(value); if (!Number.isSafeInteger(parsed) || parsed <= 0) throw new Error("ID inválido"); return parsed; }
@@ -39,6 +39,10 @@ export async function handleBotsApi(req: Request, res: Response) {
     if (req.method === "PATCH" && path.length === 2) {
       const user = await sessionUser(req, res); if (!user) return;
       const input = jsonBody(req); return res.json({ bot: await updateBot(user.id, botId, { name: text(input.name), username: text(input.username), avatarUrl: input.avatarUrl === null ? null : text(input.avatarUrl), bio: input.bio === null ? null : text(input.bio), groupPrivacy: typeof input.groupPrivacy === "boolean" ? input.groupPrivacy : undefined, webhookUrl: input.webhookUrl === null ? null : text(input.webhookUrl), enabled: typeof input.enabled === "boolean" ? input.enabled : undefined }) });
+    }
+    if (req.method === "GET" && path[2] === "conversations" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json({ conversations: await listOwnedBotConversations(user.id, botId) });
     }
     if (req.method === "POST" && path[2] === "rotate-token" && path.length === 3) {
       const user = await sessionUser(req, res); if (!user) return;
@@ -89,6 +93,38 @@ export async function handleBotsApi(req: Request, res: Response) {
       if (!Number.isSafeInteger(conversationId) || conversationId <= 0 || (!body && !text(input.attachmentKey))) return res.status(400).json({ error: "conversationId e text ou attachmentKey são obrigatórios" });
       if (body && body.length > 4000) return res.status(400).json({ error: "text muito longo" });
       return res.status(201).json(await sendRichAsBot(bot.id, conversationId, { body, kind, attachmentKey: text(input.attachmentKey), attachmentName: text(input.attachmentName), attachmentMime: text(input.attachmentMime), attachmentSize: typeof input.attachmentSize === "number" ? input.attachmentSize : null, durationSec: typeof input.durationSec === "number" ? input.durationSec : null, topicId: typeof input.topicId === "number" ? input.topicId : null, replyToId: typeof input.replyToId === "number" ? input.replyToId : null }));
+    }
+    if (req.method === "POST" && path[2] === "test-message" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req); const conversationId = Number(input.conversationId); const body = text(input.text)?.trim() || null;
+      const allowedKinds = ["text", "image", "video", "file", "audio", "voice", "sticker", "animation", "location", "contact"] as const;
+      const kind = allowedKinds.includes(input.kind as typeof allowedKinds[number]) ? input.kind as typeof allowedKinds[number] : "text";
+      if (!Number.isSafeInteger(conversationId) || conversationId <= 0) return res.status(400).json({ error: "conversationId inválido" });
+      if (!body && !text(input.attachmentKey)) return res.status(400).json({ error: "Informe texto ou attachmentKey" });
+      return res.status(201).json(await sendRichAsBotOwner(user.id, botId, conversationId, { body, kind, attachmentKey: text(input.attachmentKey), attachmentName: text(input.attachmentName), attachmentMime: text(input.attachmentMime), attachmentSize: typeof input.attachmentSize === "number" ? input.attachmentSize : null, durationSec: typeof input.durationSec === "number" ? input.durationSec : null, topicId: typeof input.topicId === "number" ? input.topicId : null, replyToId: typeof input.replyToId === "number" ? input.replyToId : null }));
+    }
+    if (req.method === "POST" && path[2] === "test-poll" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req); const conversationId = Number(input.conversationId); const options = Array.isArray(input.options) ? input.options.filter((value): value is string => typeof value === "string" && Boolean(value.trim())).map(value => value.trim()) : [];
+      if (!Number.isSafeInteger(conversationId) || conversationId <= 0 || options.length < 2) return res.status(400).json({ error: "Informe conversa válida e pelo menos duas opções" });
+      return res.status(201).json(await createPollAsBotOwner(user.id, botId, { conversationId, question: text(input.question) ?? "", options }));
+    }
+    if (req.method === "POST" && path[2] === "test-reaction" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req); return res.json(await reactAsBotOwner(user.id, botId, id(String(input.messageId)), text(input.emoji) ?? ""));
+    }
+    if (req.method === "PATCH" && path[2] === "test-message" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req); return res.json(await editAsBotOwner(user.id, botId, id(String(input.messageId)), text(input.text) ?? ""));
+    }
+    if (req.method === "DELETE" && path[2] === "test-message" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json(await deleteAsBotOwner(user.id, botId, id(String(jsonBody(req).messageId))));
+    }
+    if (req.method === "POST" && path[2] === "test-forward" && path.length === 3) {
+      const user = await sessionUser(req, res); if (!user) return;
+      const input = jsonBody(req); const conversationIds = Array.isArray(input.conversationIds) ? input.conversationIds.map(Number).filter(value => Number.isSafeInteger(value) && value > 0) : [];
+      return res.json(await forwardAsBotOwner(user.id, botId, id(String(input.messageId)), conversationIds));
     }
     if (req.method === "POST" && path[2] === "polls" && path.length === 3) {
       const bot = await botFromBearer(req, res); if (!bot) return;
@@ -184,6 +220,10 @@ export async function handleBotsApi(req: Request, res: Response) {
     if (req.method === "GET" && path[2] === "moderation" && path.length === 3) {
       const user = await sessionUser(req, res); if (!user) return;
       return res.json({ policies: await listBotModerationPolicies(user.id, botId) });
+    }
+    if (req.method === "GET" && path[2] === "moderation" && path[3] === "events" && path.length === 4) {
+      const user = await sessionUser(req, res); if (!user) return;
+      return res.json({ events: await listBotModerationEvents(user.id, botId) });
     }
     if (req.method === "POST" && path[2] === "moderation" && path.length === 3) {
       const user = await sessionUser(req, res); if (!user) return;

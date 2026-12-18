@@ -1,5 +1,5 @@
-import { and, eq, isNull } from "drizzle-orm";
-import { botAccounts, botModerationPolicies, botSchedules } from "../../drizzle/schema";
+import { and, desc, eq, isNull } from "drizzle-orm";
+import { botAccounts, botModerationEvents, botModerationPolicies, botSchedules } from "../../drizzle/schema";
 import { getDb } from "../db";
 
 async function db() {
@@ -54,4 +54,9 @@ export async function listBotModerationPolicies(ownerId: number, botId: number) 
   const d = await assertBot(ownerId, botId);
   const rows = await d.select().from(botModerationPolicies).where(eq(botModerationPolicies.botId, botId));
   return rows.map(row => ({ ...row, bannedWords: JSON.parse(row.bannedWordsJson) as string[] }));
+}
+
+export async function listBotModerationEvents(ownerId: number, botId: number, limit = 100) {
+  const d = await assertBot(ownerId, botId);
+  return d.select().from(botModerationEvents).where(eq(botModerationEvents.botId, botId)).orderBy(desc(botModerationEvents.createdAt)).limit(Math.max(1, Math.min(200, limit)));
 }

@@ -58,6 +58,7 @@ async function executeFlow(botId: number, conversationId: number, senderId: numb
   const steps = await d.select().from(botFlowSteps).where(eq(botFlowSteps.flowId, flow.id)).orderBy(asc(botFlowSteps.position));
   const variables: Record<string, unknown> = { ...asRecord(existing?.variablesJson ? JSON.parse(existing.variablesJson) : {}), text: body, user_id: senderId, conversation_id: conversationId };
   let position = existing?.stepPosition ?? 0;
+  if (existing?.status === "waiting" && existing.nextAttemptAt && existing.nextAttemptAt.getTime() <= Date.now()) position += 1;
   let status: "active" | "waiting" | "handoff" | "closed" = "active";
   let nextAttemptAt: Date | null = null;
   let guard = 0;
@@ -72,13 +73,14 @@ async function executeFlow(botId: number, conversationId: number, senderId: numb
       const key = String(payload.variable ?? "text");
       const actual = String(variables[key] ?? body);
       const expected = String(payload.equals ?? payload.value ?? "");
-      const matches = payload.contains === true ? actual.toLowerCase().includes(expected.toLowerCase()) : actual === expected;
+      const operator = String(payload.operator ?? (payload.contains === true ? "contains" : "equals"));
+      const matches = operator === "contains" ? actual.toLowerCase().includes(expected.toLowerCase()) : operator === "startsWith" ? actual.toLowerCase().startsWith(expected.toLowerCase()) : actual === expected;
       position = Number(matches ? payload.thenPosition ?? position + 1 : payload.elsePosition ?? position + 1);
     } else if (step.kind === "delay") {
       const seconds = Math.max(1, Math.min(86_400, Number(payload.seconds ?? 1)));
       nextAttemptAt = new Date(Date.now() + seconds * 1000); status = "waiting"; break;
     } else if (step.kind === "handoff") {
-      const text = interpolate(String(payload.text ?? "Vou transferir você para um atendente."), variables, body);
+      const text = interpolate(String(payload.text ?? payload.message ?? "Vou transferir você para um atendente."), variables, body);
       await sendMessage((await d.select({ userId: botAccounts.userId }).from(botAccounts).where(eq(botAccounts.id, botId)).limit(1))[0].userId, { conversationId, body: text, kind: "text" });
       status = "handoff"; break;
     } else {
@@ -104,10 +106,11 @@ export async function processBotAutomation(botId: number, conversationId: number
     return { handled: true, reason: "outside_schedule" };
   }
   const [state] = await d.select().from(botAutomationStates).where(and(eq(botAutomationStates.botId, botId), eq(botAutomationStates.conversationId, conversationId), eq(botAutomationStates.userId, senderId), sql`${botAutomationStates.status} in ('active','waiting')`)).limit(1);
-  const [flow] = state?.flowId
+  if (state?.status === "waiting" && state.nextAttemptAt && state.nextAttemptAt.getTime() > Date.now()) return { handled: true, reason: "waiting" };
+  const candidates = state?.flowId
     ? await d.select().from(botFlows).where(and(eq(botFlows.id, state.flowId), eq(botFlows.enabled, true))).limit(1)
     : await d.select().from(botFlows).where(and(eq(botFlows.botId, botId), eq(botFlows.enabled, true))).orderBy(desc(botFlows.id)).limit(20);
-  const selected = state?.flowId ? flow : (flow && triggerMatches(flow, body) ? flow : undefined);
+  const selected = state?.flowId ? candidates[0] : candidates.find(flow => triggerMatches(flow, body));
   if (!selected) return { handled: false };
   await executeFlow(botId, conversationId, senderId, selected, body, state);
   return { handled: true, flowId: selected.id };

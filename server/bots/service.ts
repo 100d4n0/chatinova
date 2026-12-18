@@ -191,6 +191,42 @@ export async function sendRichAsBot(botId: number, conversationId: number, input
   return sendMessage(bot.userId, { conversationId, ...input });
 }
 
+export async function sendRichAsBotOwner(ownerId: number, botId: number, conversationId: number, input: Parameters<typeof sendRichAsBot>[2]) {
+  const d = await db();
+  const [bot] = await d.select({ id: botAccounts.id }).from(botAccounts)
+    .where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId), eq(botAccounts.enabled, true))).limit(1);
+  if (!bot) throw new Error("Bot não encontrado ou desativado");
+  return sendRichAsBot(botId, conversationId, input);
+}
+
+async function assertOwnedBot(ownerId: number, botId: number) {
+  const d = await db();
+  const [bot] = await d.select({ id: botAccounts.id }).from(botAccounts)
+    .where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId), eq(botAccounts.enabled, true))).limit(1);
+  if (!bot) throw new Error("Bot não encontrado ou desativado");
+}
+
+export async function createPollAsBotOwner(ownerId: number, botId: number, input: { conversationId: number; question: string; options: string[] }) {
+  await assertOwnedBot(ownerId, botId);
+  return createPollAsBot(botId, input);
+}
+export async function reactAsBotOwner(ownerId: number, botId: number, messageId: number, emoji: string) {
+  await assertOwnedBot(ownerId, botId);
+  return reactAsBot(botId, messageId, emoji);
+}
+export async function editAsBotOwner(ownerId: number, botId: number, messageId: number, body: string) {
+  await assertOwnedBot(ownerId, botId);
+  return editAsBot(botId, messageId, body);
+}
+export async function deleteAsBotOwner(ownerId: number, botId: number, messageId: number) {
+  await assertOwnedBot(ownerId, botId);
+  return deleteAsBot(botId, messageId);
+}
+export async function forwardAsBotOwner(ownerId: number, botId: number, messageId: number, conversationIds: number[]) {
+  await assertOwnedBot(ownerId, botId);
+  return forwardAsBot(botId, messageId, conversationIds);
+}
+
 async function activeBotUser(botId: number) {
   const d = await db();
   const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.enabled, true))).limit(1);
@@ -265,6 +301,16 @@ export async function listBotConversations(botId: number) {
     .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
     .where(eq(conversationMembers.userId, bot.userId));
   return rows.map(({ conversation }) => ({ id: conversation.id, type: conversation.kind, title: conversation.title }));
+}
+
+export async function listOwnedBotConversations(ownerId: number, botId: number) {
+  const d = await db();
+  const [bot] = await d.select().from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId), eq(botAccounts.enabled, true))).limit(1);
+  if (!bot) throw new Error("Bot não encontrado ou desativado");
+  const rows = await d.select({ conversation: conversations, member: conversationMembers }).from(conversationMembers)
+    .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+    .where(eq(conversationMembers.userId, bot.userId));
+  return rows.map(({ conversation, member }) => ({ id: conversation.id, type: conversation.kind, title: conversation.title, botRole: member.role }));
 }
 
 export async function processBotMessage(input: { conversationId: number; senderId: number; messageId: number; body: string }) {

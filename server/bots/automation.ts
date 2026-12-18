@@ -34,10 +34,12 @@ function interpolate(template: string, vars: Record<string, unknown>, text: stri
 
 function withinSchedule(schedule: typeof botSchedules.$inferSelect | undefined, now = new Date()) {
   if (!schedule || !schedule.enabled) return true;
-  const day = now.getDay();
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: schedule.timezone, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const weekday = parts.find(part => part.type === "weekday")?.value;
+  const day = ({ Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 } as Record<string, number>)[weekday ?? "Sun"];
   const days = JSON.parse(schedule.daysJson) as number[];
   if (!days.includes(day)) return false;
-  const current = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const current = `${parts.find(part => part.type === "hour")?.value ?? "00"}:${parts.find(part => part.type === "minute")?.value ?? "00"}`;
   return current >= schedule.startTime && current <= schedule.endTime;
 }
 

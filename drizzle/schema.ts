@@ -568,6 +568,7 @@ export const botAccounts = mysqlTable(
     name: varchar("name", { length: 80 }).notNull(),
     tokenHash: varchar("tokenHash", { length: 64 }).notNull().unique(),
     tokenPrefix: varchar("tokenPrefix", { length: 24 }).notNull(),
+    apiScopesJson: text("apiScopesJson").notNull().default('["bot:read","messages:read","messages:write","groups:manage","webhooks:write"]'),
     webhookUrl: varchar("webhookUrl", { length: 2048 }),
     enabled: boolean("enabled").notNull().default(true),
     groupPrivacy: boolean("groupPrivacy").notNull().default(true),

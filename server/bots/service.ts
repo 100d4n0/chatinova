@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, asc, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { botAccounts, botRules, botWebhookDeliveries, conversationMembers, conversations, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { createPoll, deleteMessage, editMessage, forwardMessage, sendMessage, toggleReaction } from "../chat/service";
@@ -9,9 +9,31 @@ import { moderateBotMessage, processBotAutomation } from "./automation";
 
 const TOKEN_PREFIX = "nexo_bot_";
 
+export const BOT_API_SCOPES = ["bot:read", "messages:read", "messages:write", "groups:manage", "webhooks:write"] as const;
+export type BotApiScope = typeof BOT_API_SCOPES[number];
+
+function parseScopes(value: string | null | undefined): BotApiScope[] {
+  try {
+    const parsed = JSON.parse(value ?? "[]");
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is BotApiScope => typeof item === "string" && (BOT_API_SCOPES as readonly string[]).includes(item));
+  } catch {
+    return [];
+  }
+}
+
+let scopesColumnReady: Promise<void> | null = null;
+
 async function db() {
   const instance = await getDb();
   if (!instance) throw new Error("Banco de dados indisponível");
+  if (!scopesColumnReady) {
+    scopesColumnReady = (async () => {
+      const [existing] = await instance.execute(sql`SELECT 1 AS present FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'bot_accounts' AND column_name = 'apiScopesJson' LIMIT 1`);
+      if (!existing) await instance.execute(sql`ALTER TABLE bot_accounts ADD COLUMN apiScopesJson TEXT NOT NULL DEFAULT '["bot:read","messages:read","messages:write","groups:manage","webhooks:write"]'`);
+    })().catch(error => { scopesColumnReady = null; throw error; });
+  }
+  await scopesColumnReady;
   return instance;
 }
 
@@ -30,6 +52,7 @@ function safeBot(row: typeof botAccounts.$inferSelect, username?: string | null)
     name: row.name,
     username: username ?? null,
     tokenPrefix: row.tokenPrefix,
+    scopes: parseScopes(row.apiScopesJson),
     webhookUrl: row.webhookUrl,
     enabled: row.enabled,
     groupPrivacy: row.groupPrivacy,
@@ -44,6 +67,23 @@ export async function authenticateBotToken(token: string) {
   const d = await db();
   const [row] = await d.select().from(botAccounts).where(and(eq(botAccounts.tokenHash, tokenHash(value)), eq(botAccounts.enabled, true))).limit(1);
   return row ?? null;
+}
+
+export async function getBotApiScopes(ownerId: number, botId: number) {
+  const d = await db();
+  const [row] = await d.select({ apiScopesJson: botAccounts.apiScopesJson }).from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId))).limit(1);
+  if (!row) throw new Error("Bot não encontrado");
+  return parseScopes(row.apiScopesJson);
+}
+
+export async function updateBotApiScopes(ownerId: number, botId: number, scopes: string[]) {
+  const d = await db();
+  const [row] = await d.select({ id: botAccounts.id }).from(botAccounts).where(and(eq(botAccounts.id, botId), eq(botAccounts.ownerId, ownerId))).limit(1);
+  if (!row) throw new Error("Bot não encontrado");
+  const normalized = [...new Set(scopes)].filter((scope): scope is BotApiScope => (BOT_API_SCOPES as readonly string[]).includes(scope));
+  if (!normalized.includes("bot:read")) normalized.unshift("bot:read");
+  await d.update(botAccounts).set({ apiScopesJson: JSON.stringify(normalized) }).where(eq(botAccounts.id, botId));
+  return { scopes: normalized };
 }
 
 export async function createBot(ownerId: number, input: { name: string; username: string; webhookUrl?: string | null }) {

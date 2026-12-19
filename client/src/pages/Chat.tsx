@@ -728,6 +728,7 @@ export default function Chat() {
           notificationCount={notificationCount}
           onOpenContacts={() => setContactsOpen(true)}
           onOpenCalls={() => setCallsOpen(true)}
+          onOpenBots={() => { window.location.href = "/bots"; }}
           onOpenNotifications={() => setNotificationsOpen(true)}
           onOpenProfile={() => setProfileOpen(true)}
         />

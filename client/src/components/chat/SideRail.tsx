@@ -165,11 +165,12 @@ type MobileNavProps = {
   chatOpen?: boolean;
   onOpenContacts: () => void;
   onOpenCalls: () => void;
+  onOpenBots: () => void;
   onOpenNotifications: () => void;
   onOpenProfile: () => void;
 };
 
-export function MobileNav({ account, unreadTotal, notificationCount, chatOpen, onOpenContacts, onOpenCalls, onOpenNotifications, onOpenProfile }: MobileNavProps) {
+export function MobileNav({ account, unreadTotal, notificationCount, chatOpen, onOpenContacts, onOpenCalls, onOpenBots, onOpenNotifications, onOpenProfile }: MobileNavProps) {
   return (
     <nav className={cn("fixed inset-x-0 bottom-0 z-30 items-center justify-around border-t border-cyan-200/10 bg-[#07182b]/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1.5 backdrop-blur lg:hidden", chatOpen ? "hidden" : "flex")}>
       <button type="button" className="flex flex-col items-center gap-0.5 px-4 py-1.5 text-cyan-200" aria-label="Conversas">
@@ -200,6 +201,16 @@ export function MobileNav({ account, unreadTotal, notificationCount, chatOpen, o
       >
         <Phone className="h-5 w-5" />
         <span className="text-[9.5px]">Ligações</span>
+      </button>
+      <button
+        type="button"
+        onClick={onOpenBots}
+        className="flex flex-col items-center gap-0.5 px-3 py-1.5 text-muted-foreground"
+        aria-label="Bots"
+        title="Bots"
+      >
+        <Bot className="h-5 w-5" />
+        <span className="text-[9.5px]">Bots</span>
       </button>
       <button
         type="button"

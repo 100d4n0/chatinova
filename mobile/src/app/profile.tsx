@@ -295,6 +295,34 @@ export default function ProfileScreen() {
           Atualize como as outras pessoas veem você no Chatinova.
         </Text>
 
+        <Pressable
+          onPress={() => router.push("/bots")}
+          accessibilityRole="button"
+          accessibilityLabel="Gerenciar bots e autoatendimento"
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+            backgroundColor: colors.panel,
+            borderColor: colors.line,
+            borderWidth: 1,
+            borderRadius: 14,
+            paddingHorizontal: 15,
+            paddingVertical: 14,
+            marginBottom: 22,
+          }}
+        >
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700" }}>
+              Bots e autoatendimento
+            </Text>
+            <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 4 }}>
+              Comandos, horários, fluxos e moderação automática
+            </Text>
+          </View>
+          <Text style={{ color: colors.cyan, fontSize: 22 }}>›</Text>
+        </Pressable>
+
         <View style={{ alignItems: "center", marginBottom: 24 }}>
           <Pressable
             onPress={() => void choosePhoto()}

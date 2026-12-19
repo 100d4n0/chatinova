@@ -24,7 +24,9 @@ import { Bell, Check, CircleUserRound, Copy, Download, KeyRound, Keyboard, Loade
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { toast } from "sonner";
 
-const WEB_VERSION = import.meta.env.VITE_APP_VERSION ?? "1.0.0";
+// A versão também pode ser sobrescrita no deploy por VITE_APP_VERSION.
+// O fallback acompanha cada release publicada para nunca exibir uma versão antiga.
+const WEB_VERSION = import.meta.env.VITE_APP_VERSION ?? "1.0.1";
 
 function PeoplePicker({
   selected,

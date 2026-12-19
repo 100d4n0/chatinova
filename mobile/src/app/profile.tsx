@@ -10,11 +10,14 @@ import {
   View,
 } from "react-native";
 import { router } from "expo-router";
+import Constants from "expo-constants";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { Button, ErrorText, Field, Page, colors } from "../components/ui";
 import { trpc, uploadWithToken } from "../lib/api";
 import { getApiHttpUrl } from "../lib/config";
+
+const MOBILE_VERSION = Constants.expoConfig?.version ?? "0.8.65";
 
 type ProfileAccount = {
   name: string | null;
@@ -293,6 +296,9 @@ export default function ProfileScreen() {
           }}
         >
           Atualize como as outras pessoas veem você no Chatinova.
+        </Text>
+        <Text style={{ color: colors.muted, fontFamily: "monospace", fontSize: 11, marginBottom: 18 }}>
+          Mobile v{MOBILE_VERSION}
         </Text>
 
         <Pressable

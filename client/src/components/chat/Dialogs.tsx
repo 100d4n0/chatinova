@@ -24,6 +24,8 @@ import { Bell, Check, CircleUserRound, Copy, Download, KeyRound, Keyboard, Loade
 import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import { toast } from "sonner";
 
+const WEB_VERSION = import.meta.env.VITE_APP_VERSION ?? "1.0.0";
+
 function PeoplePicker({
   selected,
   onChange,
@@ -823,6 +825,7 @@ export function ProfileDialog({
             </Button>
             <p className="text-[10.5px] leading-4 text-muted-foreground">JPG, PNG, WebP ou GIF até 4 MB</p>
           </div>
+          <p className="font-mono text-[10px] text-muted-foreground">Web v{WEB_VERSION}</p>
           <input
             ref={fileRef}
             type="file"

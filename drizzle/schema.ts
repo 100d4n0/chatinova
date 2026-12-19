@@ -543,6 +543,7 @@ export const otpChallenges = mysqlTable(
     expiresAt: timestamp("expiresAt").notNull(),
     attempts: int("attempts").default(0).notNull(),
     consumedAt: timestamp("consumedAt"),
+    status: mysqlEnum("status", ["pending", "used", "expired"]).default("pending").notNull(),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
   },
   table => [index("otp_challenges_expiry_idx").on(table.expiresAt)]

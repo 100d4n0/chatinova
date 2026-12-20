@@ -1,5 +1,5 @@
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
-import { abuseReports, adminAuditLog, messages, notifications, sessions, stories, users } from "../../drizzle/schema";
+import { abuseReports, adminAuditLog, messages, notifications, sessions, stories, suspensionHistory, users } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { deletePrivateObject } from "./storage";
 
@@ -39,24 +39,31 @@ export async function adminRevokeAllUserSessions(actorId: number, userId: number
   return { ok: true as const };
 }
 
-export async function adminSetSuspension(actorId: number, userId: number, hours: number | null, reason: string | null) {
+export async function adminSetSuspension(actorId: number, userId: number, hours: number | null, reason: string | null, permanent = false) {
   const d = await db();
   const [target] = await d.select({ id: users.id, role: users.role }).from(users).where(eq(users.id, userId)).limit(1);
   if (!target) throw new Error("Usuário não encontrado");
   if (target.role === "admin") throw new Error("Contas administrativas não podem ser suspensas por este painel");
-  if (hours === null) {
-    await d.update(users).set({ suspendedUntil: null, suspensionReason: null }).where(eq(users.id, userId));
+  const cleanReason = reason?.trim().slice(0, 500) || "";
+  if (hours === null && !permanent) {
+    if (!cleanReason) throw new Error("Informe o motivo da reativação");
+    await d.transaction(async tx => {
+      await tx.update(users).set({ suspendedUntil: null, suspensionPermanent: false, suspensionReason: null }).where(eq(users.id, userId));
+      await tx.insert(suspensionHistory).values({ userId, actorId, action: "reactivated", permanent: false, suspendedUntil: null, reason: cleanReason });
+    });
     await d.insert(adminAuditLog).values({ actorId, action: "user.reactivate", targetUserId: userId, detail: "Suspensão removida" });
     return { suspendedUntil: null };
   }
-  if (!Number.isInteger(hours) || hours < 1 || hours > 720) throw new Error("Duração de suspensão inválida");
-  const suspendedUntil = new Date(Date.now() + hours * 60 * 60 * 1000);
+  if (!permanent && (hours === null || !Number.isInteger(hours) || hours < 1 || hours > 720)) throw new Error("Duração de suspensão inválida");
+  if (!cleanReason) throw new Error("Informe o motivo da suspensão");
+  const suspendedUntil = permanent ? null : new Date(Date.now() + (hours as number) * 60 * 60 * 1000);
   await d.transaction(async tx => {
-    await tx.update(users).set({ suspendedUntil, suspensionReason: reason?.trim().slice(0, 500) || null }).where(eq(users.id, userId));
+    await tx.update(users).set({ suspendedUntil, suspensionPermanent: permanent, suspensionReason: cleanReason }).where(eq(users.id, userId));
     await tx.delete(sessions).where(eq(sessions.userId, userId));
-    await tx.insert(adminAuditLog).values({ actorId, action: "user.suspend", targetUserId: userId, detail: `${hours}h; ${reason?.trim().slice(0, 350) || "sem motivo informado"}` });
+    await tx.insert(suspensionHistory).values({ userId, actorId, action: "suspended", permanent, suspendedUntil, reason: cleanReason });
+    await tx.insert(adminAuditLog).values({ actorId, action: "user.suspend", targetUserId: userId, detail: `${permanent ? "permanente" : `${hours}h`}; ${cleanReason.slice(0, 350)}` });
   });
-  return { suspendedUntil: suspendedUntil.toISOString() };
+  return { suspendedUntil: suspendedUntil?.toISOString() ?? null, permanent };
 }
 
 export async function adminReportContext(reportId: number) {

@@ -26,7 +26,7 @@ import { toast } from "sonner";
 
 // A versão também pode ser sobrescrita no deploy por VITE_APP_VERSION.
 // O fallback acompanha cada release publicada para nunca exibir uma versão antiga.
-const WEB_VERSION = import.meta.env.VITE_APP_VERSION ?? "1.0.1";
+const WEB_VERSION = import.meta.env.VITE_APP_VERSION ?? "1.0.2";
 
 function PeoplePicker({
   selected,

@@ -34,14 +34,14 @@ export async function createSession(userId: number): Promise<string> {
   if (!db) throw new Error("Database is not available");
   const token = generateSessionToken();
   await db.transaction(async tx => {
-    const [account] = await tx.select({ suspendedUntil: users.suspendedUntil })
+    const [account] = await tx.select({ suspendedUntil: users.suspendedUntil, suspensionPermanent: users.suspensionPermanent })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1)
       .for("update");
     if (!account) throw new Error("Conta não encontrada");
-    if (account.suspendedUntil && account.suspendedUntil.getTime() > Date.now()) {
-      throw new AccountSuspendedError(account.suspendedUntil);
+    if (account.suspensionPermanent || (account.suspendedUntil && account.suspendedUntil.getTime() > Date.now())) {
+      throw new AccountSuspendedError(account.suspendedUntil ?? new Date("2099-01-01T00:00:00.000Z"));
     }
     await tx.insert(sessions).values({
       id: randomBytes(12).toString("hex"),
@@ -81,6 +81,7 @@ export async function findUserBySessionToken(
         loginMethod: users.loginMethod,
         role: users.role,
         suspendedUntil: users.suspendedUntil,
+        suspensionPermanent: users.suspensionPermanent,
         suspensionReason: users.suspensionReason,
         lastSeenAt: users.lastSeenAt,
         createdAt: users.createdAt,
@@ -97,7 +98,7 @@ export async function findUserBySessionToken(
         gt(sessions.expiresAt, new Date()),
         isNotNull(users.phone),
         isNotNull(users.phoneVerifiedAt),
-        or(isNull(users.suspendedUntil), lte(users.suspendedUntil, new Date()))
+        and(eq(users.suspensionPermanent, false), or(isNull(users.suspendedUntil), lte(users.suspendedUntil, new Date())))
       )
     )
     .limit(1);

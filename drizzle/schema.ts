@@ -36,6 +36,7 @@ export const users = mysqlTable(
     loginMethod: varchar("loginMethod", { length: 64 }).default("password"),
     role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
     suspendedUntil: timestamp("suspendedUntil"),
+    suspensionPermanent: boolean("suspensionPermanent").default(false).notNull(),
     suspensionReason: varchar("suspensionReason", { length: 500 }),
     lastSeenAt: timestamp("lastSeenAt"),
     createdAt: timestamp("createdAt").defaultNow().notNull(),
@@ -47,6 +48,21 @@ export const users = mysqlTable(
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
+
+export const suspensionHistory = mysqlTable(
+  "suspension_history",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("userId").notNull(),
+    actorId: int("actorId").notNull(),
+    action: mysqlEnum("action", ["suspended", "reactivated"]).notNull(),
+    permanent: boolean("permanent").notNull().default(false),
+    suspendedUntil: timestamp("suspendedUntil"),
+    reason: varchar("reason", { length: 500 }).notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("suspension_history_user_idx").on(table.userId, table.createdAt)]
+);
 
 export const sessions = mysqlTable(
   "sessions",

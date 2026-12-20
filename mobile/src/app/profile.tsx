@@ -17,7 +17,7 @@ import { Button, ErrorText, Field, Page, colors } from "../components/ui";
 import { trpc, uploadWithToken } from "../lib/api";
 import { getApiHttpUrl } from "../lib/config";
 
-const MOBILE_VERSION = Constants.expoConfig?.version ?? "0.8.65";
+const MOBILE_VERSION = Constants.expoConfig?.version ?? "0.8.72";
 
 type ProfileAccount = {
   name: string | null;

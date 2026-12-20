@@ -5,6 +5,7 @@ import {
   conversations,
   abuseReports,
   messages,
+  suspensionHistory,
   users,
 } from "../../drizzle/schema";
 import { getDb } from "../db";
@@ -104,8 +105,9 @@ export async function adminMetrics() {
   };
 }
 
-export async function adminListUsers() {
+export async function adminListUsers(query = "") {
   const d = await db();
+  const term = query.trim().slice(0, 80);
   const rows = await d
     .select({
       id: users.id,
@@ -115,11 +117,13 @@ export async function adminListUsers() {
       phoneVerifiedAt: users.phoneVerifiedAt,
       role: users.role,
       suspendedUntil: users.suspendedUntil,
+      suspensionPermanent: users.suspensionPermanent,
       suspensionReason: users.suspensionReason,
       lastSeenAt: users.lastSeenAt,
       createdAt: users.createdAt,
     })
     .from(users)
+    .where(term ? or(like(users.name, `%${term}%`), like(users.username, `%${term}%`), like(users.phone, `%${term}%`), sql`${users.id} = ${Number.isSafeInteger(Number(term)) ? Number(term) : -1}`) : undefined)
     .orderBy(desc(users.lastSeenAt))
     .limit(200);
   return rows.map(row => ({
@@ -128,6 +132,12 @@ export async function adminListUsers() {
     lastSeenAt: row.lastSeenAt ? new Date(row.lastSeenAt).toISOString() : null,
     online: isOnline(row.lastSeenAt),
   }));
+}
+
+export async function adminListSuspensionHistory(userId: number) {
+  const d = await db();
+  const rows = await d.select().from(suspensionHistory).where(eq(suspensionHistory.userId, userId)).orderBy(desc(suspensionHistory.id)).limit(100);
+  return rows.map(row => ({ ...row, createdAt: row.createdAt.toISOString(), suspendedUntil: row.suspendedUntil?.toISOString() ?? null }));
 }
 
 export async function adminSetRole(

@@ -51,7 +51,7 @@ export default function Admin() {
     enabled: Boolean(user?.role === "admin"),
     refetchInterval: 15000,
   });
-  const usersQuery = trpc.admin.users.useQuery(undefined, {
+  const usersQuery = trpc.admin.users.useQuery({ query: query.trim() || undefined }, {
     enabled: Boolean(user?.role === "admin"),
   });
   const channelsQuery = trpc.admin.channels.useQuery(undefined, {
@@ -69,10 +69,15 @@ export default function Admin() {
     { userId: selectedUserId ?? 0 },
     { enabled: Boolean(user?.role === "admin" && selectedUserId) }
   );
+  const suspensionHistory = trpc.admin.suspensionHistory.useQuery(
+    { userId: selectedUserId ?? 0 },
+    { enabled: Boolean(user?.role === "admin" && selectedUserId) }
+  );
   const settingsQuery = trpc.admin.settings.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
   });
   const updateStatus = trpc.admin.updateStatus.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 10000 });
+  const healthQuery = trpc.admin.health.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 30000 });
   const updateHistory = trpc.admin.updateHistory.useQuery({ limit: 25 }, { enabled: Boolean(user?.role === "admin"), refetchInterval: 10000 });
   const requestUpdate = trpc.admin.requestUpdate.useMutation({
     onSuccess: async () => { await Promise.all([updateStatus.refetch(), updateHistory.refetch()]); toast.success("Solicitação registrada; aguardando o agente local."); },
@@ -252,6 +257,7 @@ export default function Admin() {
 
   const navigation = [
     { id: "overview", label: "Visão geral", icon: LayoutDashboard },
+    { id: "health", label: "Central de saúde", icon: Activity },
     { id: "services", label: "Serviços e SMS", icon: ServerCog },
     { id: "updates", label: "Atualizações", icon: Shield },
     {
@@ -387,6 +393,27 @@ export default function Admin() {
                 icon={<Radio className="h-4 w-4" />}
               />
             </div>
+          </section>
+
+          <section id="health" className="glass scroll-mt-24 rounded-2xl p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[13.5px] font-semibold">Central de saúde</h2>
+                <p className="mt-1 text-[11px] text-muted-foreground">Checks server-side protegidos; segredos e detalhes de rede nunca são exibidos.</p>
+              </div>
+              <Button variant="outline" className="h-8 text-[11px]" onClick={() => void healthQuery.refetch()} disabled={healthQuery.isFetching}> {healthQuery.isFetching ? "Verificando…" : "Verificar agora"} </Button>
+            </div>
+            {healthQuery.isError ? <p className="rounded-lg border border-red-300/15 bg-red-400/5 p-3 text-[11px] text-red-100">Não foi possível consultar a central de saúde.</p> : null}
+            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {(healthQuery.data?.services ?? []).map(item => <HealthCard key={item.name} name={item.name} state={item.state} message={item.message} latencyMs={item.latencyMs} />)}
+              {healthQuery.data?.updateAgent ? <HealthCard name="Agente de atualização" state={healthQuery.data.updateAgent.state} message={healthQuery.data.updateAgent.message} latencyMs={healthQuery.data.updateAgent.latencyMs} /> : null}
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              <div className="rounded-xl border border-white/5 p-3"><span className="text-[10px] text-muted-foreground">Versão Web</span><p className="mt-1 font-mono text-[12px]">{healthQuery.data?.version.web ?? "—"}</p></div>
+              <div className="rounded-xl border border-white/5 p-3"><span className="text-[10px] text-muted-foreground">Versão Mobile/WebView</span><p className="mt-1 font-mono text-[12px]">{healthQuery.data?.version.mobile ?? "—"}</p></div>
+              <div className="rounded-xl border border-white/5 p-3"><span className="text-[10px] text-muted-foreground">Último backup MySQL</span><p className="mt-1 font-mono text-[11px]">{healthQuery.data?.lastBackup.modifiedAt ? new Date(healthQuery.data.lastBackup.modifiedAt).toLocaleString("pt-BR") : "Não localizado"}</p></div>
+            </div>
+            <p className="mt-3 text-[10px] text-muted-foreground">Última verificação: {healthQuery.data?.checkedAt ? new Date(healthQuery.data.checkedAt).toLocaleString("pt-BR") : "—"}</p>
           </section>
 
           <section
@@ -837,7 +864,7 @@ export default function Admin() {
                 <Input
                   value={query}
                   onChange={event => setQuery(event.target.value)}
-                  placeholder="Buscar usuário ou telefone"
+                  placeholder="Buscar nome, telefone, ID ou usuário"
                   className="h-9 border-cyan-200/10 bg-[#0e2239]/70 pl-9 text-[12.5px]"
                 />
               </div>
@@ -945,7 +972,8 @@ export default function Admin() {
                                   setSuspension.mutate({
                                     userId: item.id,
                                     hours: null,
-                                    reason: null,
+                                    permanent: false,
+                                    reason: window.prompt("Motivo da reativação (obrigatório):")?.trim() || "",
                                   })
                                 }
                                 className="h-7 px-2 text-[10px]"
@@ -953,6 +981,7 @@ export default function Admin() {
                                 Reativar
                               </Button>
                             ) : (
+                              <>
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -965,13 +994,16 @@ export default function Admin() {
                                     setSuspension.mutate({
                                       userId: item.id,
                                       hours: 24,
-                                      reason: "Suspensão administrativa",
+                                      permanent: false,
+                                      reason: window.prompt("Motivo da suspensão (obrigatório):")?.trim() || "",
                                     });
                                 }}
                                 className="h-7 px-2 text-[10px] text-rose-200"
                               >
-                                Suspender
+                              Suspender
                               </Button>
+                            <Button size="sm" variant="outline" onClick={() => { const reason = window.prompt("Motivo da suspensão permanente (obrigatório):")?.trim() || ""; if (!reason) return; if (window.confirm("Suspender permanentemente e encerrar todas as sessões?")) setSuspension.mutate({ userId: item.id, hours: null, permanent: true, reason }); }} className="h-7 px-2 text-[10px] text-rose-200">Permanente</Button>
+                              </>
                             )
                           ) : null}
                           <Button
@@ -1330,6 +1362,22 @@ function MetricCard({
       <p className="mt-1.5 text-[10.5px] text-muted-foreground">{hint}</p>
     </div>
   );
+}
+
+function HealthCard({
+  name,
+  state,
+  message,
+  latencyMs,
+}: {
+  name: string;
+  state: "online" | "offline" | "unavailable";
+  message: string;
+  latencyMs: number | null;
+}) {
+  const label = state === "online" ? "Online" : state === "offline" ? "Offline" : "Indisponível";
+  const tone = state === "online" ? "border-emerald-300/20 bg-emerald-400/5 text-emerald-100" : state === "offline" ? "border-rose-300/20 bg-rose-400/5 text-rose-100" : "border-amber-300/20 bg-amber-400/5 text-amber-100";
+  return <div className={`rounded-xl border p-3 ${tone}`}><div className="flex items-center justify-between gap-2"><span className="text-[11px] font-medium capitalize">{name.replace(/([A-Z])/g, " $1")}</span><span className="text-[10px] font-semibold uppercase">{label}</span></div><p className="mt-1 text-[10px] opacity-80">{message}{latencyMs !== null ? ` · ${latencyMs} ms` : ""}</p></div>;
 }
 
 function maskPhone(phone?: string | null) {

@@ -19,7 +19,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: "NexoChat",
     slug: "nexochat-mobile",
     scheme: "nexochat",
-    version: process.env.EXPO_APP_VERSION ?? "0.8.71",
+    version: process.env.EXPO_APP_VERSION ?? "0.8.72",
     orientation: "portrait",
     userInterfaceStyle: "light",
     icon: "./assets/icon.png",

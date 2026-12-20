@@ -3,6 +3,7 @@ import {
   adminListChannels,
   adminListReports,
   adminListUsers,
+  adminListSuspensionHistory,
   adminMetrics,
   adminListAudit,
   adminSetRole,
@@ -88,6 +89,7 @@ import {
 import { consume } from "./auth/rate-limit";
 import { normalizeClientPlatform, recordOperationMetric } from "./admin/operation-metrics";
 import { listOperationMetrics } from "./admin/operation-metrics";
+import { getAdminHealth } from "./admin/health";
 import { sendSms } from "./auth/sms-gateway";
 import { normalizePhone } from "./auth/phone";
 import { deletePrivateObject, getStoryMediaObject, putStoryMediaObject, storyAttachmentKey } from "./chat/storage";
@@ -739,6 +741,7 @@ const clientConfigRouter = router({
 });
 
 const adminRouter = router({
+  health: adminProcedure.query(() => getAdminHealth()),
   updateStatus: adminProcedure.query(() => getUpdateStatus()),
   updateHistory: adminProcedure.input(z.object({ limit: z.number().int().min(1).max(100).default(50) }).optional()).query(({ input }) => listUpdateJobs(input?.limit ?? 50)),
   updateJob: adminProcedure.input(z.object({ jobId: z.string().regex(/^[a-f0-9]{24}$/) })).query(({ input }) => getUpdateJob(input.jobId)),
@@ -756,11 +759,12 @@ const adminRouter = router({
   metrics: adminProcedure.query(() => adminMetrics()),
   operationMetrics: adminProcedure.query(() => listOperationMetrics(7)),
   audit: adminProcedure.query(() => adminListAudit()),
-  users: adminProcedure.query(() => adminListUsers()),
+  users: adminProcedure.input(z.object({ query: z.string().trim().max(80).optional() }).optional()).query(({ input }) => adminListUsers(input?.query ?? "")),
   userSessions: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => adminListUserSessions(input.userId)),
+  suspensionHistory: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => adminListSuspensionHistory(input.userId)),
   revokeSession: adminProcedure.input(z.object({ userId: z.number().int().positive(), sessionId: z.string().regex(/^[a-f0-9]{24}$/) })).mutation(({ input, ctx }) => adminRevokeUserSession(ctx.user!.id, input.userId, input.sessionId)),
   revokeUserSessions: adminProcedure.input(z.object({ userId: z.number().int().positive() })).mutation(({ input, ctx }) => adminRevokeAllUserSessions(ctx.user!.id, input.userId)),
-  setSuspension: adminProcedure.input(z.object({ userId: z.number().int().positive(), hours: z.number().int().min(1).max(720).nullable(), reason: z.string().trim().max(500).nullable().optional() })).mutation(({ input, ctx }) => adminSetSuspension(ctx.user!.id, input.userId, input.hours, input.reason ?? null)),
+  setSuspension: adminProcedure.input(z.object({ userId: z.number().int().positive(), hours: z.number().int().min(1).max(720).nullable(), permanent: z.boolean().default(false), reason: z.string().trim().min(1).max(500) })).mutation(({ input, ctx }) => adminSetSuspension(ctx.user!.id, input.userId, input.hours, input.reason, input.permanent)),
   settings: adminProcedure.query(() => getAdminSettings()),
   updateSettings: adminProcedure
     .input(z.object({

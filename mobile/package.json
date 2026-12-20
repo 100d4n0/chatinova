@@ -1,6 +1,6 @@
 {
   "name": "nexochat-mobile",
-  "version": "0.7.1",
+  "version": "0.8.72",
   "private": true,
   "packageManager": "pnpm@10.18.0",
   "main": "expo-router/entry",

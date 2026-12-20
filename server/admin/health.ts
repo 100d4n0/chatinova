@@ -65,10 +65,11 @@ export async function getAdminHealth() {
   const [mobileVersion, backup, mysql, redis, minio, livekit, smsGateway, updateAgent] = await Promise.all([
     Promise.resolve(process.env.EXPO_APP_VERSION?.trim() || "0.8.72"), latestBackup(), checkMySql(), checkRedis(), checkS3(), checkLiveKit(), checkSms(), checkAgent(),
   ]);
+  const configuredWebVersion = process.env.APP_VERSION?.trim();
   let update: Awaited<ReturnType<typeof getUpdateStatus>> | null = null;
   try { update = await getUpdateStatus(); } catch { /* estado do MySQL já está reportado acima */ }
   return {
-    checkedAt: new Date().toISOString(), version: { web: process.env.APP_VERSION?.trim() || "1.0.2", mobile: mobileVersion }, lastBackup: backup, updateAgent,
+    checkedAt: new Date().toISOString(), version: { web: configuredWebVersion && configuredWebVersion.toLowerCase() !== "unknown" ? configuredWebVersion : "1.0.2", mobile: mobileVersion }, lastBackup: backup, updateAgent,
     services: [result("app", "online", Date.now(), "Operacional"), mysql, redis, minio, livekit, smsGateway],
     update: update ? { currentVersion: update.currentVersion, activeJob: update.activeJob ? { id: update.activeJob.id, status: update.activeJob.status } : null } : null,
   };

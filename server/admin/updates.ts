@@ -51,7 +51,8 @@ export async function getUpdateStatus() {
     const result = await db.execute("SELECT name FROM __drizzle_migrations ORDER BY id DESC LIMIT 1");
     migration = ((result as unknown as [Array<{ name: string }>])[0]?.[0] ?? null);
   } catch { /* old installations may not expose the migration table */ }
-  return { currentVersion: process.env.APP_VERSION?.trim() || "0.8.73", migration, activeJob: active ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
+  const configuredVersion = process.env.APP_VERSION?.trim();
+  return { currentVersion: configuredVersion && configuredVersion.toLowerCase() !== "unknown" ? configuredVersion : "0.8.74", migration, activeJob: active ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
 }
 
 export async function createUpdateJob(requestedBy: number, type: UpdateType, requestedVersion: string) {

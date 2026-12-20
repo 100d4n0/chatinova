@@ -44,6 +44,8 @@ export default function Admin() {
   const [healthResult, setHealthResult] = useState("");
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
   const [reportView, setReportView] = useState<"active" | "snoozed" | "all">("active");
+  const [updateType, setUpdateType] = useState<"database" | "web" | "full">("full");
+  const [updateVersion, setUpdateVersion] = useState("main");
 
   const metrics = trpc.admin.metrics.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
@@ -69,6 +71,12 @@ export default function Admin() {
   );
   const settingsQuery = trpc.admin.settings.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
+  });
+  const updateStatus = trpc.admin.updateStatus.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 10000 });
+  const updateHistory = trpc.admin.updateHistory.useQuery({ limit: 25 }, { enabled: Boolean(user?.role === "admin"), refetchInterval: 10000 });
+  const requestUpdate = trpc.admin.requestUpdate.useMutation({
+    onSuccess: async () => { await Promise.all([updateStatus.refetch(), updateHistory.refetch()]); toast.success("Solicitação registrada; aguardando o agente local."); },
+    onError: error => toast.error(error.message),
   });
   const [mobileApiUrl, setMobileApiUrl] = useState("");
   const [smsGatewayUrl, setSmsGatewayUrl] = useState("");
@@ -245,6 +253,7 @@ export default function Admin() {
   const navigation = [
     { id: "overview", label: "Visão geral", icon: LayoutDashboard },
     { id: "services", label: "Serviços e SMS", icon: ServerCog },
+    { id: "updates", label: "Atualizações", icon: Shield },
     {
       id: "reports",
       label: "Denúncias",
@@ -517,6 +526,28 @@ export default function Admin() {
                 </div>
               </div>
             )}
+          </section>
+
+          <section id="updates" className="glass scroll-mt-24 rounded-2xl p-4 sm:p-5">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-[13.5px] font-semibold">Atualizações seguras</h2>
+                <p className="mt-1 text-[11px] text-muted-foreground">Servidor, banco e WebView usam o mesmo servidor. Isto não atualiza nem promete um APK nativo.</p>
+              </div>
+              <Button variant="outline" className="h-8 text-[11px]" onClick={() => void updateStatus.refetch()}>Verificar agora</Button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-white/5 p-3"><span className="text-[10px] text-muted-foreground">Versão atual</span><p className="mt-1 font-mono text-[12px]">{updateStatus.data?.currentVersion ?? "—"}</p></div>
+              <div className="rounded-xl border border-white/5 p-3"><span className="text-[10px] text-muted-foreground">Status</span><p className="mt-1 font-mono text-[12px]">{updateStatus.data?.activeJob?.status ?? "idle"}</p></div>
+              <div className="rounded-xl border border-amber-200/10 bg-amber-300/[0.04] p-3"><span className="text-[10px] text-amber-100">Agente local</span><p className="mt-1 text-[11px]">{updateStatus.data?.agentConfigured ? "configurado no servidor" : "precisa estar ativo no host"}</p></div>
+            </div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-[140px_1fr_auto]">
+              <select value={updateType} onChange={event => setUpdateType(event.target.value as typeof updateType)} className="h-9 rounded-md border border-cyan-200/10 bg-[#0e2239] px-2 text-[11px]"><option value="database">Banco</option><option value="web">Web/WebView</option><option value="full">Completa</option></select>
+              <Input value={updateVersion} onChange={event => setUpdateVersion(event.target.value)} placeholder="v1.2.3 ou main" className="h-9 text-[11px]" />
+              <Button disabled={requestUpdate.isPending || Boolean(updateStatus.data?.activeJob)} onClick={() => requestUpdate.mutate({ type: updateType, requestedVersion: updateVersion.trim() })} className="h-9 text-[11px]">{requestUpdate.isPending ? "Registrando…" : "Solicitar atualização"}</Button>
+            </div>
+            {updateStatus.data?.activeJob ? <p className="mt-2 rounded-lg bg-cyan-300/5 p-2 text-[10.5px] text-cyan-100">{updateStatus.data.activeJob.summary ?? "Job ativo"} · {updateStatus.data.activeJob.id}</p> : null}
+            <div className="mt-4 space-y-2"><p className="text-[11px] font-medium">Histórico</p>{(updateHistory.data ?? []).map(job => <div key={job.id} className="rounded-lg border border-white/5 p-2 text-[10.5px]"><div className="flex flex-wrap justify-between gap-2"><span className="font-mono">{job.requestedVersion} · {job.type}</span><span className="text-cyan-100">{job.status}</span></div><p className="mt-1 text-muted-foreground">{job.summary ?? "Sem resumo"}</p>{job.logs ? <details className="mt-1"><summary className="cursor-pointer text-cyan-200/70">Logs resumidos</summary><pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap text-[9px] text-slate-300">{job.logs}</pre></details> : null}</div>)}{!updateHistory.data?.length ? <p className="text-[10.5px] text-muted-foreground">Nenhuma solicitação registrada.</p> : null}</div>
           </section>
 
           <section className="grid gap-4 lg:grid-cols-2">

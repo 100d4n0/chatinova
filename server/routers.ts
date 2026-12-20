@@ -91,6 +91,7 @@ import { listOperationMetrics } from "./admin/operation-metrics";
 import { sendSms } from "./auth/sms-gateway";
 import { normalizePhone } from "./auth/phone";
 import { deletePrivateObject, getStoryMediaObject, putStoryMediaObject, storyAttachmentKey } from "./chat/storage";
+import { agentCallback, agentPoll, createUpdateJob, getUpdateJob, getUpdateStatus, listUpdateJobs, safeTokenEquals, updateTypes, validateUpdateRef } from "./admin/updates";
 
 /** Blocks a user or IP that is sending too many requests in a window. */
 async function enforceLimit(key: string, max: number, windowMs: number) {
@@ -738,6 +739,20 @@ const clientConfigRouter = router({
 });
 
 const adminRouter = router({
+  updateStatus: adminProcedure.query(() => getUpdateStatus()),
+  updateHistory: adminProcedure.input(z.object({ limit: z.number().int().min(1).max(100).default(50) }).optional()).query(({ input }) => listUpdateJobs(input?.limit ?? 50)),
+  updateJob: adminProcedure.input(z.object({ jobId: z.string().regex(/^[a-f0-9]{24}$/) })).query(({ input }) => getUpdateJob(input.jobId)),
+  requestUpdate: adminProcedure.input(z.object({ type: z.enum(updateTypes), requestedVersion: z.string().trim().min(1).max(128).transform(validateUpdateRef) })).mutation(({ input, ctx }) => createUpdateJob(ctx.user.id, input.type, input.requestedVersion)),
+  agentPoll: publicProcedure.query(({ ctx }) => {
+    const token = typeof ctx.req.headers["x-update-agent-token"] === "string" ? ctx.req.headers["x-update-agent-token"] : "";
+    if (!safeTokenEquals(token)) throw new Error("Agente não autenticado.");
+    return agentPoll();
+  }),
+  agentCallback: publicProcedure.input(z.object({ jobId: z.string().regex(/^[a-f0-9]{24}$/), status: z.enum(["succeeded", "failed", "rolled_back"]), summary: z.string().max(1000).optional(), logs: z.string().max(8000).optional() })).mutation(({ input, ctx }) => {
+    const token = typeof ctx.req.headers["x-update-agent-token"] === "string" ? ctx.req.headers["x-update-agent-token"] : "";
+    if (!safeTokenEquals(token)) throw new Error("Agente não autenticado.");
+    return agentCallback(input);
+  }),
   metrics: adminProcedure.query(() => adminMetrics()),
   operationMetrics: adminProcedure.query(() => listOperationMetrics(7)),
   audit: adminProcedure.query(() => adminListAudit()),

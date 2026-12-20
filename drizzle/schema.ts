@@ -784,3 +784,22 @@ export const botModerationEvents = mysqlTable(
   },
   table => [index("bot_moderation_events_scope_idx").on(table.botId, table.conversationId, table.createdAt)]
 );
+
+/** Jobs duráveis solicitados pelo painel; a execução ocorre somente no agente do host. */
+export const adminUpdateJobs = mysqlTable(
+  "admin_update_jobs",
+  {
+    id: varchar("id", { length: 32 }).primaryKey(),
+    type: mysqlEnum("type", ["database", "web", "full"]).notNull(),
+    requestedVersion: varchar("requestedVersion", { length: 128 }).notNull(),
+    status: mysqlEnum("status", ["queued", "running", "succeeded", "failed", "rolled_back"]).notNull().default("queued"),
+    summary: varchar("summary", { length: 1000 }),
+    logs: text("logs"),
+    requestedBy: int("requestedBy").notNull(),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+    startedAt: timestamp("startedAt"),
+    finishedAt: timestamp("finishedAt"),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [index("admin_update_jobs_status_idx").on(table.status, table.createdAt), index("admin_update_jobs_requested_by_idx").on(table.requestedBy)]
+);

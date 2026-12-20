@@ -169,6 +169,13 @@
       "when": 1797386866555,
       "tag": "0023_admin_moderation_telemetry",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797714000000,
+      "tag": "0030_admin_update_jobs",
+      "breakpoints": true
     }
   ]
 }

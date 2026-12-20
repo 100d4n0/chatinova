@@ -83,6 +83,20 @@ export default function Admin() {
     onSuccess: async () => { await Promise.all([updateStatus.refetch(), updateHistory.refetch()]); toast.success("Solicitação registrada; aguardando o agente local."); },
     onError: error => toast.error(error.message),
   });
+  const verifyUpdates = async () => {
+    try {
+      const [status] = await Promise.all([updateStatus.refetch(), updateHistory.refetch(), healthQuery.refetch()]);
+      if (status.data?.activeJob?.status === "queued") {
+        toast.info("Servidor verificado. A atualização continua aguardando o agente local do host.");
+      } else if (status.data?.activeJob?.status === "running") {
+        toast.success("Agente local encontrado e atualização em execução.");
+      } else {
+        toast.success("Status das atualizações verificado.");
+      }
+    } catch {
+      toast.error("Não foi possível verificar as atualizações.");
+    }
+  };
   const [mobileApiUrl, setMobileApiUrl] = useState("");
   const [smsGatewayUrl, setSmsGatewayUrl] = useState("");
   const [smsMessageTemplate, setSmsMessageTemplate] = useState("");
@@ -561,7 +575,10 @@ export default function Admin() {
                 <h2 className="text-[13.5px] font-semibold">Atualizações seguras</h2>
                 <p className="mt-1 text-[11px] text-muted-foreground">Servidor, banco e WebView usam o mesmo servidor. Isto não atualiza nem promete um APK nativo.</p>
               </div>
-              <Button variant="outline" className="h-8 text-[11px]" onClick={() => void updateStatus.refetch()}>Verificar agora</Button>
+              <Button variant="outline" className="h-8 text-[11px]" onClick={() => void verifyUpdates()} disabled={updateStatus.isFetching || updateHistory.isFetching || healthQuery.isFetching}>
+                {updateStatus.isFetching || updateHistory.isFetching || healthQuery.isFetching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                {updateStatus.isFetching || updateHistory.isFetching || healthQuery.isFetching ? "Verificando…" : "Verificar agora"}
+              </Button>
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-white/5 p-3"><span className="text-[10px] text-muted-foreground">Versão atual</span><p className="mt-1 font-mono text-[12px]">{updateStatus.data?.currentVersion ?? "—"}</p></div>
@@ -573,7 +590,7 @@ export default function Admin() {
               <Input value={updateVersion} onChange={event => setUpdateVersion(event.target.value)} placeholder="v1.2.3 ou main" className="h-9 text-[11px]" />
               <Button disabled={requestUpdate.isPending || Boolean(updateStatus.data?.activeJob)} onClick={() => requestUpdate.mutate({ type: updateType, requestedVersion: updateVersion.trim() })} className="h-9 text-[11px]">{requestUpdate.isPending ? "Registrando…" : "Solicitar atualização"}</Button>
             </div>
-            {updateStatus.data?.activeJob ? <p className="mt-2 rounded-lg bg-cyan-300/5 p-2 text-[10.5px] text-cyan-100">{updateStatus.data.activeJob.summary ?? "Job ativo"} · {updateStatus.data.activeJob.id}</p> : null}
+            {updateStatus.data?.activeJob ? <p className="mt-2 rounded-lg bg-cyan-300/5 p-2 text-[10.5px] text-cyan-100">{updateStatus.data.activeJob.summary ?? "Job ativo"} · {updateStatus.data.activeJob.id}{updateStatus.data.activeJob.status === "queued" ? " — o agente precisa estar executando no host Windows/Linux para iniciar." : ""}</p> : null}
             <div className="mt-4 space-y-2"><p className="text-[11px] font-medium">Histórico</p>{(updateHistory.data ?? []).map(job => <div key={job.id} className="rounded-lg border border-white/5 p-2 text-[10.5px]"><div className="flex flex-wrap justify-between gap-2"><span className="font-mono">{job.requestedVersion} · {job.type}</span><span className="text-cyan-100">{job.status}</span></div><p className="mt-1 text-muted-foreground">{job.summary ?? "Sem resumo"}</p>{job.logs ? <details className="mt-1"><summary className="cursor-pointer text-cyan-200/70">Logs resumidos</summary><pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap text-[9px] text-slate-300">{job.logs}</pre></details> : null}</div>)}{!updateHistory.data?.length ? <p className="text-[10.5px] text-muted-foreground">Nenhuma solicitação registrada.</p> : null}</div>
           </section>
 

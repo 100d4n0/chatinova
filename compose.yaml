@@ -155,7 +155,7 @@ services:
       OTP_CODE_SECRET: ${OTP_CODE_SECRET:-}
       # O app só recebe o segredo para autenticar callbacks; não recebe Docker Socket.
       UPDATE_AGENT_TOKEN: ${UPDATE_AGENT_TOKEN:-}
-      APP_VERSION: ${APP_VERSION:-unknown}
+      APP_VERSION: ${APP_VERSION:-0.8.73}
       MOBILE_API_URL: ${MOBILE_API_URL:-}
       APP_DOMAIN: ${APP_DOMAIN:?Defina APP_DOMAIN no .env}
       APP_ORIGIN: ${APP_ORIGIN:-https://${APP_DOMAIN}}

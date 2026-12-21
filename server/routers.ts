@@ -88,6 +88,7 @@ import {
 } from "./chat/folders";
 import { consume } from "./auth/rate-limit";
 import { normalizeClientPlatform, recordOperationMetric } from "./admin/operation-metrics";
+import { createGroupInvite, getEffectiveGroupPermissions, getGroupPolicy, listGroupPermissionAudit, listJoinRequests, joinWithGroupInvite, reviewJoinRequest, revokeGroupInvite, setGroupMemberPermissions, updateGroupPolicy } from "./chat/group-permissions";
 import { listOperationMetrics } from "./admin/operation-metrics";
 import { getAdminHealth } from "./admin/health";
 import { sendSms } from "./auth/sms-gateway";
@@ -494,6 +495,55 @@ const chatRouter = router({
     .input(z.object({ code: z.string().min(4).max(32) }))
     .mutation(({ input, ctx }) => joinByInvite(ctx.user.id, input.code)),
 
+  joinGroupInvite: protectedProcedure
+    .input(z.object({ code: z.string().min(8).max(64) }))
+    .mutation(({ input, ctx }) => joinWithGroupInvite(ctx.user.id, input.code)),
+
+  groupPolicy: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .query(({ input, ctx }) => getGroupPolicy(input.conversationId, ctx.user.id)),
+
+  updateGroupPolicy: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive(), approvalRequired: z.boolean().optional(), allowLinks: z.boolean().optional(), antiSpamEnabled: z.boolean().optional(), maxMessages: z.number().int().min(1).max(1000).optional(), windowSeconds: z.number().int().min(10).max(86400).optional(), mediaApprovalRequired: z.boolean().optional() }))
+    .mutation(({ input, ctx }) => {
+      const { conversationId, ...policy } = input;
+      return updateGroupPolicy(conversationId, ctx.user.id, policy);
+    }),
+
+  setGroupMemberPermissions: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive(), userId: z.number().int().positive(), role: z.enum(["admin", "moderator", "member", "guest"]).optional(), canSendMessages: z.boolean().optional(), canSendMedia: z.boolean().optional(), canSendLinks: z.boolean().optional(), canModerate: z.boolean().optional() }))
+    .mutation(({ input, ctx }) => {
+      const { conversationId, userId, ...permissions } = input;
+      return setGroupMemberPermissions(conversationId, ctx.user.id, userId, permissions);
+    }),
+
+  groupPermissions: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive(), userId: z.number().int().positive() }))
+    .query(({ input }) => getEffectiveGroupPermissions(input.conversationId, input.userId)),
+
+  createGroupInvite: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive(), expiresInSeconds: z.number().int().min(60).max(31536000).optional(), maxUses: z.number().int().min(1).max(100000).optional() }))
+    .mutation(({ input, ctx }) => {
+      const { conversationId, ...options } = input;
+      return createGroupInvite(conversationId, ctx.user.id, options);
+    }),
+
+  revokeGroupInvite: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive(), inviteId: z.number().int().positive() }))
+    .mutation(({ input, ctx }) => revokeGroupInvite(input.conversationId, ctx.user.id, input.inviteId)),
+
+  groupJoinRequests: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .query(({ input, ctx }) => listJoinRequests(input.conversationId, ctx.user.id)),
+
+  reviewGroupJoinRequest: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive(), requestId: z.number().int().positive(), decision: z.enum(["approved", "rejected"]) }))
+    .mutation(({ input, ctx }) => reviewJoinRequest(input.conversationId, ctx.user.id, input.requestId, input.decision)),
+
+  groupPermissionAudit: protectedProcedure
+    .input(z.object({ conversationId: z.number().int().positive() }))
+    .query(({ input, ctx }) => listGroupPermissionAudit(input.conversationId, ctx.user.id)),
+
   invitePreview: protectedProcedure
     .input(z.object({ code: z.string().min(4).max(32) }))
     .query(({ input }) => invitePreview(input.code)),
@@ -525,7 +575,7 @@ const chatRouter = router({
       z.object({
         conversationId: z.number().int().positive(),
         userId: z.number().int().positive(),
-        role: z.enum(["admin", "member"]),
+        role: z.enum(["admin", "moderator", "member", "guest"]),
       })
     )
     .mutation(({ input, ctx }) =>

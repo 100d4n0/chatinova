@@ -396,7 +396,11 @@ export function JoinDialog({
   const [code, setCode] = useState("");
   const join = trpc.chat.join.useMutation({
     onSuccess: data => {
-      toast.success("Você entrou na conversa");
+      if (data.status === "pending") {
+        toast.success("Solicitação enviada. Aguarde a aprovação de um administrador.");
+      } else {
+        toast.success("Você entrou na conversa");
+      }
       onJoined(data.conversationId);
       onOpenChange(false);
       setCode("");

@@ -109,6 +109,9 @@ export default function ChatScreen() {
   const [scheduledAtInput, setScheduledAtInput] = useState(defaultScheduleTime);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const [showLocationModal, setShowLocationModal] = useState(false);
+  const [showGroupPolicy, setShowGroupPolicy] = useState(false);
+  const [groupPolicy, setGroupPolicy] = useState<any>(null);
+  const [groupPolicyBusy, setGroupPolicyBusy] = useState(false);
   const focused = useRef(false);
   const inFlight = useRef(false);
   const lastReadMessageId = useRef(0);
@@ -513,6 +516,23 @@ export default function ChatScreen() {
     }
   };
 
+  const openGroupPolicy = async () => {
+    setGroupPolicyBusy(true);
+    try {
+      setGroupPolicy(await trpc.chat.groupPolicy.query({ conversationId }));
+      setShowGroupPolicy(true);
+    } catch (e: any) { setError(e?.message || "Não foi possível carregar as permissões do grupo."); }
+    finally { setGroupPolicyBusy(false); }
+  };
+
+  const toggleGroupPolicy = async (key: "approvalRequired" | "allowLinks" | "antiSpamEnabled" | "mediaApprovalRequired") => {
+    if (!groupPolicy) return;
+    const value = !groupPolicy.settings[key];
+    setGroupPolicy((current: any) => ({ ...current, settings: { ...current.settings, [key]: value } }));
+    try { await trpc.chat.updateGroupPolicy.mutate({ conversationId, [key]: value }); }
+    catch (e: any) { setGroupPolicy((current: any) => ({ ...current, settings: { ...current.settings, [key]: !value } })); setError(e?.message || "Não foi possível salvar a política."); }
+  };
+
   const report = (reason: "spam" | "harassment" | "other") => {
     if (!peerId) return;
     void trpc.chat.reportUser.mutate({ targetUserId: peerId, conversationId, reason })
@@ -623,6 +643,7 @@ export default function ChatScreen() {
         <Pressable onPress={() => { setShowSearch(value => !value); setSearchTerm(""); }} accessibilityRole="button" accessibilityLabel="Buscar mensagens">
           <Text style={{ color: colors.cyan, fontWeight: "700", marginLeft: 8 }}>Buscar</Text>
         </Pressable>
+        {conversationKind === "group" && (memberRole === "owner" || memberRole === "admin") ? <Pressable onPress={() => void openGroupPolicy()} disabled={groupPolicyBusy} accessibilityRole="button" accessibilityLabel="Permissões do grupo"><Text style={{ color: colors.cyan, fontWeight: "700", marginLeft: 8 }}>{groupPolicyBusy ? "…" : "Grupo"}</Text></Pressable> : null}
       </View>
       {showSearch ? (
         <View style={{ paddingHorizontal: 16, paddingTop: 10 }}>
@@ -910,6 +931,20 @@ export default function ChatScreen() {
           />
         </View>
       </View>
+      <Modal visible={showGroupPolicy} transparent animationType="slide" onRequestClose={() => setShowGroupPolicy(false)}>
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.55)" }}>
+          <View style={{ backgroundColor: colors.panel, borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: 20 }}>
+            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "700", marginBottom: 12 }}>Permissões do grupo</Text>
+            {groupPolicy ? ([
+              ["approvalRequired", "Aprovar novos participantes"],
+              ["allowLinks", "Permitir links"],
+              ["antiSpamEnabled", "Anti-spam"],
+              ["mediaApprovalRequired", "Aprovar arquivos e mídias"],
+            ] as const).map(([key, label]) => <Pressable key={key} onPress={() => void toggleGroupPolicy(key)} style={{ flexDirection: "row", justifyContent: "space-between", paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: colors.line }}><Text style={{ color: colors.text }}>{label}</Text><Text style={{ color: groupPolicy.settings[key] ? colors.cyan : colors.muted, fontWeight: "700" }}>{groupPolicy.settings[key] ? "Ativado" : "Desativado"}</Text></Pressable>) : <ActivityIndicator color={colors.cyan} />}
+            <Pressable onPress={() => setShowGroupPolicy(false)} style={{ paddingVertical: 14 }}><Text style={{ color: colors.cyan, fontWeight: "700", textAlign: "center" }}>Fechar</Text></Pressable>
+          </View>
+        </View>
+      </Modal>
       <Modal visible={showLocationModal} transparent animationType="slide" onRequestClose={() => setShowLocationModal(false)}>
         <View style={{ flex: 1, justifyContent: "center", padding: 12, backgroundColor: "rgba(0,0,0,0.68)" }}>
           <View style={{ backgroundColor: colors.panel, borderRadius: 18, paddingVertical: 12, borderWidth: 1, borderColor: colors.line }}>

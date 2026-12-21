@@ -101,7 +101,7 @@ export const conversationMembers = mysqlTable(
     id: int("id").autoincrement().primaryKey(),
     conversationId: int("conversationId").notNull(),
     userId: int("userId").notNull(),
-    role: mysqlEnum("role", ["owner", "admin", "member"])
+    role: mysqlEnum("role", ["owner", "admin", "moderator", "member", "guest"])
       .default("member")
       .notNull(),
     lastReadMessageId: int("lastReadMessageId").default(0).notNull(),
@@ -116,6 +116,82 @@ export const conversationMembers = mysqlTable(
     ),
     index("members_user_idx").on(table.userId),
   ]
+);
+
+export const groupSettings = mysqlTable(
+  "group_settings",
+  {
+    conversationId: int("conversationId").primaryKey(),
+    approvalRequired: boolean("approvalRequired").default(false).notNull(),
+    allowLinks: boolean("allowLinks").default(true).notNull(),
+    antiSpamEnabled: boolean("antiSpamEnabled").default(false).notNull(),
+    maxMessages: int("maxMessages").default(20).notNull(),
+    windowSeconds: int("windowSeconds").default(60).notNull(),
+    mediaApprovalRequired: boolean("mediaApprovalRequired").default(false).notNull(),
+    updatedBy: int("updatedBy"),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+);
+
+export const groupMemberPermissions = mysqlTable(
+  "group_member_permissions",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    userId: int("userId").notNull(),
+    canSendMessages: boolean("canSendMessages").default(true).notNull(),
+    canSendMedia: boolean("canSendMedia").default(true).notNull(),
+    canSendLinks: boolean("canSendLinks").default(true).notNull(),
+    canModerate: boolean("canModerate").default(false).notNull(),
+    updatedBy: int("updatedBy"),
+    updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+  },
+  table => [uniqueIndex("group_member_permissions_unique").on(table.conversationId, table.userId)],
+);
+
+export const groupInvites = mysqlTable(
+  "group_invites",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    code: varchar("code", { length: 64 }).notNull().unique(),
+    createdBy: int("createdBy").notNull(),
+    expiresAt: timestamp("expiresAt"),
+    maxUses: int("maxUses"),
+    uses: int("uses").default(0).notNull(),
+    revokedAt: timestamp("revokedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("group_invites_conversation_idx").on(table.conversationId, table.createdAt)],
+);
+
+export const groupJoinRequests = mysqlTable(
+  "group_join_requests",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    userId: int("userId").notNull(),
+    inviteId: int("inviteId"),
+    status: mysqlEnum("status", ["pending", "approved", "rejected", "cancelled"]).default("pending").notNull(),
+    reviewedBy: int("reviewedBy"),
+    reviewedAt: timestamp("reviewedAt"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("group_join_requests_queue_idx").on(table.conversationId, table.status, table.createdAt)],
+);
+
+export const groupPermissionAudit = mysqlTable(
+  "group_permission_audit",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    conversationId: int("conversationId").notNull(),
+    actorId: int("actorId").notNull(),
+    targetUserId: int("targetUserId"),
+    action: varchar("action", { length: 80 }).notNull(),
+    detailsJson: text("detailsJson"),
+    createdAt: timestamp("createdAt").defaultNow().notNull(),
+  },
+  table => [index("group_permission_audit_scope_idx").on(table.conversationId, table.createdAt)],
 );
 
 export const userBlocks = mysqlTable(

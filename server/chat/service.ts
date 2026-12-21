@@ -3,6 +3,8 @@ import { nanoid } from "nanoid";
 import {
   conversationMembers,
   conversations,
+  groupJoinRequests,
+  groupSettings,
   hiddenMessages,
   messages,
   notifications,
@@ -25,6 +27,7 @@ import { attachmentKindMatches, isChatAttachmentKeyFor } from "./storage";
 import { assertTopicInConversation } from "./topics";
 import { isBlockedBetween } from "./safety";
 import { assertValidAudioDuration } from "./audio";
+import { getEffectiveGroupPermissions } from "./group-permissions";
 
 export const MAX_PINNED = 3;
 export const PAGE_SIZE = 60;
@@ -692,6 +695,20 @@ export async function sendMessage(userId: number, input: SendInput): Promise<{ i
 
   const body = input.body?.trim() || null;
   const kind = input.kind ?? "text";
+  if (membership.conversation.kind === "group") {
+    const policy = await getEffectiveGroupPermissions(input.conversationId, userId);
+    if (!policy) throw new Error("Permissões do grupo indisponíveis");
+    if (!policy.permissions.canSendMessages && !isAdminRole(membership.member.role)) throw new Error("Você não tem permissão para enviar mensagens neste grupo");
+    const isMedia = kind !== "text" && kind !== "location" && kind !== "contact";
+    if (isMedia && (!policy.permissions.canSendMedia || (policy.settings.mediaApprovalRequired && !isAdminRole(membership.member.role)))) throw new Error("Arquivos e mídias precisam de aprovação de um administrador");
+    if (body && /(?:https?:\/\/|www\.)\S+/i.test(body) && (!policy.settings.allowLinks || !policy.permissions.canSendLinks) && !isAdminRole(membership.member.role)) throw new Error("Links estão bloqueados neste grupo");
+    if (policy.settings.antiSpamEnabled && !isAdminRole(membership.member.role)) {
+      const d = await db();
+      const since = new Date(Date.now() - policy.settings.windowSeconds * 1000);
+      const [recent] = await d.select({ count: sql<number>`count(*)` }).from(messages).where(and(eq(messages.conversationId, input.conversationId), eq(messages.senderId, userId), gt(messages.createdAt, since)));
+      if (Number(recent?.count ?? 0) >= policy.settings.maxMessages) throw new Error("Limite anti-spam atingido; aguarde antes de enviar outra mensagem");
+    }
+  }
   assertValidAudioDuration(kind, input.durationSec);
   if (input.topicId != null) {
     if (membership.conversation.kind !== "group")
@@ -1072,7 +1089,7 @@ export function createChannel(
   return createConversation(userId, "channel", input);
 }
 
-export async function joinByInvite(userId: number, code: string): Promise<{ conversationId: number }> {
+export async function joinByInvite(userId: number, code: string): Promise<{ conversationId: number; status?: "pending" | "joined" | "already_member" }> {
   const clean = code.trim();
   if (!clean) throw new Error("Informe o código de convite");
   const d = await db();
@@ -1080,7 +1097,13 @@ export async function joinByInvite(userId: number, code: string): Promise<{ conv
   const conversation = rows[0];
   if (!conversation) throw new Error("Convite não encontrado");
   const existing = await getMembership(conversation.id, userId);
-  if (existing) return { conversationId: conversation.id };
+  if (existing) return { conversationId: conversation.id, status: "already_member" };
+  const [settings] = await d.select().from(groupSettings).where(eq(groupSettings.conversationId, conversation.id)).limit(1);
+  if (settings?.approvalRequired && conversation.kind === "group") {
+    const [pending] = await d.select({ id: groupJoinRequests.id }).from(groupJoinRequests).where(and(eq(groupJoinRequests.conversationId, conversation.id), eq(groupJoinRequests.userId, userId), eq(groupJoinRequests.status, "pending"))).limit(1);
+    if (!pending) await d.insert(groupJoinRequests).values({ conversationId: conversation.id, userId, inviteId: null });
+    return { conversationId: conversation.id, status: "pending" };
+  }
   await d.insert(conversationMembers).values({ conversationId: conversation.id, userId, role: "member" });
   const [me] = await d.select({ name: users.name, username: users.username, phone: users.phone, hidePhoneFromNonContacts: users.hidePhoneFromNonContacts }).from(users).where(eq(users.id, userId)).limit(1);
   const joinLabel = me?.hidePhoneFromNonContacts && hasPhoneFallbackName({ name: me.name, username: me.username ?? "", phone: me.phone })
@@ -1095,7 +1118,7 @@ export async function joinByInvite(userId: number, code: string): Promise<{ conv
     createdAt: joinedAt,
     expiresAt: messageExpiresAt(conversation.disappearingTtlSeconds, joinedAt),
   });
-  return { conversationId: conversation.id };
+  return { conversationId: conversation.id, status: "joined" };
 }
 
 export async function invitePreview(code: string) {
@@ -1143,7 +1166,7 @@ export async function setMemberRole(
   conversationId: number,
   actorId: number,
   targetId: number,
-  role: "admin" | "member"
+  role: "admin" | "moderator" | "member" | "guest"
 ): Promise<{ ok: true }> {
   const membership = await getMembership(conversationId, actorId);
   if (!membership) throw new Error("Você não participa desta conversa");

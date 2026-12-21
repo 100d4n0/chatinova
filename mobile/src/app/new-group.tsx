@@ -36,6 +36,10 @@ export default function NewGroupScreen() {
     setBusy(true);
     try {
       const result = await trpc.chat.join.mutate({ code });
+      if (result.status === "pending") {
+        Alert.alert("Solicitação enviada", "Um administrador precisa aprovar sua entrada no grupo.");
+        return;
+      }
       router.replace({ pathname: "/chat/[id]", params: { id: String(result.conversationId) } });
     } catch (e: any) {
       Alert.alert("Não foi possível entrar", e?.message || "Confira o código e tente novamente.");

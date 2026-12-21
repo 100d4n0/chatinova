@@ -49,6 +49,28 @@ type DetailsPanelProps = {
   onReport: () => void;
 };
 
+function GroupPermissionControls({ conversationId }: { conversationId: number }) {
+  const policy = trpc.chat.groupPolicy.useQuery({ conversationId });
+  const requests = trpc.chat.groupJoinRequests.useQuery({ conversationId });
+  const update = trpc.chat.updateGroupPolicy.useMutation({ onSuccess: () => void policy.refetch(), onError: error => toast.error(error.message) });
+  const createInvite = trpc.chat.createGroupInvite.useMutation({ onSuccess: data => { void navigator.clipboard?.writeText(data.code); toast.success("Convite temporário criado e copiado"); }, onError: error => toast.error(error.message) });
+  const review = trpc.chat.reviewGroupJoinRequest.useMutation({ onSuccess: () => void requests.refetch(), onError: error => toast.error(error.message) });
+  const settings = policy.data?.settings;
+  if (policy.isLoading) return <p className="mt-4 text-[11px] text-muted-foreground">Carregando permissões do grupo…</p>;
+  if (policy.isError || !settings) return <p className="mt-4 text-[11px] text-rose-200">Não foi possível carregar as permissões.</p>;
+  return (
+    <div className="mt-4 space-y-3 rounded-xl border border-cyan-200/15 bg-cyan-400/5 p-3">
+      <div className="flex items-center justify-between"><p className="text-[10.5px] uppercase tracking-wider text-cyan-100/80">Permissões do grupo</p><Button size="sm" variant="outline" className="h-7 text-[10px]" onClick={() => createInvite.mutate({ conversationId, expiresInSeconds: 86400, maxUses: 20 })} disabled={createInvite.isPending}>Convite 24h</Button></div>
+      <label className="flex items-center justify-between gap-3 text-[11px]"><span>Aprovar novos participantes</span><input type="checkbox" checked={settings.approvalRequired} onChange={event => update.mutate({ conversationId, approvalRequired: event.target.checked })} /></label>
+      <label className="flex items-center justify-between gap-3 text-[11px]"><span>Permitir links</span><input type="checkbox" checked={settings.allowLinks} onChange={event => update.mutate({ conversationId, allowLinks: event.target.checked })} /></label>
+      <label className="flex items-center justify-between gap-3 text-[11px]"><span>Anti-spam</span><input type="checkbox" checked={settings.antiSpamEnabled} onChange={event => update.mutate({ conversationId, antiSpamEnabled: event.target.checked })} /></label>
+      <label className="flex items-center justify-between gap-3 text-[11px]"><span>Aprovar arquivos e mídias</span><input type="checkbox" checked={settings.mediaApprovalRequired} onChange={event => update.mutate({ conversationId, mediaApprovalRequired: event.target.checked })} /></label>
+      <div className="grid grid-cols-2 gap-2"><label className="text-[10px] text-muted-foreground">Mensagens por janela<input type="number" min={1} max={1000} defaultValue={settings.maxMessages} onBlur={event => update.mutate({ conversationId, maxMessages: Number(event.target.value) })} className="mt-1 h-8 w-full rounded-md border border-cyan-200/10 bg-[#0e2239] px-2 text-[11px] text-white" /></label><label className="text-[10px] text-muted-foreground">Janela em segundos<input type="number" min={10} max={86400} defaultValue={settings.windowSeconds} onBlur={event => update.mutate({ conversationId, windowSeconds: Number(event.target.value) })} className="mt-1 h-8 w-full rounded-md border border-cyan-200/10 bg-[#0e2239] px-2 text-[11px] text-white" /></label></div>
+      {requests.data?.length ? <div className="border-t border-white/5 pt-2"><p className="mb-1 text-[10px] uppercase tracking-wider text-amber-100">Solicitações pendentes</p>{requests.data.map(item => <div key={item.request.id} className="flex items-center gap-2 py-1"><span className="min-w-0 flex-1 truncate text-[11px]">{item.name ?? item.username ?? `Usuário ${item.request.userId}`}</span><Button size="sm" className="h-7 px-2 text-[10px]" onClick={() => review.mutate({ conversationId, requestId: item.request.id, decision: "approved" })}>Aprovar</Button><Button size="sm" variant="outline" className="h-7 px-2 text-[10px]" onClick={() => review.mutate({ conversationId, requestId: item.request.id, decision: "rejected" })}>Recusar</Button></div>)}</div> : null}
+    </div>
+  );
+}
+
 export function DetailsPanel({
   header,
   members,
@@ -221,6 +243,8 @@ export function DetailsPanel({
           </div>
         ) : null}
 
+        {conversation.kind === "group" && isAdmin ? <GroupPermissionControls conversationId={conversation.id} /> : null}
+
         <div className="mt-4 rounded-xl border border-cyan-200/15 bg-cyan-400/5 p-3">
           <label htmlFor="disappearing-ttl" className="text-[10.5px] uppercase tracking-wider text-cyan-100/80">Mensagens temporárias</label>
           <select
@@ -261,7 +285,7 @@ export function DetailsPanel({
           </div>
           <ul className="mt-2 space-y-1">
             {members.map(member => {
-              const roleLabel = member.role === "owner" ? "dono" : member.role === "admin" ? "admin" : "membro";
+              const roleLabel = member.role === "owner" ? "dono" : member.role === "admin" ? "admin" : member.role === "moderator" ? "moderador" : member.role === "guest" ? "convidado" : "membro";
               return (
                 <li key={member.id} className="flex items-center gap-2 rounded-xl px-1.5 py-1.5 hover:bg-white/[0.03]">
                   <button

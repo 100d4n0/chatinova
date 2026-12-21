@@ -18,7 +18,7 @@ while ($true) {
     if ($job -and $job.id) {
       $log = [System.Text.StringBuilder]::new(); Push-Location $Root
       try {
-        if ($job.requestedVersion -notmatch '^main$|^v?\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$') { throw 'ref rejeitada' }
+        if ($job.requestedVersion -notmatch '^main$|^atualiza-v\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$|^v?\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$') { throw 'ref rejeitada' }
         if ($job.type -notin @('database','web','full')) { throw 'tipo rejeitado' }
         $backup = Join-Path $Root ("backups/agent-" + (Get-Date -Format 'yyyyMMdd-HHmmss')); New-Item $backup -ItemType Directory -Force | Out-Null
         if (Test-Path '.env') { Copy-Item '.env' $backup }

@@ -109,6 +109,11 @@ append_env_if_missing CADDY_LIVEKIT_ADDRESS "${LIVEKIT_DOMAIN:-}"
 append_env_if_missing LIVEKIT_URL "wss://${LIVEKIT_DOMAIN:-}"
 append_env_if_missing LIVEKIT_SIGNALING_BIND 127.0.0.1
 append_env_if_missing SESSION_SECRET "$(openssl rand -hex 32)"
+append_env_if_missing APP_VERSION "1.0.2"
+append_env_if_missing LATEST_UPDATE_TAG "atualiza-v0.8.76"
+if grep -q '^APP_VERSION=unknown$' .env; then
+  sed -i 's/^APP_VERSION=unknown$/APP_VERSION=1.0.2/' .env
+fi
 append_env_if_missing COOKIE_SAME_SITE lax
 append_env_if_missing LIVEKIT_UDP_PORT_START 50000
 append_env_if_missing LIVEKIT_UDP_PORT_END 50009

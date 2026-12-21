@@ -137,6 +137,9 @@ export default function Admin() {
     setSmsGatewayUrl(settingsQuery.data.smsGatewayUrl);
     setSmsMessageTemplate(settingsQuery.data.smsMessageTemplate);
   }, [settingsQuery.data]);
+  useEffect(() => {
+    if (updateVersion === "main" && updateStatus.data?.latestPublishedVersion) setUpdateVersion(updateStatus.data.latestPublishedVersion);
+  }, [updateStatus.data?.latestPublishedVersion, updateVersion]);
   const setRole = trpc.admin.setRole.useMutation({
     onSuccess: () => {
       usersQuery.refetch();
@@ -580,8 +583,10 @@ export default function Admin() {
                 {updateStatus.isFetching || updateHistory.isFetching || healthQuery.isFetching ? "Verificando…" : "Verificar agora"}
               </Button>
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div className="rounded-xl border border-white/5 p-3"><span className="text-[10px] text-muted-foreground">Versão atual</span><p className="mt-1 font-mono text-[12px]">{updateStatus.data?.currentVersion ?? "—"}</p></div>
+              <div className="rounded-xl border border-cyan-200/10 bg-cyan-300/[0.04] p-3"><span className="text-[10px] text-cyan-100/70">Última atualização publicada</span><p className="mt-1 font-mono text-[12px]">{updateStatus.data?.latestPublishedVersion ?? "—"}</p></div>
+              <div className="rounded-xl border border-white/5 p-3"><span className="text-[10px] text-muted-foreground">Último banco aplicado</span><p className="mt-1 font-mono text-[12px]">{updateStatus.data?.migration ? `#${updateStatus.data.migration.id}` : "Não localizado"}</p><span className="text-[9px] text-muted-foreground">{updateStatus.data?.migration?.appliedAt ? new Date(updateStatus.data.migration.appliedAt).toLocaleString("pt-BR") : "Tabela de migrations indisponível"}</span></div>
               <div className="rounded-xl border border-white/5 p-3"><span className="text-[10px] text-muted-foreground">Status</span><p className="mt-1 font-mono text-[12px]">{updateStatus.data?.activeJob?.status ?? "idle"}</p></div>
               <div className="rounded-xl border border-amber-200/10 bg-amber-300/[0.04] p-3"><span className="text-[10px] text-amber-100">Agente local</span><p className="mt-1 text-[11px]">{updateStatus.data?.agentConfigured ? "configurado no servidor" : "precisa estar ativo no host"}</p></div>
             </div>

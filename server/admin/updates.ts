@@ -13,8 +13,8 @@ export type UpdateStatus = (typeof updateStatuses)[number];
 export function validateUpdateRef(value: string): string {
   const ref = value.trim();
   if (ref === "main") return ref;
-  if (!/^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(ref)) {
-    throw new Error("Versão inválida: use uma tag semver (ex.: v1.2.3) ou main.");
+  if (!/^(?:atualiza-v)?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(ref) && !/^v?\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/.test(ref)) {
+    throw new Error("Versão inválida: use uma tag atualiza-vX.Y.Z, semver ou main.");
   }
   return ref;
 }
@@ -46,13 +46,15 @@ async function dbOrThrow() {
 export async function getUpdateStatus() {
   const db = await dbOrThrow();
   const [active] = await db.select().from(adminUpdateJobs).where(inArray(adminUpdateJobs.status, ["queued", "running"])).orderBy(desc(adminUpdateJobs.createdAt)).limit(1);
-  let migration: { name: string } | null = null;
+  let migration: { id: number; hash: string; appliedAt: string | null } | null = null;
   try {
-    const result = await db.execute("SELECT name FROM __drizzle_migrations ORDER BY id DESC LIMIT 1");
-    migration = ((result as unknown as [Array<{ name: string }>])[0]?.[0] ?? null);
+    const result = await db.execute("SELECT id, hash, created_at FROM __drizzle_migrations ORDER BY id DESC LIMIT 1");
+    const row = ((result as unknown as [Array<{ id: number; hash: string; created_at: number | null }>])[0]?.[0] ?? null);
+    migration = row ? { id: Number(row.id), hash: row.hash, appliedAt: row.created_at ? new Date(Number(row.created_at)).toISOString() : null } : null;
   } catch { /* old installations may not expose the migration table */ }
   const configuredVersion = process.env.APP_VERSION?.trim();
-  return { currentVersion: configuredVersion && configuredVersion.toLowerCase() !== "unknown" ? configuredVersion : "0.8.74", migration, activeJob: active ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
+  const latestPublishedVersion = process.env.LATEST_UPDATE_TAG?.trim() || "atualiza-v0.8.76";
+  return { currentVersion: configuredVersion && configuredVersion.toLowerCase() !== "unknown" ? configuredVersion : "1.0.2", latestPublishedVersion, migration, activeJob: active ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
 }
 
 export async function createUpdateJob(requestedBy: number, type: UpdateType, requestedVersion: string) {

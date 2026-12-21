@@ -22,7 +22,7 @@ run_job() {
   {
     echo "job=${id} type=${type} ref=${version}"
     cd "$ROOT_DIR"
-    [[ "$version" == "main" || "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || { echo "ref rejeitada"; return 2; }
+    [[ "$version" == "main" || "$version" =~ ^atualiza-v[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ || "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9.-]+)?$ ]] || { echo "ref rejeitada"; return 2; }
     [[ "$type" == database || "$type" == web || "$type" == full ]] || { echo "tipo rejeitado"; return 2; }
     umask 077
     mkdir -p backups/agent-$(date +%Y%m%d-%H%M%S)

@@ -9,6 +9,9 @@ is_windows_host=false
 case "$host_os" in
   MINGW*|MSYS*|CYGWIN*) is_windows_host=true ;;
 esac
+if [[ "${OS:-}" == "Windows_NT" || -n "${MSYSTEM:-}" || "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* ]]; then
+  is_windows_host=true
+fi
 
 if [[ "$is_windows_host" != true && "$EUID" -ne 0 ]]; then
   echo "Execute com sudo: sudo bash scripts/update-docker.sh" >&2

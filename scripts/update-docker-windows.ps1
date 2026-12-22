@@ -10,20 +10,20 @@ if (-not $docker) {
 }
 if (-not $docker) { throw 'docker.exe não foi encontrado no Windows.' }
 $DockerPath = $docker.Source
-$NativeErrorFile = Join-Path $env:TEMP 'chatinova-native-command.err'
+$NativeOutputFile = Join-Path $env:TEMP ('chatinova-native-' + [guid]::NewGuid().ToString('N') + '.out')
+$NativeErrorFile = Join-Path $env:TEMP ('chatinova-native-' + [guid]::NewGuid().ToString('N') + '.err')
 
 function Invoke-Native([string]$Executable, [string[]]$Arguments, [switch]$Quiet) {
-  Remove-Item $NativeErrorFile -Force -ErrorAction SilentlyContinue
-  if ($Quiet) {
-    & $Executable @Arguments *> $null
-  } else {
-    & $Executable @Arguments 2> $NativeErrorFile
+  Remove-Item $NativeOutputFile,$NativeErrorFile -Force -ErrorAction SilentlyContinue
+  $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $NativeOutputFile -RedirectStandardError $NativeErrorFile
+  $exitCode = $process.ExitCode
+  if (-not $Quiet -and (Test-Path $NativeOutputFile)) { Get-Content $NativeOutputFile | ForEach-Object { Write-Output $_ } }
+  $errorText = if (Test-Path $NativeErrorFile) { (Get-Content $NativeErrorFile -Raw).Trim() } else { '' }
+  Remove-Item $NativeOutputFile,$NativeErrorFile -Force -ErrorAction SilentlyContinue
+  if ($exitCode -ne 0) {
+    $detail = if ($errorText) { " - $errorText" } else { '' }
+    throw "$Executable terminou com código ${exitCode}: $($Arguments -join ' ')$detail"
   }
-  $exitCode = $LASTEXITCODE
-  if (Test-Path $NativeErrorFile) {
-    Remove-Item $NativeErrorFile -Force -ErrorAction SilentlyContinue
-  }
-  if ($exitCode -ne 0) { throw "$Executable terminou com código ${exitCode}: $($Arguments -join ' ')" }
 }
 
 function Invoke-Docker([string[]]$Arguments) {

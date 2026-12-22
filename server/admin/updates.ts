@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { adminUpdateJobs } from "../../drizzle/schema";
 import { getDb, withMySqlAdvisoryLock } from "../db";
 
@@ -55,6 +55,17 @@ async function dbOrThrow() {
   return db;
 }
 
+async function recoverStaleRunningJobs(db: Awaited<ReturnType<typeof dbOrThrow>>) {
+  const cutoff = new Date(Date.now() - 10 * 60_000);
+  await db.update(adminUpdateJobs).set({
+    status: "failed",
+    summary: "Execução interrompida: o agente não atualizou o job por mais de 10 minutos.",
+    logs: "O job foi encerrado automaticamente para evitar que o painel permaneça preso em andamento.",
+    finishedAt: new Date(),
+    updatedAt: new Date(),
+  }).where(and(eq(adminUpdateJobs.status, "running"), lt(adminUpdateJobs.updatedAt, cutoff)));
+}
+
 function versionParts(value: string): number[] | null {
   const match = value.match(/^atualiza-v(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/);
   return match ? match.slice(1, 4).map(Number) : null;
@@ -92,6 +103,7 @@ async function getLatestPublishedVersion(): Promise<string> {
 
 export async function getUpdateStatus() {
   const db = await dbOrThrow();
+  await recoverStaleRunningJobs(db);
   const [active] = await db.select().from(adminUpdateJobs).where(inArray(adminUpdateJobs.status, ["queued", "running"])).orderBy(desc(adminUpdateJobs.createdAt)).limit(1);
   const [latestJob] = await db.select().from(adminUpdateJobs).orderBy(desc(adminUpdateJobs.createdAt)).limit(1);
   let migration: { id: number; hash: string; appliedAt: string | null } | null = null;
@@ -109,6 +121,7 @@ export async function createUpdateJob(requestedBy: number, type: UpdateType, req
   const version = validateUpdateRef(requestedVersion);
   return withMySqlAdvisoryLock("chatinova:update-job", async () => {
     const db = await dbOrThrow();
+    await recoverStaleRunningJobs(db);
     const [active] = await db.select({ id: adminUpdateJobs.id }).from(adminUpdateJobs).where(inArray(adminUpdateJobs.status, ["queued", "running"])).limit(1);
     if (active) throw new Error("Já existe uma atualização aguardando execução ou em andamento.");
     const id = randomBytes(12).toString("hex");
@@ -133,6 +146,7 @@ export async function agentPoll() {
   agentHeartbeat();
   const db = await dbOrThrow();
   return withMySqlAdvisoryLock("chatinova:update-job", async () => {
+    await recoverStaleRunningJobs(db);
     const [job] = await db.select().from(adminUpdateJobs).where(eq(adminUpdateJobs.status, "queued")).orderBy(adminUpdateJobs.createdAt).limit(1);
     if (!job) return null;
     await db.update(adminUpdateJobs).set({ status: "running", startedAt: new Date(), summary: "Agente local iniciou a execução.", updatedAt: new Date() }).where(eq(adminUpdateJobs.id, job.id));

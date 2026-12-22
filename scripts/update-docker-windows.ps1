@@ -18,7 +18,8 @@ function Invoke-Native([string]$Executable, [string[]]$Arguments, [switch]$Quiet
   $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -Wait -PassThru -NoNewWindow -RedirectStandardOutput $NativeOutputFile -RedirectStandardError $NativeErrorFile
   $exitCode = $process.ExitCode
   if (-not $Quiet -and (Test-Path $NativeOutputFile)) { Get-Content $NativeOutputFile | ForEach-Object { Write-Output $_ } }
-  $errorText = if (Test-Path $NativeErrorFile) { (Get-Content $NativeErrorFile -Raw).Trim() } else { '' }
+  $errorRaw = if (Test-Path $NativeErrorFile) { Get-Content $NativeErrorFile -Raw } else { '' }
+  $errorText = if ($null -eq $errorRaw) { '' } else { [string]$errorRaw.Trim() }
   Remove-Item $NativeOutputFile,$NativeErrorFile -Force -ErrorAction SilentlyContinue
   if ($exitCode -ne 0) {
     $detail = if ($errorText) { " - $errorText" } else { '' }

@@ -8,12 +8,22 @@ $Headers = @{ 'x-update-agent-token' = $env:UPDATE_AGENT_TOKEN }
 function Get-Job {
   (Invoke-RestMethod -Uri "$Api/admin.agentPoll?input=%7B%7D" -Headers $Headers -Method Get).result.data.json
 }
+function Send-Heartbeat {
+  try {
+    Invoke-RestMethod -Uri "$Api/admin.agentHeartbeat?input=%7B%7D" -Headers $Headers -Method Get | Out-Null
+    return $true
+  } catch {
+    # Compatibilidade com servidores anteriores: agentPoll também registra heartbeat.
+    return $false
+  }
+}
 function Send-Callback($id, $status, $summary, $logs) {
   $body = @{ json = @{ jobId=$id; status=$status; summary=$summary; logs=$logs.Substring(0, [Math]::Min(8000,$logs.Length)) } } | ConvertTo-Json -Depth 5
   Invoke-RestMethod -Uri "$Api/admin.agentCallback" -Headers ($Headers + @{ 'Content-Type'='application/json' }) -Method Post -Body $body | Out-Null
 }
 while ($true) {
   try {
+    [void](Send-Heartbeat)
     $job = Get-Job
     if ($job -and $job.id) {
       $log = [System.Text.StringBuilder]::new(); Push-Location $Root
@@ -28,5 +38,5 @@ while ($true) {
         Send-Callback $job.id 'succeeded' 'Execução concluída pelo agente local.' $log.ToString()
       } catch { [void]$log.Append($_.Exception.Message); Send-Callback $job.id 'failed' 'Execução falhou; verifique o resumo sem segredos.' $log.ToString() } finally { Pop-Location }
     } else { Start-Sleep -Seconds 15 }
-  } catch { Start-Sleep -Seconds 30 }
+  } catch { Write-Warning ("Agente: " + $_.Exception.Message); Start-Sleep -Seconds 30 }
 }

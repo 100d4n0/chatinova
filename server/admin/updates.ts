@@ -14,6 +14,11 @@ export function getAgentHeartbeat() {
   return lastAgentPollAt;
 }
 
+export function agentHeartbeat() {
+  lastAgentPollAt = Date.now();
+  return { ok: true as const, checkedAt: new Date(lastAgentPollAt).toISOString() };
+}
+
 // Deliberately accepts only a release tag (or the explicitly documented main ref).
 // This value is passed to git only as an argument by the host agent, never as shell text.
 export function validateUpdateRef(value: string): string {
@@ -88,7 +93,7 @@ export async function listUpdateJobs(limit = 50) {
 }
 
 export async function agentPoll() {
-  lastAgentPollAt = Date.now();
+  agentHeartbeat();
   const db = await dbOrThrow();
   return withMySqlAdvisoryLock("chatinova:update-job", async () => {
     const [job] = await db.select().from(adminUpdateJobs).where(eq(adminUpdateJobs.status, "queued")).orderBy(adminUpdateJobs.createdAt).limit(1);

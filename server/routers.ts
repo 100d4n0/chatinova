@@ -94,7 +94,7 @@ import { getAdminHealth } from "./admin/health";
 import { sendSms } from "./auth/sms-gateway";
 import { normalizePhone } from "./auth/phone";
 import { deletePrivateObject, getStoryMediaObject, putStoryMediaObject, storyAttachmentKey } from "./chat/storage";
-import { agentCallback, agentPoll, createUpdateJob, getUpdateJob, getUpdateStatus, listUpdateJobs, safeTokenEquals, updateTypes, validateUpdateRef } from "./admin/updates";
+import { agentCallback, agentHeartbeat, agentPoll, createUpdateJob, getUpdateJob, getUpdateStatus, listUpdateJobs, safeTokenEquals, updateTypes, validateUpdateRef } from "./admin/updates";
 import { getAdminPerformance } from "./admin/performance";
 
 /** Blocks a user or IP that is sending too many requests in a window. */
@@ -801,6 +801,11 @@ const adminRouter = router({
     const token = typeof ctx.req.headers["x-update-agent-token"] === "string" ? ctx.req.headers["x-update-agent-token"] : "";
     if (!safeTokenEquals(token)) throw new Error("Agente não autenticado.");
     return agentPoll();
+  }),
+  agentHeartbeat: publicProcedure.query(({ ctx }) => {
+    const token = typeof ctx.req.headers["x-update-agent-token"] === "string" ? ctx.req.headers["x-update-agent-token"] : "";
+    if (!safeTokenEquals(token)) throw new Error("Agente não autenticado.");
+    return agentHeartbeat();
   }),
   agentCallback: publicProcedure.input(z.object({ jobId: z.string().regex(/^[a-f0-9]{24}$/), status: z.enum(["succeeded", "failed", "rolled_back"]), summary: z.string().max(1000).optional(), logs: z.string().max(8000).optional() })).mutation(({ input, ctx }) => {
     const token = typeof ctx.req.headers["x-update-agent-token"] === "string" ? ctx.req.headers["x-update-agent-token"] : "";

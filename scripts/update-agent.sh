@@ -9,6 +9,7 @@ POLL_SECONDS="${UPDATE_AGENT_POLL_SECONDS:-15}"
 API="${UPDATE_AGENT_URL%/}/api/trpc"
 
 curl_json() { curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 -H "x-update-agent-token: ${UPDATE_AGENT_TOKEN}" "$@"; }
+heartbeat() { curl_json -G --data-urlencode 'input={}' "${API}/admin.agentHeartbeat" >/dev/null 2>&1 || true; }
 callback() {
   local id="$1" status="$2" summary="$3" logs="$4"
   python3 - "$id" "$status" "$summary" "$logs" <<'PY' | curl_json -X POST -H 'content-type: application/json' --data-binary @- "${API}/admin.agentCallback"
@@ -40,6 +41,7 @@ run_job() {
   if [[ "$status" -eq 0 ]]; then callback "$id" succeeded "Execução concluída pelo agente local." "$(cat "$log")" >/dev/null; else callback "$id" failed "Execução falhou; verifique o resumo sem segredos." "$(cat "$log")" >/dev/null || true; fi
 }
 while true; do
+  heartbeat
   response="$(curl_json -G --data-urlencode 'input={}' "${API}/admin.agentPoll" 2>/dev/null || true)"
   job_json="$(python3 -c 'import json,sys; d=json.load(sys.stdin); print(json.dumps(d.get("result",{}).get("data",{}).get("json") or {}))' <<<"$response" 2>/dev/null || true)"
   if [[ -n "$job_json" && "$job_json" != "{}" ]]; then

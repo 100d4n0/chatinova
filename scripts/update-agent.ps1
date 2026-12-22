@@ -1,4 +1,4 @@
-# Agente local do Chatinova/Nexo Chat. É instalado como tarefa automática no Windows.
+# Agente local do Chatinova/Nexo Chat. Instalado como tarefa automatica no Windows.
 $ErrorActionPreference = 'Stop'
 $Root = if ($env:CHATINOVA_ROOT_DIR) { $env:CHATINOVA_ROOT_DIR } else { Split-Path $PSScriptRoot -Parent }
 $Root = [System.IO.Path]::GetFullPath($Root)
@@ -42,7 +42,7 @@ function Send-Heartbeat {
     Invoke-RestMethod -Uri "$Api/admin.agentHeartbeat?input=%7B%7D" -Headers $Headers -Method Get | Out-Null
     return $true
   } catch {
-    # Servidores anteriores registram heartbeat pelo próprio agentPoll.
+    # Servidores anteriores registram heartbeat pelo proprio agentPoll.
     return $false
   }
 }
@@ -52,7 +52,7 @@ function Send-Callback($id, $status, $summary, $logs) {
   Invoke-RestMethod -Uri "$Api/admin.agentCallback" -Headers ($Headers + @{ 'Content-Type'='application/json' }) -Method Post -Body $body | Out-Null
 }
 function Send-Progress($id, [int]$percent, [string]$message, [System.Text.StringBuilder]$log) {
-  $summary = "{0}% — {1}" -f [Math]::Min(99, [Math]::Max(1, $percent)), $message
+  $summary = ('{0} percent - {1}' -f [Math]::Min(99, [Math]::Max(1, $percent)), $message)
   try { Send-Callback $id 'running' $summary $log.ToString() } catch { Write-AgentLog "Falha ao enviar progresso: $($_.Exception.Message)" }
 }
 
@@ -66,37 +66,37 @@ while ($true) {
       try {
         if ($job.requestedVersion -notmatch '^main$|^atualiza-v\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$|^v?\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$') { throw 'ref rejeitada' }
         if ($job.type -notin @('database','web','full')) { throw 'tipo rejeitado' }
-        Send-Progress $job.id 5 'Preparando a atualização' $log
+        Send-Progress $job.id 5 'Preparando a atualizacao' $log
         $backup = Join-Path $Root ("backups/agent-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
         New-Item $backup -ItemType Directory -Force | Out-Null
         if (Test-Path '.env') { Copy-Item '.env' $backup }
         [void]$log.AppendLine("Backup salvo em $backup")
-        Send-Progress $job.id 15 'Backup da configuração concluído' $log
+        Send-Progress $job.id 15 'Backup da configuracao concluido' $log
         if ($job.type -eq 'database') {
-          Send-Progress $job.id 30 'Iniciando serviços do banco' $log
+          Send-Progress $job.id 30 'Iniciando servicos do banco' $log
           docker compose up -d mysql redis minio app 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
           Send-Progress $job.id 65 'Aplicando migrations do banco' $log
           docker compose exec -T app pnpm db:migrate 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
         } else {
-          Send-Progress $job.id 30 'Baixando e preparando a versão solicitada' $log
+          Send-Progress $job.id 30 'Baixando e preparando a versao solicitada' $log
           $env:NEXO_UPDATE_REF=$job.requestedVersion
           bash scripts/update-docker.sh 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
-          if ($LASTEXITCODE -ne 0) { throw "update-docker.sh terminou com código $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "update-docker.sh terminou com codigo $LASTEXITCODE" }
         }
-        Send-Progress $job.id 90 'Validando os serviços atualizados' $log
+        Send-Progress $job.id 90 'Validando os servicos atualizados' $log
         docker compose ps 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
-        Send-Callback $job.id 'succeeded' '100% — Execução concluída pelo agente local.' $log.ToString()
-        Write-AgentLog "Job concluído: $($job.id)"
+        Send-Callback $job.id 'succeeded' '100 percent - Execucao concluida pelo agente local.' $log.ToString()
+        Write-AgentLog "Job concluido: $($job.id)"
       } catch {
         [void]$log.AppendLine($_.Exception.Message)
-        try { Send-Callback $job.id 'failed' 'Execução falhou; consulte os logs resumidos.' $log.ToString() } catch { Write-AgentLog "Falha ao enviar callback: $($_.Exception.Message)" }
+        try { Send-Callback $job.id 'failed' 'Execucao falhou; consulte os logs resumidos.' $log.ToString() } catch { Write-AgentLog "Falha ao enviar callback: $($_.Exception.Message)" }
         Write-AgentLog "Job falhou: $($job.id) - $($_.Exception.Message)"
       }
     } else {
       Start-Sleep -Seconds 15
     }
   } catch {
-    Write-AgentLog "Erro de comunicação: $($_.Exception.Message)"
+    Write-AgentLog "Erro de comunicacao: $($_.Exception.Message)"
     Start-Sleep -Seconds 30
   }
 }

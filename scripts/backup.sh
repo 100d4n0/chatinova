@@ -10,7 +10,7 @@
 #     docker compose exec -T mysql sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"'
 # Restore (objects):
 #   tar -xzf /var/backups/chatinova/objects-<stamp>.tar.gz -C /var/backups/chatinova/objects-<stamp>
-#   then mirror the folder back with `mc mirror` (see the log line printed below).
+#   then export the bucket through the AWS S3 SDK already included in the app image.
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -76,17 +76,7 @@ docker compose exec -T mysql sh -c \
 network="$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$(docker compose ps -q minio)" | awk '{print $1}')"
 if [[ -n "$network" ]]; then
   echo "Espelhando objetos do bucket..."
-  objects_dir="$BACKUP_DIR/objects-$STAMP"
-  mkdir -p "$objects_dir"
-  docker run --rm \
-    --network "$network" \
-    -v "$objects_dir:/backup" \
-    -e MINIO_ROOT_USER -e MINIO_ROOT_PASSWORD -e S3_BUCKET \
-    --entrypoint /bin/sh \
-    "${OBJECT_STORE_CLI_IMAGE:-pgsty/mc:latest}" -c \
-    'mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc mirror --overwrite local/"$S3_BUCKET" /backup'
-  tar -czf "$BACKUP_DIR/objects-$STAMP.tar.gz" -C "$BACKUP_DIR" "objects-$STAMP"
-  rm -rf "$objects_dir"
+  docker compose exec -T app node scripts/export-s3-objects.mjs > "$BACKUP_DIR/objects-$STAMP.tar.gz"
 else
   echo "Não foi possível descobrir a rede do MinIO; objetos não foram copiados." >&2
 fi

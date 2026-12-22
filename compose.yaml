@@ -30,31 +30,6 @@ services:
       start_period: 15s
     networks: [backend]
 
-  minio-init:
-    image: ${OBJECT_STORE_CLI_IMAGE:-pgsty/mc:latest}
-    restart: "no"
-    depends_on:
-      minio:
-        condition: service_healthy
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        set -eu
-        mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"
-        mc mb --ignore-existing "local/$${S3_BUCKET}"
-        printf '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["s3:GetBucketLocation","s3:ListBucket","s3:PutObject","s3:GetObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::%s","arn:aws:s3:::%s/*"]}]}' "$${S3_BUCKET}" "$${S3_BUCKET}" >/tmp/app-policy.json
-        mc admin policy info local nexochat-storage >/dev/null 2>&1 || mc admin policy create local nexochat-storage /tmp/app-policy.json
-        mc admin user info local "$${S3_ACCESS_KEY_ID}" >/dev/null 2>&1 || mc admin user add local "$${S3_ACCESS_KEY_ID}" "$${S3_SECRET_ACCESS_KEY}"
-        mc admin policy attach local nexochat-storage --user "$${S3_ACCESS_KEY_ID}"
-        mc anonymous set download "local/$${S3_BUCKET}/public/avatars"
-    environment:
-      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?Defina MINIO_ROOT_USER no .env}
-      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Defina MINIO_ROOT_PASSWORD no .env}
-      S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Defina S3_ACCESS_KEY_ID no .env}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Defina S3_SECRET_ACCESS_KEY no .env}
-    networks: [backend]
-
   mysql:
     image: mysql:8.4
     restart: unless-stopped
@@ -166,16 +141,16 @@ services:
       S3_INTERNAL_ENDPOINT: http://minio:9000
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?Defina S3_ACCESS_KEY_ID no .env}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?Defina S3_SECRET_ACCESS_KEY no .env}
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?Defina MINIO_ROOT_USER no .env}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Defina MINIO_ROOT_PASSWORD no .env}
     command: ["sh", "-c", "pnpm db:migrate && node dist/index.js"]
     depends_on:
       mysql:
         condition: service_healthy
       redis:
         condition: service_healthy
-      minio-init:
-        condition: service_completed_successfully
+      minio:
+        condition: service_healthy
     healthcheck:
       test:
         [

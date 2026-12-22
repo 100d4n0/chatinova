@@ -29,7 +29,7 @@ run_job() {
     mkdir -p backups/agent-$(date +%Y%m%d-%H%M%S)
     [[ ! -f .env ]] || cp -p .env backups/agent-*/.env 2>/dev/null || true
     if [[ "$type" == database ]]; then
-      docker compose up -d mysql redis minio minio-init app
+      docker compose up -d mysql redis minio app
       docker compose exec -T app pnpm db:migrate
     else
       # Reutiliza backup/configuração, fetch/tag, build, healthcheck e rollback existentes.

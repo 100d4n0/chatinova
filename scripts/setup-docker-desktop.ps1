@@ -112,7 +112,6 @@ MINIO_ROOT_PASSWORD=$minioRootPassword
 S3_ACCESS_KEY_ID=$s3AccessKeyId
 S3_SECRET_ACCESS_KEY=$s3SecretAccessKey
 OBJECT_STORE_IMAGE=pgsty/minio:latest
-OBJECT_STORE_CLI_IMAGE=pgsty/mc:latest
 MANUS_API_URL=
 MANUS_API_KEY=
 # Configure estes valores apenas no .env privado, com seu gateway autohospedado.

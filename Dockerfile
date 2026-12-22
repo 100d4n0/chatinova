@@ -23,6 +23,7 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server/maintenance ./server/maintenance
 COPY --from=builder /app/scripts/purge-unverified-accounts.ts ./scripts/purge-unverified-accounts.ts
+COPY --from=builder /app/scripts/export-s3-objects.mjs ./scripts/export-s3-objects.mjs
 COPY --from=builder /app/drizzle ./drizzle
 COPY --from=builder /app/db ./db
 COPY --from=builder /app/shared ./shared

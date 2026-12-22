@@ -62,7 +62,7 @@ while ($true) {
         New-Item $backup -ItemType Directory -Force | Out-Null
         if (Test-Path '.env') { Copy-Item '.env' $backup }
         if ($job.type -eq 'database') {
-          docker compose up -d mysql redis minio minio-init app 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+          docker compose up -d mysql redis minio app 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
           docker compose exec -T app pnpm db:migrate 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
         } else {
           $env:NEXO_UPDATE_REF=$job.requestedVersion

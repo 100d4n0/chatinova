@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { CreateBucketCommand, HeadBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import express from "express";
 import { createServer } from "http";
 import { Readable } from "node:stream";
@@ -42,7 +43,37 @@ import { isSupportedStoryMediaMimeType, normalizeStoryMediaMimeType } from "../.
 import { normalizeClientPlatform, recordOperationMetric } from "../admin/operation-metrics";
 import { handleBotsApi } from "../bots/http";
 
+async function ensureObjectStorageBucket() {
+  const endpoint = process.env.S3_INTERNAL_ENDPOINT?.trim();
+  const bucket = process.env.S3_BUCKET?.trim();
+  const accessKeyId = process.env.S3_ACCESS_KEY_ID?.trim();
+  const secretAccessKey = process.env.S3_SECRET_ACCESS_KEY?.trim();
+  if (!endpoint || !bucket || !accessKeyId || !secretAccessKey) return;
+  const client = new S3Client({ endpoint, region: process.env.S3_REGION?.trim() || "us-east-1", forcePathStyle: true, credentials: { accessKeyId, secretAccessKey } });
+  try {
+    for (let attempt = 1; attempt <= 10; attempt += 1) {
+      try {
+        await client.send(new HeadBucketCommand({ Bucket: bucket }));
+        console.info(`[Storage] Bucket ${bucket} pronto.`);
+        return;
+      } catch {
+        try {
+          await client.send(new CreateBucketCommand({ Bucket: bucket }));
+          console.info(`[Storage] Bucket ${bucket} criado.`);
+          return;
+        } catch (error) {
+          if (attempt === 10) throw error;
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+      }
+    }
+  } finally {
+    client.destroy();
+  }
+}
+
 async function startServer() {
+  await ensureObjectStorageBucket();
   const app = express();
   // Only the Docker deployment with a single Caddy hop opts in. In every
   // other environment Express keeps its secure default: do not trust proxies.

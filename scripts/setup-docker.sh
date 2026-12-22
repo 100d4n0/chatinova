@@ -176,7 +176,6 @@ if [[ -e .env || -e deploy/livekit.yaml ]]; then
     append_env_if_missing S3_ACCESS_KEY_ID "nxapp$(openssl rand -hex 10)"
     append_env_if_missing S3_SECRET_ACCESS_KEY "$(openssl rand -hex 32)"
     append_env_if_missing OBJECT_STORE_IMAGE "pgsty/minio:latest"
-    append_env_if_missing OBJECT_STORE_CLI_IMAGE "pgsty/mc:latest"
     append_env_if_missing LIVEKIT_UDP_MUX_PORT 7882
     append_env_if_missing CADDY_APP_ADDRESS "$CADDY_APP_ADDRESS"
     append_env_if_missing CADDY_LIVEKIT_ADDRESS "$CADDY_LIVEKIT_ADDRESS"
@@ -228,7 +227,6 @@ MINIO_ROOT_PASSWORD="$(openssl rand -hex 32)"
 S3_ACCESS_KEY_ID="nxapp$(openssl rand -hex 10)"
 S3_SECRET_ACCESS_KEY="$(openssl rand -hex 32)"
 OBJECT_STORE_IMAGE="pgsty/minio:latest"
-OBJECT_STORE_CLI_IMAGE="pgsty/mc:latest"
 LIVEKIT_UDP_PORT_START="50000"
 LIVEKIT_UDP_PORT_END="50009"
 LIVEKIT_UDP_MUX_PORT="7882"
@@ -268,7 +266,6 @@ MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD}
 S3_ACCESS_KEY_ID=${S3_ACCESS_KEY_ID}
 S3_SECRET_ACCESS_KEY=${S3_SECRET_ACCESS_KEY}
 OBJECT_STORE_IMAGE=${OBJECT_STORE_IMAGE}
-OBJECT_STORE_CLI_IMAGE=${OBJECT_STORE_CLI_IMAGE}
 LIVEKIT_UDP_MUX_PORT=${LIVEKIT_UDP_MUX_PORT}
 LIVEKIT_UDP_PORT_START=${LIVEKIT_UDP_PORT_START}
 LIVEKIT_UDP_PORT_END=${LIVEKIT_UDP_PORT_END}

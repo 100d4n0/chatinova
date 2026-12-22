@@ -102,7 +102,6 @@ append_env_if_missing MINIO_ROOT_PASSWORD "$(openssl rand -hex 32)"
 append_env_if_missing S3_ACCESS_KEY_ID "nxapp$(openssl rand -hex 10)"
 append_env_if_missing S3_SECRET_ACCESS_KEY "$(openssl rand -hex 32)"
 append_env_if_missing OBJECT_STORE_IMAGE "pgsty/minio:latest"
-append_env_if_missing OBJECT_STORE_CLI_IMAGE "pgsty/mc:latest"
 append_env_if_missing LIVEKIT_UDP_MUX_PORT 7882
 append_env_if_missing CADDY_APP_ADDRESS "${APP_DOMAIN:-}"
 append_env_if_missing CADDY_LIVEKIT_ADDRESS "${LIVEKIT_DOMAIN:-}"
@@ -162,7 +161,7 @@ cat <<'EOF'
 
 Atualização concluída sem remover volumes.
 Verifique os logs com:
-  sudo docker compose logs --tail=100 app minio minio-init caddy livekit
+    sudo docker compose logs --tail=100 app minio caddy livekit
 
 Não use "docker compose down -v": isso apagaria os dados do banco, storage e certificados.
 EOF

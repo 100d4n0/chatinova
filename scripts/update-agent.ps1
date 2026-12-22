@@ -38,6 +38,7 @@ if ($dockerCommand) {
     $env:DOCKER_CLI_EXE = 'docker.exe'
   }
 }
+$dockerRunner = if ($env:DOCKER_CLI_EXE) { $env:DOCKER_CLI_EXE } else { 'docker' }
 $Api = "$($env:UPDATE_AGENT_URL.TrimEnd('/'))/api/trpc"
 $Headers = @{ 'x-update-agent-token' = $env:UPDATE_AGENT_TOKEN }
 $hostSource = if ($env:CADDY_APP_ADDRESS -and $env:CADDY_APP_ADDRESS.Trim() -notmatch '^:') { $env:CADDY_APP_ADDRESS } else { $env:APP_DOMAIN }
@@ -87,17 +88,24 @@ while ($true) {
         Send-Progress $job.id 15 'Backup da configuracao concluido' $log
         if ($job.type -eq 'database') {
           Send-Progress $job.id 30 'Iniciando servicos do banco' $log
-          docker compose up -d mysql redis minio app 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+          & $dockerRunner compose up -d mysql redis minio app 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+          if ($LASTEXITCODE -ne 0) { throw "docker compose up terminou com codigo $LASTEXITCODE" }
           Send-Progress $job.id 65 'Aplicando migrations do banco' $log
-          docker compose exec -T app pnpm db:migrate 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+          & $dockerRunner compose exec -T app pnpm db:migrate 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+          if ($LASTEXITCODE -ne 0) { throw "migrations terminaram com codigo $LASTEXITCODE" }
         } else {
           Send-Progress $job.id 30 'Baixando e preparando a versao solicitada' $log
           $env:NEXO_UPDATE_REF=$job.requestedVersion
-          bash scripts/update-docker.sh 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
-          if ($LASTEXITCODE -ne 0) { throw "update-docker.sh terminou com codigo $LASTEXITCODE" }
+          if ($env:DOCKER_CLI_EXE -eq 'docker.exe') {
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'scripts/update-docker-windows.ps1') 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+            if ($LASTEXITCODE -ne 0) { throw "update-docker-windows.ps1 terminou com codigo $LASTEXITCODE" }
+          } else {
+            bash scripts/update-docker.sh 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+            if ($LASTEXITCODE -ne 0) { throw "update-docker.sh terminou com codigo $LASTEXITCODE" }
+          }
         }
         Send-Progress $job.id 90 'Validando os servicos atualizados' $log
-        docker compose ps 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+        & $dockerRunner compose ps 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
         Send-Callback $job.id 'succeeded' '100 percent - Execucao concluida pelo agente local.' $log.ToString()
         Write-AgentLog "Job concluido: $($job.id)"
       } catch {

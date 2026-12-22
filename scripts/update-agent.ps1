@@ -1,5 +1,6 @@
 # Agente local do Chatinova/Nexo Chat. Instalado como tarefa automatica no Windows.
 $ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Root = if ($env:CHATINOVA_ROOT_DIR) { $env:CHATINOVA_ROOT_DIR } else { Split-Path $PSScriptRoot -Parent }
 $Root = [System.IO.Path]::GetFullPath($Root)
 $LogDir = Join-Path $Root 'logs'

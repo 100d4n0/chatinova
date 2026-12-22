@@ -1,10 +1,35 @@
-# Instale e execute uma vez no HOST Windows, nunca dentro do container da aplicação.
+# Agente local do Chatinova/Nexo Chat. É instalado como tarefa automática no Windows.
 $ErrorActionPreference = 'Stop'
-if (-not $env:UPDATE_AGENT_URL) { throw 'Defina UPDATE_AGENT_URL' }
-if (-not $env:UPDATE_AGENT_TOKEN -or $env:UPDATE_AGENT_TOKEN.Length -lt 32) { throw 'Defina UPDATE_AGENT_TOKEN com pelo menos 32 caracteres' }
 $Root = if ($env:CHATINOVA_ROOT_DIR) { $env:CHATINOVA_ROOT_DIR } else { Split-Path $PSScriptRoot -Parent }
+$Root = [System.IO.Path]::GetFullPath($Root)
+$LogDir = Join-Path $Root 'logs'
+$LogFile = Join-Path $LogDir 'update-agent.log'
+New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+
+function Write-AgentLog([string]$Message) {
+  $line = "$(Get-Date -Format o) $Message"
+  Add-Content -Path $LogFile -Value $line -Encoding UTF8
+}
+
+function Load-DotEnv([string]$Path) {
+  if (-not (Test-Path $Path)) { return }
+  foreach ($line in Get-Content $Path) {
+    if ($line -match '^\s*#' -or $line -notmatch '^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$') { continue }
+    $name = $Matches[1]
+    $value = $Matches[2].Trim()
+    if (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'"))) { $value = $value.Substring(1, $value.Length - 2) }
+    if (-not [Environment]::GetEnvironmentVariable($name)) { [Environment]::SetEnvironmentVariable($name, $value, 'Process') }
+  }
+}
+
+Load-DotEnv (Join-Path $Root '.env')
+if (-not $env:UPDATE_AGENT_URL) { throw 'Defina UPDATE_AGENT_URL no .env' }
+if (-not $env:UPDATE_AGENT_TOKEN -or $env:UPDATE_AGENT_TOKEN.Length -lt 32) { throw 'Defina UPDATE_AGENT_TOKEN no .env com pelo menos 32 caracteres' }
 $Api = "$($env:UPDATE_AGENT_URL.TrimEnd('/'))/api/trpc"
 $Headers = @{ 'x-update-agent-token' = $env:UPDATE_AGENT_TOKEN }
+Set-Location $Root
+Write-AgentLog "Agente iniciado. Root=$Root Api=$Api"
+
 function Get-Job {
   (Invoke-RestMethod -Uri "$Api/admin.agentPoll?input=%7B%7D" -Headers $Headers -Method Get).result.data.json
 }
@@ -13,30 +38,50 @@ function Send-Heartbeat {
     Invoke-RestMethod -Uri "$Api/admin.agentHeartbeat?input=%7B%7D" -Headers $Headers -Method Get | Out-Null
     return $true
   } catch {
-    # Compatibilidade com servidores anteriores: agentPoll também registra heartbeat.
+    # Servidores anteriores registram heartbeat pelo próprio agentPoll.
     return $false
   }
 }
 function Send-Callback($id, $status, $summary, $logs) {
-  $body = @{ json = @{ jobId=$id; status=$status; summary=$summary; logs=$logs.Substring(0, [Math]::Min(8000,$logs.Length)) } } | ConvertTo-Json -Depth 5
+  $safeLogs = if ($logs) { $logs.Substring(0, [Math]::Min(8000, $logs.Length)) } else { '' }
+  $body = @{ json = @{ jobId=$id; status=$status; summary=$summary; logs=$safeLogs } } | ConvertTo-Json -Depth 5
   Invoke-RestMethod -Uri "$Api/admin.agentCallback" -Headers ($Headers + @{ 'Content-Type'='application/json' }) -Method Post -Body $body | Out-Null
 }
+
 while ($true) {
   try {
     [void](Send-Heartbeat)
     $job = Get-Job
     if ($job -and $job.id) {
-      $log = [System.Text.StringBuilder]::new(); Push-Location $Root
+      Write-AgentLog "Job recebido: id=$($job.id) type=$($job.type) ref=$($job.requestedVersion)"
+      $log = [System.Text.StringBuilder]::new()
       try {
         if ($job.requestedVersion -notmatch '^main$|^atualiza-v\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$|^v?\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$') { throw 'ref rejeitada' }
         if ($job.type -notin @('database','web','full')) { throw 'tipo rejeitado' }
-        $backup = Join-Path $Root ("backups/agent-" + (Get-Date -Format 'yyyyMMdd-HHmmss')); New-Item $backup -ItemType Directory -Force | Out-Null
+        $backup = Join-Path $Root ("backups/agent-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+        New-Item $backup -ItemType Directory -Force | Out-Null
         if (Test-Path '.env') { Copy-Item '.env' $backup }
-        if ($job.type -eq 'database') { docker compose up -d mysql redis minio minio-init app; docker compose exec -T app pnpm db:migrate }
-        else { $env:NEXO_UPDATE_REF=$job.requestedVersion; bash scripts/update-docker.sh }
-        docker compose ps | Out-String | ForEach-Object { [void]$log.Append($_) }
+        if ($job.type -eq 'database') {
+          docker compose up -d mysql redis minio minio-init app 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+          docker compose exec -T app pnpm db:migrate 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+        } else {
+          $env:NEXO_UPDATE_REF=$job.requestedVersion
+          bash scripts/update-docker.sh 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+          if ($LASTEXITCODE -ne 0) { throw "update-docker.sh terminou com código $LASTEXITCODE" }
+        }
+        docker compose ps 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
         Send-Callback $job.id 'succeeded' 'Execução concluída pelo agente local.' $log.ToString()
-      } catch { [void]$log.Append($_.Exception.Message); Send-Callback $job.id 'failed' 'Execução falhou; verifique o resumo sem segredos.' $log.ToString() } finally { Pop-Location }
-    } else { Start-Sleep -Seconds 15 }
-  } catch { Write-Warning ("Agente: " + $_.Exception.Message); Start-Sleep -Seconds 30 }
+        Write-AgentLog "Job concluído: $($job.id)"
+      } catch {
+        [void]$log.AppendLine($_.Exception.Message)
+        try { Send-Callback $job.id 'failed' 'Execução falhou; consulte os logs resumidos.' $log.ToString() } catch { Write-AgentLog "Falha ao enviar callback: $($_.Exception.Message)" }
+        Write-AgentLog "Job falhou: $($job.id) - $($_.Exception.Message)"
+      }
+    } else {
+      Start-Sleep -Seconds 15
+    }
+  } catch {
+    Write-AgentLog "Erro de comunicação: $($_.Exception.Message)"
+    Start-Sleep -Seconds 30
+  }
 }

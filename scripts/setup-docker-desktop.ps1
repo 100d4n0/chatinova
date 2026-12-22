@@ -93,6 +93,7 @@ APP_ORIGIN=$appOrigin
 S3_ENDPOINT=$appOrigin
 ALLOW_INSECURE_LOCAL_HTTP=true
 LIVEKIT_URL=ws://${Ip}:7880
+LIVEKIT_INTERNAL_URL=http://livekit:7880
 LIVEKIT_SIGNALING_BIND=0.0.0.0
 LIVEKIT_UDP_MUX_PORT=7882
 LIVEKIT_UDP_PORT_START=50000
@@ -157,6 +158,12 @@ try {
   }
 
   & docker compose ps
+  $agentUrl = ((Get-Content $envPath | Where-Object { $_ -match '^UPDATE_AGENT_URL=' } | Select-Object -First 1) -replace '^UPDATE_AGENT_URL=', '').Trim()
+  $agentToken = ((Get-Content $envPath | Where-Object { $_ -match '^UPDATE_AGENT_TOKEN=' } | Select-Object -First 1) -replace '^UPDATE_AGENT_TOKEN=', '').Trim()
+  if ($agentUrl -and $agentToken.Length -ge 32) {
+    $env:CHATINOVA_ROOT_DIR = $repoRoot
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'scripts\install-update-agent.ps1')
+  }
   Write-Host ""
   Write-Host "Chatinova iniciado. Abra: $appOrigin"
   Write-Warning "Este modo usa HTTP local e cookies inseguros para a rede local. Não exponha o serviço à Internet. Microfone e chamadas podem exigir HTTPS e ajuste de rede do LiveKit."

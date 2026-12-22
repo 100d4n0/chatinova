@@ -3,6 +3,7 @@ $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Root = if ($env:CHATINOVA_ROOT_DIR) { $env:CHATINOVA_ROOT_DIR } else { Split-Path $PSScriptRoot -Parent }
 $Root = [System.IO.Path]::GetFullPath($Root)
+$env:CHATINOVA_ROOT_DIR = $Root
 $LogDir = Join-Path $Root 'logs'
 $LogFile = Join-Path $LogDir 'update-agent.log'
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null

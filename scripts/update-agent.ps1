@@ -26,7 +26,13 @@ function Load-DotEnv([string]$Path) {
 Load-DotEnv (Join-Path $Root '.env')
 if (-not $env:UPDATE_AGENT_URL) { throw 'Defina UPDATE_AGENT_URL no .env' }
 if (-not $env:UPDATE_AGENT_TOKEN -or $env:UPDATE_AGENT_TOKEN.Length -lt 32) { throw 'Defina UPDATE_AGENT_TOKEN no .env com pelo menos 32 caracteres' }
-if (Get-Command docker.exe -ErrorAction SilentlyContinue) { $env:DOCKER_CLI_EXE = 'docker.exe' }
+$dockerCommand = Get-Command docker.exe -ErrorAction SilentlyContinue
+if ($dockerCommand) {
+  $env:DOCKER_CLI_EXE = $dockerCommand.Source
+} else {
+  $dockerDefault = Join-Path ${env:ProgramFiles} 'Docker\Docker\resources\bin\docker.exe'
+  if (Test-Path $dockerDefault) { $env:DOCKER_CLI_EXE = $dockerDefault }
+}
 $Api = "$($env:UPDATE_AGENT_URL.TrimEnd('/'))/api/trpc"
 $Headers = @{ 'x-update-agent-token' = $env:UPDATE_AGENT_TOKEN }
 $hostSource = if ($env:CADDY_APP_ADDRESS -and $env:CADDY_APP_ADDRESS.Trim() -notmatch '^:') { $env:CADDY_APP_ADDRESS } else { $env:APP_DOMAIN }
@@ -34,7 +40,7 @@ $agentHost = if ($hostSource) { $hostSource.Trim() -replace '^https?://', '' -re
 $agentUrlIsLocal = $env:UPDATE_AGENT_URL -match '^(?i)https?://(127\.0\.0\.1|localhost|::1)(:\d+)?(/|$)'
 if ($agentHost -and $agentUrlIsLocal) { $Headers['Host'] = $agentHost }
 Set-Location $Root
-Write-AgentLog "Agente iniciado. Root=$Root Api=$Api HostOverride=$([bool]$Headers.ContainsKey('Host'))"
+Write-AgentLog "Agente iniciado. Root=$Root Api=$Api HostOverride=$([bool]$Headers.ContainsKey('Host')) Docker=$($env:DOCKER_CLI_EXE)"
 
 function Get-Job {
   (Invoke-RestMethod -Uri "$Api/admin.agentPoll?input=%7B%7D" -Headers $Headers -Method Get).result.data.json

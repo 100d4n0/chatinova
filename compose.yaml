@@ -130,6 +130,7 @@ services:
       SMS_GATEWAY_API_KEY: ${SMS_GATEWAY_API_KEY:-}
       OTP_CODE_SECRET: ${OTP_CODE_SECRET:-}
       # O app só recebe o segredo para autenticar callbacks; não recebe Docker Socket.
+      UPDATE_AGENT_URL: ${UPDATE_AGENT_URL:-}
       UPDATE_AGENT_TOKEN: ${UPDATE_AGENT_TOKEN:-}
       APP_VERSION: ${APP_VERSION:-1.0.3}
       LATEST_UPDATE_TAG: ${LATEST_UPDATE_TAG:-atualiza-v0.8.80}

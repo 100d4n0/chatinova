@@ -9,6 +9,7 @@ export type UpdateType = (typeof updateTypes)[number];
 export type UpdateStatus = (typeof updateStatuses)[number];
 
 let lastAgentPollAt: number | null = null;
+let latestPublishedCache: { value: string; expiresAt: number } | null = null;
 
 export function getAgentHeartbeat() {
   return lastAgentPollAt;
@@ -54,6 +55,41 @@ async function dbOrThrow() {
   return db;
 }
 
+function versionParts(value: string): number[] | null {
+  const match = value.match(/^atualiza-v(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/);
+  return match ? match.slice(1, 4).map(Number) : null;
+}
+
+async function getLatestPublishedVersion(): Promise<string> {
+  const configured = process.env.LATEST_UPDATE_TAG?.trim();
+  const fallback = configured && versionParts(configured) ? configured : "atualiza-v0.8.95";
+  if (latestPublishedCache && latestPublishedCache.expiresAt > Date.now()) return latestPublishedCache.value;
+  const repository = process.env.UPDATE_REPOSITORY?.trim() || "100d4n0/chatinova";
+  try {
+    const response = await fetch(`https://api.github.com/repos/${repository}/tags?per_page=100`, {
+      headers: { accept: "application/vnd.github+json", "user-agent": "chatinova-admin" },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
+    const payload = await response.json() as Array<{ name?: string }>;
+    const tags = payload.map(tag => tag.name?.trim() ?? "").filter((tag): tag is string => Boolean(versionParts(tag)));
+    tags.sort((left, right) => {
+      const a = versionParts(left)!;
+      const b = versionParts(right)!;
+      for (let index = 0; index < a.length; index += 1) {
+        if (a[index] !== b[index]) return b[index] - a[index];
+      }
+      return right.localeCompare(left);
+    });
+    const value = tags[0] || fallback;
+    latestPublishedCache = { value, expiresAt: Date.now() + 60_000 };
+    return value;
+  } catch {
+    latestPublishedCache = { value: fallback, expiresAt: Date.now() + 15_000 };
+    return fallback;
+  }
+}
+
 export async function getUpdateStatus() {
   const db = await dbOrThrow();
   const [active] = await db.select().from(adminUpdateJobs).where(inArray(adminUpdateJobs.status, ["queued", "running"])).orderBy(desc(adminUpdateJobs.createdAt)).limit(1);
@@ -65,7 +101,7 @@ export async function getUpdateStatus() {
     migration = row ? { id: Number(row.id), hash: row.hash, appliedAt: row.created_at ? new Date(Number(row.created_at)).toISOString() : null } : null;
   } catch { /* old installations may not expose the migration table */ }
   const configuredVersion = process.env.APP_VERSION?.trim();
-  const latestPublishedVersion = process.env.LATEST_UPDATE_TAG?.trim() || "atualiza-v0.8.95";
+  const latestPublishedVersion = await getLatestPublishedVersion();
   return { currentVersion: configuredVersion && configuredVersion.toLowerCase() !== "unknown" ? configuredVersion : "1.0.3", latestPublishedVersion, migration, activeJob: active ?? null, latestJob: latestJob ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
 }
 

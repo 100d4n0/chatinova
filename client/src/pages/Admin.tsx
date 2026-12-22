@@ -5,6 +5,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import Login from "@/pages/Login";
 import { trpc } from "@/lib/trpc";
 import { cn } from "@/lib/utils";
+import { Progress } from "@/components/ui/progress";
 import {
   Activity,
   ArrowLeft,
@@ -80,7 +81,7 @@ export default function Admin() {
   const settingsQuery = trpc.admin.settings.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
   });
-  const updateStatus = trpc.admin.updateStatus.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 10000 });
+  const updateStatus = trpc.admin.updateStatus.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 3000 });
   const healthQuery = trpc.admin.health.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 30000 });
   const updateHistory = trpc.admin.updateHistory.useQuery({ limit: 25 }, { enabled: Boolean(user?.role === "admin"), refetchInterval: 10000 });
   const requestUpdate = trpc.admin.requestUpdate.useMutation({
@@ -275,6 +276,11 @@ export default function Admin() {
     }),
     mensagens: item.count,
   }));
+  const activeUpdate = updateStatus.data?.activeJob ?? updateStatus.data?.latestJob;
+  const activeUpdateSummary = activeUpdate?.summary ?? "Aguardando o agente local do host.";
+  const activeUpdateProgress = activeUpdate?.status === "succeeded"
+    ? 100
+    : Math.min(99, Math.max(1, Number(activeUpdateSummary.match(/(\d{1,3})%/)?.[1] ?? (activeUpdate?.status === "running" ? 5 : 0))));
 
   const navigation = [
     { id: "overview", label: "Visão geral", icon: LayoutDashboard },
@@ -599,7 +605,16 @@ export default function Admin() {
               <Input value={updateVersion} onChange={event => setUpdateVersion(event.target.value)} placeholder="v1.2.3 ou main" className="h-9 text-[11px]" />
               <Button disabled={requestUpdate.isPending || Boolean(updateStatus.data?.activeJob)} onClick={() => requestUpdate.mutate({ type: updateType, requestedVersion: updateVersion.trim() })} className="h-9 text-[11px]">{requestUpdate.isPending ? "Registrando…" : "Solicitar atualização"}</Button>
             </div>
-            {updateStatus.data?.activeJob ? <p className="mt-2 rounded-lg bg-cyan-300/5 p-2 text-[10.5px] text-cyan-100">{updateStatus.data.activeJob.summary ?? "Job ativo"} · {updateStatus.data.activeJob.id}{updateStatus.data.activeJob.status === "queued" ? " — o agente precisa estar executando no host Windows/Linux para iniciar." : ""}</p> : null}
+            {activeUpdate ? <div className={cn("mt-3 rounded-xl border p-3", activeUpdate.status === "failed" ? "border-rose-300/20 bg-rose-300/5" : activeUpdate.status === "succeeded" ? "border-emerald-300/20 bg-emerald-300/5" : "border-cyan-300/15 bg-cyan-300/5")}>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+                <span className="font-medium text-cyan-50">{activeUpdate.status === "failed" ? "Atualização falhou" : activeUpdate.status === "succeeded" ? "Atualização concluída" : activeUpdate.status === "queued" ? "Aguardando o agente local" : "Atualização em andamento"}</span>
+                <span className="font-mono text-cyan-100">{activeUpdateProgress}%</span>
+              </div>
+              <Progress value={activeUpdateProgress} className="mt-2 h-2" />
+              <p className="mt-2 text-[10.5px] text-muted-foreground">{activeUpdateSummary}</p>
+              {activeUpdate.status === "queued" ? <p className="mt-1 text-[10px] text-amber-100">O agente precisa estar ativo no host Windows/Linux para iniciar.</p> : null}
+              {activeUpdate.status === "failed" && activeUpdate.logs ? <details className="mt-2"><summary className="cursor-pointer text-rose-200/80">Ver motivo da falha</summary><pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap text-[9px] text-rose-100">{activeUpdate.logs}</pre></details> : null}
+            </div> : null}
             <div className="mt-4 space-y-2"><p className="text-[11px] font-medium">Histórico</p>{(updateHistory.data ?? []).map(job => <div key={job.id} className="rounded-lg border border-white/5 p-2 text-[10.5px]"><div className="flex flex-wrap justify-between gap-2"><span className="font-mono">{job.requestedVersion} · {job.type}</span><span className="text-cyan-100">{job.status}</span></div><p className="mt-1 text-muted-foreground">{job.summary ?? "Sem resumo"}</p>{job.logs ? <details className="mt-1"><summary className="cursor-pointer text-cyan-200/70">Logs resumidos</summary><pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap text-[9px] text-slate-300">{job.logs}</pre></details> : null}</div>)}{!updateHistory.data?.length ? <p className="text-[10.5px] text-muted-foreground">Nenhuma solicitação registrada.</p> : null}</div>
           </section>
 

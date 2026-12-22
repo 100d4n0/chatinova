@@ -47,6 +47,10 @@ function Send-Callback($id, $status, $summary, $logs) {
   $body = @{ json = @{ jobId=$id; status=$status; summary=$summary; logs=$safeLogs } } | ConvertTo-Json -Depth 5
   Invoke-RestMethod -Uri "$Api/admin.agentCallback" -Headers ($Headers + @{ 'Content-Type'='application/json' }) -Method Post -Body $body | Out-Null
 }
+function Send-Progress($id, [int]$percent, [string]$message, [System.Text.StringBuilder]$log) {
+  $summary = "{0}% — {1}" -f [Math]::Min(99, [Math]::Max(1, $percent)), $message
+  try { Send-Callback $id 'running' $summary $log.ToString() } catch { Write-AgentLog "Falha ao enviar progresso: $($_.Exception.Message)" }
+}
 
 while ($true) {
   try {
@@ -58,19 +62,26 @@ while ($true) {
       try {
         if ($job.requestedVersion -notmatch '^main$|^atualiza-v\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$|^v?\d+\.\d+\.\d+([+-][A-Za-z0-9.-]+)?$') { throw 'ref rejeitada' }
         if ($job.type -notin @('database','web','full')) { throw 'tipo rejeitado' }
+        Send-Progress $job.id 5 'Preparando a atualização' $log
         $backup = Join-Path $Root ("backups/agent-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
         New-Item $backup -ItemType Directory -Force | Out-Null
         if (Test-Path '.env') { Copy-Item '.env' $backup }
+        [void]$log.AppendLine("Backup salvo em $backup")
+        Send-Progress $job.id 15 'Backup da configuração concluído' $log
         if ($job.type -eq 'database') {
+          Send-Progress $job.id 30 'Iniciando serviços do banco' $log
           docker compose up -d mysql redis minio app 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+          Send-Progress $job.id 65 'Aplicando migrations do banco' $log
           docker compose exec -T app pnpm db:migrate 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
         } else {
+          Send-Progress $job.id 30 'Baixando e preparando a versão solicitada' $log
           $env:NEXO_UPDATE_REF=$job.requestedVersion
           bash scripts/update-docker.sh 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
           if ($LASTEXITCODE -ne 0) { throw "update-docker.sh terminou com código $LASTEXITCODE" }
         }
+        Send-Progress $job.id 90 'Validando os serviços atualizados' $log
         docker compose ps 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
-        Send-Callback $job.id 'succeeded' 'Execução concluída pelo agente local.' $log.ToString()
+        Send-Callback $job.id 'succeeded' '100% — Execução concluída pelo agente local.' $log.ToString()
         Write-AgentLog "Job concluído: $($job.id)"
       } catch {
         [void]$log.AppendLine($_.Exception.Message)

@@ -57,6 +57,7 @@ async function dbOrThrow() {
 export async function getUpdateStatus() {
   const db = await dbOrThrow();
   const [active] = await db.select().from(adminUpdateJobs).where(inArray(adminUpdateJobs.status, ["queued", "running"])).orderBy(desc(adminUpdateJobs.createdAt)).limit(1);
+  const [latestJob] = await db.select().from(adminUpdateJobs).orderBy(desc(adminUpdateJobs.createdAt)).limit(1);
   let migration: { id: number; hash: string; appliedAt: string | null } | null = null;
   try {
     const result = await db.execute("SELECT id, hash, created_at FROM __drizzle_migrations ORDER BY id DESC LIMIT 1");
@@ -65,7 +66,7 @@ export async function getUpdateStatus() {
   } catch { /* old installations may not expose the migration table */ }
   const configuredVersion = process.env.APP_VERSION?.trim();
   const latestPublishedVersion = process.env.LATEST_UPDATE_TAG?.trim() || "atualiza-v0.8.78";
-  return { currentVersion: configuredVersion && configuredVersion.toLowerCase() !== "unknown" ? configuredVersion : "1.0.3", latestPublishedVersion, migration, activeJob: active ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
+  return { currentVersion: configuredVersion && configuredVersion.toLowerCase() !== "unknown" ? configuredVersion : "1.0.3", latestPublishedVersion, migration, activeJob: active ?? null, latestJob: latestJob ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
 }
 
 export async function createUpdateJob(requestedBy: number, type: UpdateType, requestedVersion: string) {
@@ -103,13 +104,13 @@ export async function agentPoll() {
   });
 }
 
-export async function agentCallback(input: { jobId: string; status: Exclude<UpdateStatus, "queued" | "running">; summary?: string; logs?: string }) {
+export async function agentCallback(input: { jobId: string; status: Exclude<UpdateStatus, "queued">; summary?: string; logs?: string }) {
   const db = await dbOrThrow();
   const job = await getUpdateJob(input.jobId);
   if (job.status !== "running") throw new Error("Callback rejeitado: o job não está em execução.");
-  const summary = redact(input.summary?.trim() || (input.status === "succeeded" ? "Atualização concluída." : "Atualização falhou."));
+  const summary = redact(input.summary?.trim() || (input.status === "succeeded" ? "100% — Atualização concluída." : input.status === "running" ? "Atualização em andamento." : "Atualização falhou."));
   const logs = input.logs ? redact(input.logs) : null;
-  await db.update(adminUpdateJobs).set({ status: input.status, summary, logs, finishedAt: new Date(), updatedAt: new Date() }).where(and(eq(adminUpdateJobs.id, input.jobId), eq(adminUpdateJobs.status, "running")));
+  await db.update(adminUpdateJobs).set({ status: input.status, summary, logs, ...(input.status === "running" ? {} : { finishedAt: new Date() }), updatedAt: new Date() }).where(and(eq(adminUpdateJobs.id, input.jobId), eq(adminUpdateJobs.status, "running")));
   return getUpdateJob(input.jobId);
 }
 

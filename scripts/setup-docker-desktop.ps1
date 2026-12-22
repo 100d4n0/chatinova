@@ -79,6 +79,7 @@ $minioRootUser = "nxroot$(New-RandomHex 8)"
 $minioRootPassword = New-RandomHex 32
 $s3AccessKeyId = "nxapp$(New-RandomHex 10)"
 $s3SecretAccessKey = New-RandomHex 32
+$updateAgentToken = New-RandomHex 32
 $appOrigin = "http://${Ip}:$HttpPort"
 
 $envContent = @"
@@ -93,6 +94,7 @@ HTTPS_PUBLISH_PORT=$HttpsPort
 APP_ORIGIN=$appOrigin
 S3_ENDPOINT=$appOrigin
 UPDATE_AGENT_URL=http://127.0.0.1:$HttpPort
+UPDATE_AGENT_TOKEN=$updateAgentToken
 ALLOW_INSECURE_LOCAL_HTTP=true
 LIVEKIT_URL=ws://${Ip}:7880
 LIVEKIT_INTERNAL_URL=http://livekit:7880

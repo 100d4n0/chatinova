@@ -4,14 +4,23 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-if [[ "$EUID" -ne 0 ]]; then
+host_os="$(uname -s 2>/dev/null || true)"
+is_windows_host=false
+case "$host_os" in
+  MINGW*|MSYS*|CYGWIN*) is_windows_host=true ;;
+esac
+
+if [[ "$is_windows_host" != true && "$EUID" -ne 0 ]]; then
   echo "Execute com sudo: sudo bash scripts/update-docker.sh" >&2
   exit 1
 fi
 
-for command in docker git openssl python3; do
+for command in docker git openssl; do
   command -v "$command" >/dev/null 2>&1 || { echo "Comando obrigatório não encontrado: $command" >&2; exit 1; }
 done
+if [[ "$is_windows_host" != true ]]; then
+  command -v python3 >/dev/null 2>&1 || { echo "Comando obrigatório não encontrado: python3" >&2; exit 1; }
+fi
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 não encontrado." >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "O daemon Docker não está disponível." >&2; exit 1; }
 
@@ -47,7 +56,11 @@ PY
   fi
 }
 
-configure_docker_networking
+if [[ "$is_windows_host" != true ]]; then
+  configure_docker_networking
+else
+  echo "Docker Desktop/Windows detectado; ignorando configuração Linux de daemon.json."
+fi
 
 [[ -f .env ]] || { echo "Arquivo .env não encontrado. Execute setup-docker.sh primeiro." >&2; exit 1; }
 [[ -f deploy/livekit.yaml ]] || { echo "deploy/livekit.yaml não encontrado. Execute setup-docker.sh primeiro." >&2; exit 1; }

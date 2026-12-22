@@ -97,7 +97,9 @@ while ($true) {
           Send-Progress $job.id 30 'Baixando e preparando a versao solicitada' $log
           $env:NEXO_UPDATE_REF=$job.requestedVersion
           if ($env:DOCKER_CLI_EXE -eq 'docker.exe') {
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root 'scripts/update-docker-windows.ps1') 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
+            $windowsUpdater = Join-Path $env:TEMP 'chatinova-update-docker-windows.ps1'
+            Copy-Item (Join-Path $Root 'scripts/update-docker-windows.ps1') $windowsUpdater -Force
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File $windowsUpdater 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }
             if ($LASTEXITCODE -ne 0) { throw "update-docker-windows.ps1 terminou com codigo $LASTEXITCODE" }
           } else {
             bash scripts/update-docker.sh 2>&1 | ForEach-Object { [void]$log.AppendLine($_) }

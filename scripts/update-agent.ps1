@@ -26,6 +26,7 @@ function Load-DotEnv([string]$Path) {
 Load-DotEnv (Join-Path $Root '.env')
 if (-not $env:UPDATE_AGENT_URL) { throw 'Defina UPDATE_AGENT_URL no .env' }
 if (-not $env:UPDATE_AGENT_TOKEN -or $env:UPDATE_AGENT_TOKEN.Length -lt 32) { throw 'Defina UPDATE_AGENT_TOKEN no .env com pelo menos 32 caracteres' }
+if (Get-Command docker.exe -ErrorAction SilentlyContinue) { $env:DOCKER_CLI_EXE = 'docker.exe' }
 $Api = "$($env:UPDATE_AGENT_URL.TrimEnd('/'))/api/trpc"
 $Headers = @{ 'x-update-agent-token' = $env:UPDATE_AGENT_TOKEN }
 $hostSource = if ($env:CADDY_APP_ADDRESS -and $env:CADDY_APP_ADDRESS.Trim() -notmatch '^:') { $env:CADDY_APP_ADDRESS } else { $env:APP_DOMAIN }

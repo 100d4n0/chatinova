@@ -81,9 +81,9 @@ export default function Admin() {
   const settingsQuery = trpc.admin.settings.useQuery(undefined, {
     enabled: Boolean(user?.role === "admin"),
   });
-  const updateStatus = trpc.admin.updateStatus.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 3000 });
+  const updateStatus = trpc.admin.updateStatus.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: query => query.state.data?.activeJob ? 3000 : false });
   const healthQuery = trpc.admin.health.useQuery(undefined, { enabled: Boolean(user?.role === "admin"), refetchInterval: 30000 });
-  const updateHistory = trpc.admin.updateHistory.useQuery({ limit: 25 }, { enabled: Boolean(user?.role === "admin"), refetchInterval: 10000 });
+  const updateHistory = trpc.admin.updateHistory.useQuery({ limit: 25 }, { enabled: Boolean(user?.role === "admin"), refetchInterval: query => query.state.data?.some(job => job.status === "queued" || job.status === "running") ? 3000 : false });
   const requestUpdate = trpc.admin.requestUpdate.useMutation({
     onSuccess: async () => { await Promise.all([updateStatus.refetch(), updateHistory.refetch()]); toast.success("Solicitação registrada; aguardando o agente local."); },
     onError: error => toast.error(error.message),

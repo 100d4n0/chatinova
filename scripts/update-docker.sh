@@ -15,6 +15,9 @@ fi
 if command -v cmd.exe >/dev/null 2>&1 || command -v powershell.exe >/dev/null 2>&1; then
   is_windows_host=true
 fi
+if [[ -n "${DOCKER_CLI_EXE:-}" ]]; then
+  docker() { "$DOCKER_CLI_EXE" "$@"; }
+fi
 
 if [[ "$is_windows_host" != true && "$EUID" -ne 0 ]]; then
   echo "Execute com sudo: sudo bash scripts/update-docker.sh" >&2

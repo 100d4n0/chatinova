@@ -106,6 +106,16 @@ fi
 previous_ref="$(git rev-parse HEAD)"
 git checkout --force "$target_ref"
 echo "Código atualizado para $target_ref (anterior: $previous_ref)."
+set_env_value() {
+  local name="$1" value="$2"
+  if grep -q "^${name}=" .env; then
+    sed -i "s|^${name}=.*|${name}=${value}|" .env
+  else
+    printf '%s=%s\n' "$name" "$value" >> .env
+  fi
+}
+set_env_value APP_VERSION "$target_ref"
+set_env_value LATEST_UPDATE_TAG "$target_ref"
 
 # Complete older installations without replacing existing secrets.
 append_env_if_missing() {

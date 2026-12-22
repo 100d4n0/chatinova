@@ -65,7 +65,7 @@ export async function getUpdateStatus() {
     migration = row ? { id: Number(row.id), hash: row.hash, appliedAt: row.created_at ? new Date(Number(row.created_at)).toISOString() : null } : null;
   } catch { /* old installations may not expose the migration table */ }
   const configuredVersion = process.env.APP_VERSION?.trim();
-  const latestPublishedVersion = process.env.LATEST_UPDATE_TAG?.trim() || "atualiza-v0.8.78";
+  const latestPublishedVersion = process.env.LATEST_UPDATE_TAG?.trim() || "atualiza-v0.8.95";
   return { currentVersion: configuredVersion && configuredVersion.toLowerCase() !== "unknown" ? configuredVersion : "1.0.3", latestPublishedVersion, migration, activeJob: active ?? null, latestJob: latestJob ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
 }
 

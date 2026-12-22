@@ -29,9 +29,10 @@ $Api = "$($env:UPDATE_AGENT_URL.TrimEnd('/'))/api/trpc"
 $Headers = @{ 'x-update-agent-token' = $env:UPDATE_AGENT_TOKEN }
 $hostSource = if ($env:CADDY_APP_ADDRESS -and $env:CADDY_APP_ADDRESS.Trim() -notmatch '^:') { $env:CADDY_APP_ADDRESS } else { $env:APP_DOMAIN }
 $agentHost = if ($hostSource) { $hostSource.Trim() -replace '^https?://', '' -replace '/.*$', '' } else { '' }
-if ($agentHost) { $Headers['Host'] = $agentHost }
+$agentUrlIsLocal = $env:UPDATE_AGENT_URL -match '^(?i)https?://(127\.0\.0\.1|localhost|::1)(:\d+)?(/|$)'
+if ($agentHost -and $agentUrlIsLocal) { $Headers['Host'] = $agentHost }
 Set-Location $Root
-Write-AgentLog "Agente iniciado. Root=$Root Api=$Api Host=$agentHost"
+Write-AgentLog "Agente iniciado. Root=$Root Api=$Api HostOverride=$([bool]$Headers.ContainsKey('Host'))"
 
 function Get-Job {
   (Invoke-RestMethod -Uri "$Api/admin.agentPoll?input=%7B%7D" -Headers $Headers -Method Get).result.data.json

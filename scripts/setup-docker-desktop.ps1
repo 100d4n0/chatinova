@@ -84,13 +84,15 @@ $appOrigin = "http://${Ip}:$HttpPort"
 $envContent = @"
 APP_DOMAIN=$Ip
 LIVEKIT_DOMAIN=$Ip
-CADDY_APP_ADDRESS=http://$Ip
-CADDY_LIVEKIT_ADDRESS=http://$Ip
+# O Cloudflare Tunnel chega ao Caddy por HTTP; o Compose publica :80 em 8080.
+CADDY_APP_ADDRESS=:80
+CADDY_LIVEKIT_ADDRESS=:80
 CADDYFILE_PATH=./deploy/Caddyfile.desktop
 HTTP_PUBLISH_PORT=$HttpPort
 HTTPS_PUBLISH_PORT=$HttpsPort
 APP_ORIGIN=$appOrigin
 S3_ENDPOINT=$appOrigin
+UPDATE_AGENT_URL=http://127.0.0.1:$HttpPort
 ALLOW_INSECURE_LOCAL_HTTP=true
 LIVEKIT_URL=ws://${Ip}:7880
 LIVEKIT_INTERNAL_URL=http://livekit:7880

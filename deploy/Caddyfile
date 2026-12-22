@@ -1,3 +1,7 @@
+{
+	auto_https disable_redirects
+}
+
 {$CADDY_APP_ADDRESS} {
 	encode zstd gzip
 	handle /{$S3_BUCKET}* {

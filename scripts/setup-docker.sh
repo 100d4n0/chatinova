@@ -73,6 +73,10 @@ write_caddyfile() {
   fi
   if [[ "$DIRECT_LIVEKIT" == true ]]; then
     cat > deploy/Caddyfile <<'EOF'
+{
+  auto_https disable_redirects
+}
+
 {$CADDY_APP_ADDRESS} {
   encode zstd gzip
   handle /{$S3_BUCKET}* {
@@ -87,6 +91,10 @@ write_caddyfile() {
 EOF
   else
     cat > deploy/Caddyfile <<'EOF'
+{
+  auto_https disable_redirects
+}
+
 {$CADDY_APP_ADDRESS} {
   encode zstd gzip
   handle /{$S3_BUCKET}* {

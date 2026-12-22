@@ -27,8 +27,10 @@ if (-not $env:UPDATE_AGENT_URL) { throw 'Defina UPDATE_AGENT_URL no .env' }
 if (-not $env:UPDATE_AGENT_TOKEN -or $env:UPDATE_AGENT_TOKEN.Length -lt 32) { throw 'Defina UPDATE_AGENT_TOKEN no .env com pelo menos 32 caracteres' }
 $Api = "$($env:UPDATE_AGENT_URL.TrimEnd('/'))/api/trpc"
 $Headers = @{ 'x-update-agent-token' = $env:UPDATE_AGENT_TOKEN }
+$agentHost = if ($env:APP_DOMAIN) { $env:APP_DOMAIN.Trim() -replace '^https?://', '' -replace '/.*$', '' } else { '' }
+if ($agentHost) { $Headers['Host'] = $agentHost }
 Set-Location $Root
-Write-AgentLog "Agente iniciado. Root=$Root Api=$Api"
+Write-AgentLog "Agente iniciado. Root=$Root Api=$Api Host=$agentHost"
 
 function Get-Job {
   (Invoke-RestMethod -Uri "$Api/admin.agentPoll?input=%7B%7D" -Headers $Headers -Method Get).result.data.json

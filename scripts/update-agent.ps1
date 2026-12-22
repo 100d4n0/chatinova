@@ -50,21 +50,21 @@ Set-Location $Root
 Write-AgentLog "Agente iniciado. Root=$Root Api=$Api HostOverride=$([bool]$Headers.ContainsKey('Host')) Docker=$($env:DOCKER_CLI_EXE)"
 
 function Get-Job {
-  (Invoke-RestMethod -Uri "$Api/admin.agentPoll?input=%7B%7D" -Headers $Headers -Method Get).result.data.json
+  (Invoke-RestMethod -Uri "$Api/admin.agentPoll?input=%7B%7D" -Headers $Headers -Method Get -TimeoutSec 10).result.data.json
 }
 function Send-Heartbeat {
   try {
-    Invoke-RestMethod -Uri "$Api/admin.agentHeartbeat?input=%7B%7D" -Headers $Headers -Method Get | Out-Null
+    Invoke-RestMethod -Uri "$Api/admin.agentHeartbeat?input=%7B%7D" -Headers $Headers -Method Get -TimeoutSec 10 | Out-Null
     return $true
   } catch {
-    # Servidores anteriores registram heartbeat pelo proprio agentPoll.
+    Write-AgentLog "Falha no heartbeat: $($_.Exception.Message)"
     return $false
   }
 }
 function Send-Callback($id, $status, $summary, $logs) {
   $safeLogs = if ($logs) { $logs.Substring(0, [Math]::Min(8000, $logs.Length)) } else { '' }
   $body = @{ json = @{ jobId=$id; status=$status; summary=$summary; logs=$safeLogs } } | ConvertTo-Json -Depth 5
-  Invoke-RestMethod -Uri "$Api/admin.agentCallback" -Headers ($Headers + @{ 'Content-Type'='application/json' }) -Method Post -Body $body | Out-Null
+  Invoke-RestMethod -Uri "$Api/admin.agentCallback" -Headers ($Headers + @{ 'Content-Type'='application/json' }) -Method Post -Body $body -TimeoutSec 15 | Out-Null
 }
 function Send-Progress($id, [int]$percent, [string]$message, [System.Text.StringBuilder]$log) {
   $summary = ('{0} percent - {1}' -f [Math]::Min(99, [Math]::Max(1, $percent)), $message)

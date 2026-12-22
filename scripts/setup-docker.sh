@@ -75,7 +75,7 @@ write_caddyfile() {
     cat > deploy/Caddyfile <<'EOF'
 {$CADDY_APP_ADDRESS} {
   encode zstd gzip
-  handle /{$S3_BUCKET} /{$S3_BUCKET}/* {
+  handle /{$S3_BUCKET}* {
     reverse_proxy minio:9000
   }
   handle {
@@ -89,7 +89,7 @@ EOF
     cat > deploy/Caddyfile <<'EOF'
 {$CADDY_APP_ADDRESS} {
   encode zstd gzip
-  handle /{$S3_BUCKET} /{$S3_BUCKET}/* {
+  handle /{$S3_BUCKET}* {
     reverse_proxy minio:9000
   }
   handle {

@@ -41,11 +41,11 @@ async function checkS3(): Promise<ServiceHealth> {
 async function checkLiveKit(): Promise<ServiceHealth> {
   const url = process.env.LIVEKIT_URL?.trim(); const key = process.env.LIVEKIT_API_KEY?.trim(); const secret = process.env.LIVEKIT_API_SECRET?.trim();
   if (!url || !key || !secret) return result("livekit", "unavailable", Date.now(), "LiveKit não configurado");
-  return check("livekit", async () => { const serviceUrl = url.replace(/^wss?:\/\//, value => value === "wss://" ? "https://" : "http://"); await new RoomServiceClient(serviceUrl, key, secret).listRooms([]); }, "LiveKit não configurado");
+  return check("livekit", async () => { const serviceUrl = process.env.LIVEKIT_INTERNAL_URL?.trim() || "http://livekit:7880"; await new RoomServiceClient(serviceUrl, key, secret).listRooms([]); }, "LiveKit não configurado");
 }
 async function checkSms(): Promise<ServiceHealth> {
   const base = process.env.SMS_GATEWAY_URL?.trim(); if (!base) return result("smsGateway", "unavailable", Date.now(), "Gateway SMS não configurado");
-  return check("smsGateway", async () => { const response = await withTimeout(fetch(`${base.replace(/\/+$/, "")}/api/v1/health`, { method: "GET", headers: { accept: "application/json" } })); if (!response.ok) throw new Error(`HTTP ${response.status}`); }, "Gateway SMS não configurado");
+  return check("smsGateway", async () => { const response = await withTimeout(fetch(`${base.replace(/\/+$/, "")}/health`, { method: "GET", headers: { accept: "application/json" } })); if (!response.ok) throw new Error(`HTTP ${response.status}`); }, "Gateway SMS não configurado");
 }
 async function checkAgent(): Promise<ServiceHealth> {
   if (!process.env.UPDATE_AGENT_URL?.trim() || !process.env.UPDATE_AGENT_TOKEN?.trim()) return result("updateAgent", "unavailable", Date.now(), "Agente local não configurado");

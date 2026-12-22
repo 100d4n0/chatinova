@@ -10,16 +10,25 @@ if (-not $docker) {
 }
 if (-not $docker) { throw 'docker.exe não foi encontrado no Windows.' }
 $DockerPath = $docker.Source
+$NativeErrorFile = Join-Path $env:TEMP 'chatinova-native-command.err'
 
-function Invoke-Docker([string[]]$Arguments) {
-  & $DockerPath @Arguments
-  if ($LASTEXITCODE -ne 0) { throw "docker.exe terminou com código ${LASTEXITCODE}: $($Arguments -join ' ')" }
+function Invoke-Native([string]$Executable, [string[]]$Arguments) {
+  Remove-Item $NativeErrorFile -Force -ErrorAction SilentlyContinue
+  & $Executable @Arguments 2> $NativeErrorFile
+  $exitCode = $LASTEXITCODE
+  if (Test-Path $NativeErrorFile) {
+    Get-Content $NativeErrorFile | ForEach-Object { Write-Output $_ }
+    Remove-Item $NativeErrorFile -Force -ErrorAction SilentlyContinue
+  }
+  if ($exitCode -ne 0) { throw "$Executable terminou com código ${exitCode}: $($Arguments -join ' ')" }
 }
 
-& $DockerPath info *> $null
-if ($LASTEXITCODE -ne 0) { throw 'O Docker Desktop não está acessível pela tarefa do Windows.' }
-& git.exe --version *> $null
-if ($LASTEXITCODE -ne 0) { throw 'git.exe não foi encontrado no Windows.' }
+function Invoke-Docker([string[]]$Arguments) {
+  Invoke-Native $DockerPath $Arguments
+}
+
+Invoke-Native $DockerPath @('info')
+Invoke-Native 'git.exe' @('--version')
 
 $target = $env:NEXO_UPDATE_REF
 if (-not $target) { throw 'NEXO_UPDATE_REF não definido.' }
@@ -31,10 +40,8 @@ if (Test-Path '.env') { Copy-Item '.env' $backup -Force }
 if (Test-Path 'deploy/livekit.yaml') { Copy-Item 'deploy/livekit.yaml' $backup -Force }
 Write-Output "Backup salvo em $backup"
 
-& git.exe fetch origin --prune --tags
-if ($LASTEXITCODE -ne 0) { throw 'git fetch falhou.' }
-& git.exe checkout --force $target
-if ($LASTEXITCODE -ne 0) { throw "git checkout falhou para $target." }
+Invoke-Native 'git.exe' @('fetch','origin','--prune','--tags')
+Invoke-Native 'git.exe' @('checkout','--force',$target)
 
 function Set-EnvValue([string]$Name, [string]$Value) {
   $path = Join-Path $Root '.env'

@@ -12,9 +12,13 @@ if (-not $docker) { throw 'docker.exe não foi encontrado no Windows.' }
 $DockerPath = $docker.Source
 $NativeErrorFile = Join-Path $env:TEMP 'chatinova-native-command.err'
 
-function Invoke-Native([string]$Executable, [string[]]$Arguments) {
+function Invoke-Native([string]$Executable, [string[]]$Arguments, [switch]$Quiet) {
   Remove-Item $NativeErrorFile -Force -ErrorAction SilentlyContinue
-  & $Executable @Arguments 2> $NativeErrorFile
+  if ($Quiet) {
+    & $Executable @Arguments *> $null
+  } else {
+    & $Executable @Arguments 2> $NativeErrorFile
+  }
   $exitCode = $LASTEXITCODE
   if (Test-Path $NativeErrorFile) {
     Remove-Item $NativeErrorFile -Force -ErrorAction SilentlyContinue
@@ -26,8 +30,8 @@ function Invoke-Docker([string[]]$Arguments) {
   Invoke-Native $DockerPath $Arguments
 }
 
-Invoke-Native $DockerPath @('info')
-Invoke-Native 'git.exe' @('--version')
+Invoke-Native $DockerPath @('info') -Quiet
+Invoke-Native 'git.exe' @('--version') -Quiet
 
 $target = $env:NEXO_UPDATE_REF
 if (-not $target) { throw 'NEXO_UPDATE_REF não definido.' }

@@ -17,7 +17,6 @@ function Invoke-Native([string]$Executable, [string[]]$Arguments) {
   & $Executable @Arguments 2> $NativeErrorFile
   $exitCode = $LASTEXITCODE
   if (Test-Path $NativeErrorFile) {
-    Get-Content $NativeErrorFile | ForEach-Object { Write-Output $_ }
     Remove-Item $NativeErrorFile -Force -ErrorAction SilentlyContinue
   }
   if ($exitCode -ne 0) { throw "$Executable terminou com código ${exitCode}: $($Arguments -join ' ')" }

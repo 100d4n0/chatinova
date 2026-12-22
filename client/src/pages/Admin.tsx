@@ -65,6 +65,10 @@ export default function Admin() {
     enabled: Boolean(user?.role === "admin"),
     refetchInterval: 30000,
   });
+  const performance = trpc.admin.performance.useQuery(undefined, {
+    enabled: Boolean(user?.role === "admin"),
+    refetchInterval: 15000,
+  });
   const userSessions = trpc.admin.userSessions.useQuery(
     { userId: selectedUserId ?? 0 },
     { enabled: Boolean(user?.role === "admin" && selectedUserId) }
@@ -600,6 +604,31 @@ export default function Admin() {
           </section>
 
           <section className="grid gap-4 lg:grid-cols-2">
+            <div className="glass rounded-2xl p-4 lg:col-span-2">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[13.5px] font-semibold">Desempenho e alertas operacionais</h2>
+                  <p className="mt-1 text-[11px] text-muted-foreground">Dados reais do banco, Redis, filesystem e histórico de operações. Valores indisponíveis não são estimados.</p>
+                </div>
+                <span className="text-[10px] text-muted-foreground">{performance.data?.checkedAt ? new Date(performance.data.checkedAt).toLocaleTimeString("pt-BR") : "—"}</span>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                {[
+                  ["Usuários online", performance.data?.usersOnline ?? "—"],
+                  ["Mensagens/min", performance.data?.messagesPerMinute ?? "—"],
+                  ["Erros", performance.data ? `${performance.data.errors.ratePercent.toFixed(1)}%` : "—"],
+                  ["Banco", performance.data?.databaseBytes != null ? `${(performance.data.databaseBytes / 1048576).toFixed(1)} MB` : "indisponível"],
+                  ["Redis", performance.data?.redis.state ?? "—"],
+                ].map(([label, value]) => <div key={label} className="rounded-lg border border-white/5 p-2"><span className="text-[10px] text-muted-foreground">{label}</span><p className="mt-1 text-[12px] font-medium">{value}</p></div>)}
+              </div>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-white/5 p-2 text-[10.5px]">Storage: {performance.data?.storage.usedPercent != null ? `${performance.data.storage.usedPercent.toFixed(1)}% usado` : "indisponível"}</div>
+                <div className="rounded-lg border border-white/5 p-2 text-[10.5px]">Resposta média: {performance.data?.averageResponseTimeMs != null ? `${performance.data.averageResponseTimeMs} ms` : "indisponível"}</div>
+                <div className="rounded-lg border border-white/5 p-2 text-[10.5px]">Filas: {performance.data?.queues.message ?? "—"}</div>
+                <div className="rounded-lg border border-white/5 p-2 text-[10.5px]">WebSocket: {performance.data?.websocket.message ?? "—"}</div>
+              </div>
+              <div className="mt-3 space-y-1.5">{(performance.data?.alerts ?? []).map(alert => <div key={alert.id} className={cn("rounded-lg border p-2 text-[10.5px]", alert.severity === "critical" ? "border-rose-300/20 bg-rose-300/5 text-rose-100" : alert.severity === "warning" ? "border-amber-300/20 bg-amber-300/5 text-amber-100" : "border-cyan-300/15 bg-cyan-300/5 text-cyan-100")}><b>{alert.title}:</b> {alert.message}</div>)}</div>
+            </div>
             <div className="glass rounded-2xl p-4">
               <div className="mb-3 flex items-center gap-2">
                 <Activity className="h-4 w-4 text-cyan-200" />

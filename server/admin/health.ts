@@ -5,6 +5,7 @@ import { createClient } from "redis";
 import { RoomServiceClient } from "livekit-server-sdk";
 import { getDb } from "../db";
 import { getUpdateStatus } from "./updates";
+import { getAgentHeartbeat } from "./updates";
 
 export type HealthState = "online" | "offline" | "unavailable";
 export type ServiceHealth = { name: string; state: HealthState; checkedAt: string; latencyMs: number | null; message: string };
@@ -48,7 +49,10 @@ async function checkSms(): Promise<ServiceHealth> {
 }
 async function checkAgent(): Promise<ServiceHealth> {
   if (!process.env.UPDATE_AGENT_URL?.trim() || !process.env.UPDATE_AGENT_TOKEN?.trim()) return result("updateAgent", "unavailable", Date.now(), "Agente local não configurado");
-  return result("updateAgent", "online", Date.now(), "Configurado; execução ocorre no host");
+  const heartbeat = getAgentHeartbeat();
+  const timeoutMs = Number(process.env.AGENT_HEARTBEAT_TIMEOUT_MS) > 0 ? Number(process.env.AGENT_HEARTBEAT_TIMEOUT_MS) : 120000;
+  if (!heartbeat || Date.now() - heartbeat > timeoutMs) return result("updateAgent", "offline", Date.now(), "Nenhum heartbeat recente do agente local");
+  return result("updateAgent", "online", Date.now(), `Heartbeat recebido há ${Date.now() - heartbeat} ms`);
 }
 
 async function latestBackup(): Promise<{ available: boolean; file: string | null; modifiedAt: string | null }> {
@@ -69,7 +73,7 @@ export async function getAdminHealth() {
   let update: Awaited<ReturnType<typeof getUpdateStatus>> | null = null;
   try { update = await getUpdateStatus(); } catch { /* estado do MySQL já está reportado acima */ }
   return {
-    checkedAt: new Date().toISOString(), version: { web: configuredWebVersion && configuredWebVersion.toLowerCase() !== "unknown" ? configuredWebVersion : "1.0.2", mobile: mobileVersion }, lastBackup: backup, updateAgent,
+    checkedAt: new Date().toISOString(), version: { web: configuredWebVersion && configuredWebVersion.toLowerCase() !== "unknown" ? configuredWebVersion : "1.0.3", mobile: mobileVersion }, lastBackup: backup, updateAgent,
     services: [result("app", "online", Date.now(), "Operacional"), mysql, redis, minio, livekit, smsGateway],
     update: update ? { currentVersion: update.currentVersion, activeJob: update.activeJob ? { id: update.activeJob.id, status: update.activeJob.status } : null } : null,
   };

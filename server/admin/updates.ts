@@ -8,6 +8,12 @@ export const updateStatuses = ["queued", "running", "succeeded", "failed", "roll
 export type UpdateType = (typeof updateTypes)[number];
 export type UpdateStatus = (typeof updateStatuses)[number];
 
+let lastAgentPollAt: number | null = null;
+
+export function getAgentHeartbeat() {
+  return lastAgentPollAt;
+}
+
 // Deliberately accepts only a release tag (or the explicitly documented main ref).
 // This value is passed to git only as an argument by the host agent, never as shell text.
 export function validateUpdateRef(value: string): string {
@@ -53,8 +59,8 @@ export async function getUpdateStatus() {
     migration = row ? { id: Number(row.id), hash: row.hash, appliedAt: row.created_at ? new Date(Number(row.created_at)).toISOString() : null } : null;
   } catch { /* old installations may not expose the migration table */ }
   const configuredVersion = process.env.APP_VERSION?.trim();
-  const latestPublishedVersion = process.env.LATEST_UPDATE_TAG?.trim() || "atualiza-v0.8.76";
-  return { currentVersion: configuredVersion && configuredVersion.toLowerCase() !== "unknown" ? configuredVersion : "1.0.2", latestPublishedVersion, migration, activeJob: active ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
+  const latestPublishedVersion = process.env.LATEST_UPDATE_TAG?.trim() || "atualiza-v0.8.78";
+  return { currentVersion: configuredVersion && configuredVersion.toLowerCase() !== "unknown" ? configuredVersion : "1.0.3", latestPublishedVersion, migration, activeJob: active ?? null, agentConfigured: Boolean(process.env.UPDATE_AGENT_URL && process.env.UPDATE_AGENT_TOKEN) };
 }
 
 export async function createUpdateJob(requestedBy: number, type: UpdateType, requestedVersion: string) {
@@ -82,6 +88,7 @@ export async function listUpdateJobs(limit = 50) {
 }
 
 export async function agentPoll() {
+  lastAgentPollAt = Date.now();
   const db = await dbOrThrow();
   return withMySqlAdvisoryLock("chatinova:update-job", async () => {
     const [job] = await db.select().from(adminUpdateJobs).where(eq(adminUpdateJobs.status, "queued")).orderBy(adminUpdateJobs.createdAt).limit(1);

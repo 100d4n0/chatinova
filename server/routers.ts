@@ -95,6 +95,7 @@ import { sendSms } from "./auth/sms-gateway";
 import { normalizePhone } from "./auth/phone";
 import { deletePrivateObject, getStoryMediaObject, putStoryMediaObject, storyAttachmentKey } from "./chat/storage";
 import { agentCallback, agentPoll, createUpdateJob, getUpdateJob, getUpdateStatus, listUpdateJobs, safeTokenEquals, updateTypes, validateUpdateRef } from "./admin/updates";
+import { getAdminPerformance } from "./admin/performance";
 
 /** Blocks a user or IP that is sending too many requests in a window. */
 async function enforceLimit(key: string, max: number, windowMs: number) {
@@ -808,6 +809,7 @@ const adminRouter = router({
   }),
   metrics: adminProcedure.query(() => adminMetrics()),
   operationMetrics: adminProcedure.query(() => listOperationMetrics(7)),
+  performance: adminProcedure.query(() => getAdminPerformance()),
   audit: adminProcedure.query(() => adminListAudit()),
   users: adminProcedure.input(z.object({ query: z.string().trim().max(80).optional() }).optional()).query(({ input }) => adminListUsers(input?.query ?? "")),
   userSessions: adminProcedure.input(z.object({ userId: z.number().int().positive() })).query(({ input }) => adminListUserSessions(input.userId)),

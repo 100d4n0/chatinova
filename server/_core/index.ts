@@ -34,7 +34,7 @@ import {
   safeExtension,
 } from "../chat/storage";
 import { getDb } from "../db";
-import { csrfGuard, securityHeaders } from "./security";
+import { corsHeaders, csrfGuard, securityHeaders } from "./security";
 import { publicPlatformScript } from "./publicConfig";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
@@ -80,6 +80,7 @@ async function startServer() {
   if (process.env.TRUSTED_PROXY_HOPS === "1") app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(securityHeaders);
+  app.use(corsHeaders);
   app.use(csrfGuard);
   const server = createServer(app);
   let expirySweepRunning = false;

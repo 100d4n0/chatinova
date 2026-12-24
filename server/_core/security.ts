@@ -15,6 +15,39 @@ export function allowedOrigins(): string[] {
   return domain ? [`https://${domain}`] : [];
 }
 
+function isTrustedPreviewOrigin(origin: string): boolean {
+  try {
+    const url = new URL(origin);
+    return url.protocol === "https:" && url.hostname.endsWith(".manus.computer");
+  } catch {
+    return false;
+  }
+}
+
+function isAllowedOrigin(origin: string, allowed: string[]): boolean {
+  return allowed.includes(origin) || isTrustedPreviewOrigin(origin);
+}
+
+/** CORS para o app web/preview; clientes Android nativos não dependem desses headers. */
+export function corsHeaders(req: Request, res: Response, next: NextFunction): void {
+  const origin = typeof req.headers.origin === "string" ? req.headers.origin : "";
+  if (origin && isAllowedOrigin(origin, allowedOrigins())) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
+    res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, X-Client-Platform, X-Nexo-Token, X-Trpc-Source"
+    );
+    res.setHeader("Vary", "Origin");
+  }
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+  next();
+}
+
 function isHttps(req: Request): boolean {
   if (req.secure) return true;
   return req.headers["x-forwarded-proto"] === "https";
@@ -103,7 +136,7 @@ export function csrfGuard(req: Request, res: Response, next: NextFunction): void
         return false;
       }
     })();
-    if (!sameHost && !allowed.includes(origin)) {
+    if (!sameHost && !isAllowedOrigin(origin, allowed)) {
       rejectCsrf(res);
       return;
     }

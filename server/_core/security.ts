@@ -37,7 +37,7 @@ export function corsHeaders(req: Request, res: Response, next: NextFunction): vo
     res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Content-Type, X-Client-Platform, X-Nexo-Token, X-Trpc-Source"
+      "Content-Type, X-Client-Platform, X-Nexo-Token, X-Story-Key, X-Trpc-Source"
     );
     res.setHeader("Vary", "Origin");
   }

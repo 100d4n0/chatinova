@@ -1,0 +1,13 @@
+# syntax=docker/dockerfile:1
+FROM docker:27-cli
+
+RUN apk add --no-cache bash curl git jq openssl python3 procps
+
+WORKDIR /workspace
+COPY scripts/update-agent-container.sh /usr/local/bin/chatinova-update-agent
+RUN chmod 0755 /usr/local/bin/chatinova-update-agent
+
+ENV CHATINOVA_ROOT_DIR=/workspace \
+    UPDATE_AGENT_POLL_SECONDS=15
+
+ENTRYPOINT ["/usr/local/bin/chatinova-update-agent"]

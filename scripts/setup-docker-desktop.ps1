@@ -93,8 +93,11 @@ HTTP_PUBLISH_PORT=$HttpPort
 HTTPS_PUBLISH_PORT=$HttpsPort
 APP_ORIGIN=$appOrigin
 S3_ENDPOINT=$appOrigin
-UPDATE_AGENT_URL=http://127.0.0.1:$HttpPort
+# O agente roda dentro do Compose; o Caddy é o endereço interno do gateway.
+UPDATE_AGENT_URL=http://caddy
 UPDATE_AGENT_TOKEN=$updateAgentToken
+UPDATE_AGENT_POLL_SECONDS=15
+DOCKER_SOCKET=/var/run/docker.sock
 ALLOW_INSECURE_LOCAL_HTTP=true
 LIVEKIT_URL=ws://${Ip}:7880
 LIVEKIT_INTERNAL_URL=http://livekit:7880
@@ -161,14 +164,8 @@ try {
   }
 
   & docker compose ps
-  $agentUrl = ((Get-Content $envPath | Where-Object { $_ -match '^UPDATE_AGENT_URL=' } | Select-Object -First 1) -replace '^UPDATE_AGENT_URL=', '').Trim()
-  $agentToken = ((Get-Content $envPath | Where-Object { $_ -match '^UPDATE_AGENT_TOKEN=' } | Select-Object -First 1) -replace '^UPDATE_AGENT_TOKEN=', '').Trim()
-  if ($agentUrl -and $agentToken.Length -ge 32) {
-    $env:CHATINOVA_ROOT_DIR = $repoRoot
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repoRoot 'scripts\install-update-agent.ps1')
-  }
   Write-Host ""
-  Write-Host "Chatinova iniciado. Abra: $appOrigin"
+  Write-Host "Chatinova e agente Docker iniciados. Abra: $appOrigin"
   Write-Warning "Este modo usa HTTP local e cookies inseguros para a rede local. Não exponha o serviço à Internet. Microfone e chamadas podem exigir HTTPS e ajuste de rede do LiveKit."
   Write-Host "Para parar sem apagar dados: docker compose down"
 } finally {

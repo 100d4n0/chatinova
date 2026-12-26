@@ -168,6 +168,34 @@ services:
     networks:
       - backend
 
+  # Agente de manutenção executado dentro do Docker Desktop. Ele é separado
+  # do app e só recebe o token de jobs e o socket do Docker Engine.
+  update-agent:
+    build:
+      context: .
+      dockerfile: Dockerfile.update-agent
+    restart: unless-stopped
+    environment:
+      UPDATE_AGENT_URL: ${UPDATE_AGENT_URL:?Defina UPDATE_AGENT_URL no .env}
+      UPDATE_AGENT_TOKEN: ${UPDATE_AGENT_TOKEN:?Defina UPDATE_AGENT_TOKEN no .env}
+      CHATINOVA_ROOT_DIR: /workspace
+      UPDATE_AGENT_POLL_SECONDS: ${UPDATE_AGENT_POLL_SECONDS:-15}
+    volumes:
+      - .:/workspace
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f chatinova-update-agent >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging: *default-logging
+    networks:
+      - backend
+
   caddy:
     image: caddy:2
     restart: unless-stopped

@@ -65,7 +65,9 @@ PY
   fi
 }
 
-if [[ "$is_windows_host" != true ]]; then
+if [[ "${CHATINOVA_IN_CONTAINER:-0}" == "1" ]]; then
+  echo "Agente Docker detectado; configuração do daemon do host será ignorada."
+elif [[ "$is_windows_host" != true ]]; then
   configure_docker_networking
 else
   echo "Docker Desktop/Windows detectado; ignorando configuração Linux de daemon.json."
@@ -166,7 +168,11 @@ chmod 600 .env deploy/livekit.yaml
 
 docker compose config --quiet
 docker compose pull
-docker compose up --build -d
+# O update-agent permanece ativo para enviar o callback final do job. A imagem
+# dele é atualizada no próximo `docker compose up --build -d` normal da stack.
+compose_services=(minio mysql redis livekit app caddy)
+docker compose build "${compose_services[@]}"
+docker compose up -d "${compose_services[@]}"
 
 # Wait for the app healthcheck; roll back automatically when the new version
 # does not come up (migration errors, bad build, misconfiguration).

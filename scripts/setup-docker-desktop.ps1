@@ -95,6 +95,7 @@ $s3SecretAccessKey = New-RandomHex 32
 $updateAgentToken = New-RandomHex 32
 $gatewayApiKey = if ([string]::IsNullOrWhiteSpace($SmsGatewayApiKey)) { New-RandomHex 32 } else { $SmsGatewayApiKey }
 $gatewayDeviceToken = New-RandomHex 32
+$otpCodeSecret = New-RandomHex 32
 $appOrigin = "https://${AppDomain}"
 
 $envContent = @"
@@ -139,7 +140,7 @@ MANUS_API_KEY=
 # Configure estes valores apenas no .env privado, com seu gateway autohospedado.
 SMS_GATEWAY_URL=$SmsGatewayUrl
 SMS_GATEWAY_API_KEY=$gatewayApiKey
-OTP_CODE_SECRET=
+OTP_CODE_SECRET=$otpCodeSecret
 "@
 
 $gatewayEnvContent = @"

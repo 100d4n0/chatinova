@@ -14,12 +14,16 @@ $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $envPath = Join-Path $repoRoot ".env"
 $livekitPath = Join-Path $repoRoot "deploy\livekit.yaml"
+$gatewayEnvPath = Join-Path $repoRoot "gateway-sms\.env"
 
 if (Test-Path $envPath) {
   throw ".env já existe; não vou sobrescrever segredos ou configuração existente. Faça backup e revise antes de continuar."
 }
 if (Test-Path $livekitPath) {
   throw "deploy/livekit.yaml já existe; não vou sobrescrever a configuração existente."
+}
+if (Test-Path $gatewayEnvPath) {
+  throw "gateway-sms\.env já existe; não vou sobrescrever as credenciais do gateway SMS."
 }
 if ($HttpPort -eq $HttpsPort) {
   throw "As portas HTTP e HTTPS publicadas precisam ser diferentes."
@@ -89,6 +93,8 @@ $minioRootPassword = New-RandomHex 32
 $s3AccessKeyId = "nxapp$(New-RandomHex 10)"
 $s3SecretAccessKey = New-RandomHex 32
 $updateAgentToken = New-RandomHex 32
+$gatewayApiKey = if ([string]::IsNullOrWhiteSpace($SmsGatewayApiKey)) { New-RandomHex 32 } else { $SmsGatewayApiKey }
+$gatewayDeviceToken = New-RandomHex 32
 $appOrigin = "https://${AppDomain}"
 
 $envContent = @"
@@ -132,8 +138,18 @@ MANUS_API_URL=
 MANUS_API_KEY=
 # Configure estes valores apenas no .env privado, com seu gateway autohospedado.
 SMS_GATEWAY_URL=$SmsGatewayUrl
-SMS_GATEWAY_API_KEY=$SmsGatewayApiKey
+SMS_GATEWAY_API_KEY=$gatewayApiKey
 OTP_CODE_SECRET=
+"@
+
+$gatewayEnvContent = @"
+GATEWAY_BIND=127.0.0.1
+GATEWAY_PORT=8787
+GATEWAY_API_KEY=$gatewayApiKey
+GATEWAY_DEVICE_TOKEN=$gatewayDeviceToken
+MAX_QUEUE_SIZE=1000
+MAX_HISTORY_SIZE=5000
+MESSAGE_RATE_LIMIT_PER_MINUTE=60
 "@
 
 $livekitContent = @"
@@ -159,6 +175,8 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText($envPath, $envContent.Trim() + "`n", $utf8NoBom)
 New-Item -ItemType Directory -Force -Path (Split-Path $livekitPath) | Out-Null
 [System.IO.File]::WriteAllText($livekitPath, $livekitContent.Trim() + "`n", $utf8NoBom)
+New-Item -ItemType Directory -Force -Path (Split-Path $gatewayEnvPath) | Out-Null
+[System.IO.File]::WriteAllText($gatewayEnvPath, $gatewayEnvContent.Trim() + "`n", $utf8NoBom)
 
 Push-Location $repoRoot
 try {
@@ -172,7 +190,23 @@ try {
     throw "O Docker Compose não conseguiu iniciar a stack. Confira os logs com: docker compose logs --tail=100"
   }
 
+  Push-Location (Join-Path $repoRoot "gateway-sms")
+  try {
+    & docker compose config --quiet
+    if ($LASTEXITCODE -ne 0) {
+      throw "A configuração do gateway SMS não passou na validação. gateway-sms/.env foi preservado para revisão."
+    }
+    & docker compose up --build -d
+    if ($LASTEXITCODE -ne 0) {
+      throw "O gateway SMS não conseguiu iniciar. Confira: docker compose logs --tail=100 gateway"
+    }
+  } finally {
+    Pop-Location
+  }
+
   & docker compose ps
+  Push-Location (Join-Path $repoRoot "gateway-sms")
+  try { & docker compose ps } finally { Pop-Location }
   Write-Host ""
   Write-Host "Chatinova e agente Docker iniciados. Abra: $appOrigin"
   Write-Warning "O Docker Desktop publica HTTP local; o domínio HTTPS precisa apontar para um túnel/proxy que encaminhe para a porta $HttpPort. O gateway SMS precisa estar publicado em $SmsGatewayUrl."

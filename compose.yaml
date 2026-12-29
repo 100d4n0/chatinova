@@ -103,7 +103,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["pnpm", "db:migrate"]
+    command: ["sh", "-c", "CI=1 NO_COLOR=1 pnpm exec drizzle-kit migrate --config=drizzle.config.ts"]
     restart: "no"
     environment:
       NODE_ENV: production
@@ -201,9 +201,6 @@ services:
     volumes:
       - .:/workspace
       - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
-    depends_on:
-      app:
-        condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "pgrep -f chatinova-update-agent >/dev/null || exit 1"]
       interval: 30s
@@ -232,10 +229,6 @@ services:
       - ${CADDYFILE_PATH:-./deploy/Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
-    depends_on:
-      - app
-      - livekit
-      - minio
     networks:
       - backend
 

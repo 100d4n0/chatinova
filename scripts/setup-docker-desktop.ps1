@@ -190,17 +190,6 @@ try {
     throw "A configuração do Compose não passou na validação. Os arquivos .env e deploy/livekit.yaml foram preservados para revisão."
   }
 
-  # Start the main stack without waiting so the SMS gateway is brought up in
-  # the same installation phase, rather than only after app migrations finish.
-  & docker compose up --build -d
-  if ($LASTEXITCODE -ne 0) {
-    Write-Host "Falha na inicialização ou nas migrations do NexoChat. Logs da migration:"
-    & docker compose logs --tail=200 migrate
-    Write-Host "Logs do app:"
-    & docker compose logs --tail=200 app
-    throw "O NexoChat não ficou saudável. O arquivo .env e os dados foram preservados para diagnóstico."
-  }
-
   Push-Location (Join-Path $repoRoot "gateway-sms")
   try {
     & docker compose config --quiet
@@ -215,6 +204,17 @@ try {
     }
   } finally {
     Pop-Location
+  }
+
+  # Start the main stack in the same installation phase. The gateway is
+  # started just above so a migration failure cannot prevent SMS from starting.
+  & docker compose up --build -d
+  if ($LASTEXITCODE -ne 0) {
+    Write-Host "Falha na inicialização ou nas migrations do NexoChat. Logs da migration:"
+    & docker compose logs --tail=200 migrate
+    Write-Host "Logs do app:"
+    & docker compose logs --tail=200 app
+    throw "O NexoChat não ficou saudável. O arquivo .env e os dados foram preservados para diagnóstico."
   }
 
   & docker compose up -d --wait --wait-timeout 180

@@ -21,7 +21,7 @@ import {
 } from "./session";
 import { consume, registerAttempt } from "./rate-limit";
 import { normalizePhone } from "./phone";
-import { issueOtp, verifyOtp as verifyOtpCode } from "./otp";
+import { issueOtp, OtpAlreadyActiveError, verifyOtp as verifyOtpCode } from "./otp";
 import { SmsGatewayOperationalError } from "./sms-gateway";
 import { resolveLoginDisplayName } from "./display-name";
 import {
@@ -132,13 +132,13 @@ export const authRouter = router({
         await recordOperationMetric({ operation: "otp.request", platform, outcome: "success", reason: "accepted" });
         return result;
       } catch (error) {
-        await recordOperationMetric({ operation: "otp.request", platform, outcome: "failure", reason: error instanceof SmsGatewayOperationalError ? "gateway" : "internal" });
+        await recordOperationMetric({ operation: "otp.request", platform, outcome: "failure", reason: error instanceof OtpAlreadyActiveError ? "rate_limit" : error instanceof SmsGatewayOperationalError ? "gateway" : "internal" });
         console.error("[AuthOTP] OTP request failed (operational error).");
         fail(
-          error instanceof SmsGatewayOperationalError
+          error instanceof OtpAlreadyActiveError || error instanceof SmsGatewayOperationalError
             ? error.message
             : "Não foi possível solicitar o código OTP; verifique a configuração operacional do servidor.",
-          "INTERNAL_SERVER_ERROR"
+          error instanceof OtpAlreadyActiveError ? "FORBIDDEN" : "INTERNAL_SERVER_ERROR"
         );
       }
     }),

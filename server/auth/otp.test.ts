@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { mysqlAffectedRows } from "./otp";
+import { mysqlAffectedRows, otpRetryAfterSeconds, OTP_TTL_MS } from "./otp";
+
+describe("OTP expiration", () => {
+  it("keeps a challenge valid for five minutes", () => {
+    const createdAt = new Date("2026-12-28T00:00:00.000Z");
+    const expiresAt = new Date(createdAt.getTime() + OTP_TTL_MS);
+    expect(otpRetryAfterSeconds(expiresAt, createdAt)).toBe(300);
+  });
+
+  it("never returns zero seconds while an active challenge remains", () => {
+    const now = new Date("2026-12-28T00:04:59.500Z");
+    const expiresAt = new Date("2026-12-28T00:05:00.000Z");
+    expect(otpRetryAfterSeconds(expiresAt, now)).toBe(1);
+  });
+});
 
 describe("MySQL update metadata", () => {
   it("reads affectedRows from the mysql2 result tuple", () => {

@@ -13,6 +13,7 @@ import { consume } from "../auth/rate-limit";
 import { getMembership } from "../chat/permissions";
 import { purgeExpiredMessages } from "../chat/expiry";
 import { purgeExpiredStories } from "../chat/stories";
+import { purgeExpiredOtps } from "../auth/otp";
 import { startScheduledMessageWorker } from "../chat/scheduled";
 import { startLiveLocationCleanup } from "../chat/live-location";
 import { getStoryMediaForUser } from "../chat/stories";
@@ -98,6 +99,12 @@ async function startServer() {
       if (purgedStories > 0) console.info(`[Expiry] Purged ${purgedStories} expired Story(ies)`);
     } catch (error) {
       console.error("[Expiry] Story cleanup failed:", error);
+    }
+    try {
+      const purgedOtps = await purgeExpiredOtps();
+      if (purgedOtps > 0) console.info(`[Expiry] Purged ${purgedOtps} expired/used OTP challenge(s)`);
+    } catch (error) {
+      console.error("[Expiry] OTP cleanup failed:", error);
     } finally {
       expirySweepRunning = false;
     }

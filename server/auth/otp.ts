@@ -1,13 +1,24 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNotNull, lte, or, sql } from "drizzle-orm";
 import { otpChallenges } from "../../drizzle/schema";
 import { getDb } from "../db";
 import { getSmsMessageTemplate, renderSmsMessage } from "../admin/settings";
 import { sendSms } from "./sms-gateway";
 
-const OTP_TTL_MS = 5 * 60 * 1000;
+export const OTP_TTL_MS = 5 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
 export const OTP_RETRY_AFTER_SECONDS = 60;
+
+export class OtpAlreadyActiveError extends Error {
+  constructor(public readonly retryAfterSeconds: number) {
+    super(`Já existe um código válido. Aguarde ${retryAfterSeconds}s antes de solicitar outro.`);
+    this.name = "OtpAlreadyActiveError";
+  }
+}
+
+export function otpRetryAfterSeconds(expiresAt: Date, now = new Date()): number {
+  return Math.max(1, Math.ceil((expiresAt.getTime() - now.getTime()) / 1000));
+}
 
 function codeSecret(): string {
   const secret = process.env.OTP_CODE_SECRET?.trim();
@@ -37,12 +48,45 @@ export function mysqlAffectedRows(result: unknown): number {
   return Number(metadata.affectedRows ?? metadata.rowsAffected ?? 0);
 }
 
+export async function purgeExpiredOtps(): Promise<number> {
+  const db = await getDb();
+  if (!db) return 0;
+  const result = await db.delete(otpChallenges).where(
+    or(
+      lte(otpChallenges.expiresAt, new Date()),
+      isNotNull(otpChallenges.consumedAt),
+      eq(otpChallenges.status, "used"),
+      eq(otpChallenges.status, "expired"),
+    ),
+  );
+  return mysqlAffectedRows(result);
+}
+
 export async function issueOtp(
   phone: string
 ): Promise<{ sent: true; retryAfterSeconds: number }> {
   const db = await getDb();
   if (!db)
     throw new Error("Banco de dados indisponível para autenticação OTP.");
+  await purgeExpiredOtps();
+  const [active] = await db
+    .select({
+      expiresAt: otpChallenges.expiresAt,
+      consumedAt: otpChallenges.consumedAt,
+      status: otpChallenges.status,
+      attempts: otpChallenges.attempts,
+    })
+    .from(otpChallenges)
+    .where(eq(otpChallenges.phone, phone))
+    .limit(1);
+  if (
+    active &&
+    !active.consumedAt &&
+    active.status === "pending" &&
+    active.expiresAt > new Date()
+  ) {
+    throw new OtpAlreadyActiveError(otpRetryAfterSeconds(active.expiresAt));
+  }
   // Validate configuration before persisting a challenge; never expose or log code.
   codeSecret();
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -56,6 +100,7 @@ export async function issueOtp(
       expiresAt: new Date(now.getTime() + OTP_TTL_MS),
       attempts: 0,
       consumedAt: null,
+      status: "pending",
       createdAt: now,
     })
     .onDuplicateKeyUpdate({
@@ -64,6 +109,7 @@ export async function issueOtp(
         expiresAt: new Date(now.getTime() + OTP_TTL_MS),
         attempts: 0,
         consumedAt: null,
+        status: "pending",
         createdAt: now,
       },
     });
@@ -89,7 +135,7 @@ export async function verifyOtp(phone: string, code: string): Promise<boolean> {
   // code atomically increments the attempt counter and locks it at the limit.
   const consumed = await db
     .update(otpChallenges)
-    .set({ consumedAt: new Date() })
+    .set({ consumedAt: new Date(), status: "used" })
     .where(
       sql`${otpChallenges.phone} = ${phone} AND ${otpChallenges.codeHash} = ${candidate} AND ${otpChallenges.expiresAt} > NOW() AND ${otpChallenges.consumedAt} IS NULL AND ${otpChallenges.attempts} < ${MAX_OTP_ATTEMPTS}`
     );

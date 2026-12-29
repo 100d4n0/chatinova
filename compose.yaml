@@ -99,6 +99,15 @@ services:
     networks:
       - backend
 
+  migrate:
+    extends:
+      service: app
+    command: ["pnpm", "db:migrate"]
+    restart: "no"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
   app:
     build:
       context: .
@@ -144,8 +153,10 @@ services:
       S3_BUCKET: ${S3_BUCKET:?Defina S3_BUCKET no .env}
       S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?Defina MINIO_ROOT_USER no .env}
       S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?Defina MINIO_ROOT_PASSWORD no .env}
-    command: ["sh", "-c", "pnpm db:migrate && node dist/index.js"]
+    command: ["node", "dist/index.js"]
     depends_on:
+      migrate:
+        condition: service_completed_successfully
       mysql:
         condition: service_healthy
       redis:

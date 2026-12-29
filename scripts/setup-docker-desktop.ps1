@@ -194,7 +194,9 @@ try {
   # the same installation phase, rather than only after app migrations finish.
   & docker compose up --build -d
   if ($LASTEXITCODE -ne 0) {
-    Write-Host "Falha na inicialização ou nas migrations do NexoChat. Logs do app:"
+    Write-Host "Falha na inicialização ou nas migrations do NexoChat. Logs da migration:"
+    & docker compose logs --tail=200 migrate
+    Write-Host "Logs do app:"
     & docker compose logs --tail=200 app
     throw "O NexoChat não ficou saudável. O arquivo .env e os dados foram preservados para diagnóstico."
   }
@@ -217,7 +219,9 @@ try {
 
   & docker compose up -d --wait --wait-timeout 180
   if ($LASTEXITCODE -ne 0) {
-    Write-Host "O gateway iniciou, mas o NexoChat não ficou saudável após as migrations. Logs do app:"
+    Write-Host "O gateway iniciou, mas as migrations ou o NexoChat não ficaram saudáveis. Logs da migration:"
+    & docker compose logs --tail=200 migrate
+    Write-Host "Logs do app:"
     & docker compose logs --tail=200 app
     throw "O NexoChat não ficou saudável. O arquivo .env e os dados foram preservados para diagnóstico."
   }

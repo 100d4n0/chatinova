@@ -100,13 +100,20 @@ services:
       - backend
 
   migrate:
-    extends:
-      service: app
+    build:
+      context: .
+      dockerfile: Dockerfile
     command: ["pnpm", "db:migrate"]
     restart: "no"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: mysql://${MYSQL_USER}:${MYSQL_PASSWORD}@mysql:3306/${MYSQL_DATABASE}
     depends_on:
       mysql:
         condition: service_healthy
+    logging: *default-logging
+    networks:
+      - backend
 
   app:
     build:

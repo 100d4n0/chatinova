@@ -3,6 +3,7 @@ param(
   [string]$Ip = "",
   [string]$AppDomain = "chat.speacx.shop",
   [string]$SmsGatewayUrl = "https://sms.speacx.shop",
+  [string]$LiveKitDomain = "rtc.speacx.shop",
   [string]$SmsGatewayApiKey = "",
   [ValidateRange(1024, 65535)]
   [int]$HttpPort = 8080,
@@ -33,6 +34,9 @@ if ([string]::IsNullOrWhiteSpace($AppDomain) -or $AppDomain -notmatch '^[A-Za-z0
 }
 if ([string]::IsNullOrWhiteSpace($SmsGatewayUrl) -or $SmsGatewayUrl -notmatch '^https://') {
   throw "SmsGatewayUrl precisa ser uma URL HTTPS, por exemplo https://sms.speacx.shop."
+}
+if ([string]::IsNullOrWhiteSpace($LiveKitDomain) -or $LiveKitDomain -notmatch '^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$') {
+  throw "Informe um domínio válido para o LiveKit, por exemplo rtc.speacx.shop."
 }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
   throw "Docker não foi encontrado. Instale e abra o Docker Desktop antes de executar este script."
@@ -100,7 +104,7 @@ $appOrigin = "https://${AppDomain}"
 
 $envContent = @"
 APP_DOMAIN=$AppDomain
-LIVEKIT_DOMAIN=$Ip
+LIVEKIT_DOMAIN=$LiveKitDomain
 # O Cloudflare Tunnel chega ao Caddy por HTTP; o Compose publica :80 em 8080.
 CADDY_APP_ADDRESS=:80
 CADDY_LIVEKIT_ADDRESS=:80
@@ -115,7 +119,7 @@ UPDATE_AGENT_TOKEN=$updateAgentToken
 UPDATE_AGENT_POLL_SECONDS=15
 DOCKER_SOCKET=/var/run/docker.sock
 ALLOW_INSECURE_LOCAL_HTTP=true
-LIVEKIT_URL=ws://${Ip}:7880
+LIVEKIT_URL=wss://${LiveKitDomain}
 LIVEKIT_INTERNAL_URL=http://livekit:7880
 LIVEKIT_SIGNALING_BIND=0.0.0.0
 LIVEKIT_UDP_MUX_PORT=7882

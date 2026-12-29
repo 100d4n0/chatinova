@@ -144,37 +144,114 @@
     },
     {
       "idx": 20,
+      "version": "7",
+      "when": 1798000000025,
+      "tag": "0019_report_snoozed",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
       "version": "5",
       "when": 1797209046342,
       "tag": "0020_first_wasp",
       "breakpoints": true
     },
     {
-      "idx": 21,
+      "idx": 22,
+      "version": "7",
+      "when": 1798000000026,
+      "tag": "0020_sms_message_template",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
       "version": "5",
       "when": 1797215084881,
       "tag": "0021_story_views",
       "breakpoints": true
     },
     {
-      "idx": 22,
+      "idx": 24,
       "version": "5",
       "when": 1797378113046,
       "tag": "0022_admin_mobile_gateway_settings",
       "breakpoints": true
     },
     {
-      "idx": 23,
+      "idx": 25,
       "version": "5",
       "when": 1797386866555,
       "tag": "0023_admin_moderation_telemetry",
       "breakpoints": true
     },
     {
-      "idx": 24,
+      "idx": 26,
+      "version": "7",
+      "when": 1798000000027,
+      "tag": "0024_bot_api",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798000000028,
+      "tag": "0025_bot_nexo_user",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1798000000029,
+      "tag": "0026_bot_platform_features",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798000000030,
+      "tag": "0027_botfather_complete",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798000000031,
+      "tag": "0028_bot_message_types",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798000000032,
+      "tag": "0029_bot_automation_moderation",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
       "version": "7",
       "when": 1797714000000,
       "tag": "0030_admin_update_jobs",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798000000033,
+      "tag": "0031_suspension_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798000000034,
+      "tag": "0032_otp_challenge_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798000000035,
+      "tag": "0033_group_permissions",
       "breakpoints": true
     }
   ]

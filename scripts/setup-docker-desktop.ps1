@@ -1,6 +1,9 @@
 [CmdletBinding()]
 param(
   [string]$Ip = "",
+  [string]$AppDomain = "chat.speacx.shop",
+  [string]$SmsGatewayUrl = "https://sms.speacx.shop",
+  [string]$SmsGatewayApiKey = "",
   [ValidateRange(1024, 65535)]
   [int]$HttpPort = 8080,
   [ValidateRange(1024, 65535)]
@@ -20,6 +23,12 @@ if (Test-Path $livekitPath) {
 }
 if ($HttpPort -eq $HttpsPort) {
   throw "As portas HTTP e HTTPS publicadas precisam ser diferentes."
+}
+if ([string]::IsNullOrWhiteSpace($AppDomain) -or $AppDomain -notmatch '^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$') {
+  throw "Informe um domínio válido para o aplicativo, por exemplo chat.speacx.shop."
+}
+if ([string]::IsNullOrWhiteSpace($SmsGatewayUrl) -or $SmsGatewayUrl -notmatch '^https://') {
+  throw "SmsGatewayUrl precisa ser uma URL HTTPS, por exemplo https://sms.speacx.shop."
 }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
   throw "Docker não foi encontrado. Instale e abra o Docker Desktop antes de executar este script."
@@ -80,10 +89,10 @@ $minioRootPassword = New-RandomHex 32
 $s3AccessKeyId = "nxapp$(New-RandomHex 10)"
 $s3SecretAccessKey = New-RandomHex 32
 $updateAgentToken = New-RandomHex 32
-$appOrigin = "http://${Ip}:$HttpPort"
+$appOrigin = "https://${AppDomain}"
 
 $envContent = @"
-APP_DOMAIN=$Ip
+APP_DOMAIN=$AppDomain
 LIVEKIT_DOMAIN=$Ip
 # O Cloudflare Tunnel chega ao Caddy por HTTP; o Compose publica :80 em 8080.
 CADDY_APP_ADDRESS=:80
@@ -122,8 +131,8 @@ OBJECT_STORE_IMAGE=pgsty/minio:latest
 MANUS_API_URL=
 MANUS_API_KEY=
 # Configure estes valores apenas no .env privado, com seu gateway autohospedado.
-SMS_GATEWAY_URL=
-SMS_GATEWAY_API_KEY=
+SMS_GATEWAY_URL=$SmsGatewayUrl
+SMS_GATEWAY_API_KEY=$SmsGatewayApiKey
 OTP_CODE_SECRET=
 "@
 
@@ -166,7 +175,7 @@ try {
   & docker compose ps
   Write-Host ""
   Write-Host "Chatinova e agente Docker iniciados. Abra: $appOrigin"
-  Write-Warning "Este modo usa HTTP local e cookies inseguros para a rede local. Não exponha o serviço à Internet. Microfone e chamadas podem exigir HTTPS e ajuste de rede do LiveKit."
+  Write-Warning "O Docker Desktop publica HTTP local; o domínio HTTPS precisa apontar para um túnel/proxy que encaminhe para a porta $HttpPort. O gateway SMS precisa estar publicado em $SmsGatewayUrl."
   Write-Host "Para parar sem apagar dados: docker compose down"
 } finally {
   Pop-Location

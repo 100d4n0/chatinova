@@ -6,7 +6,6 @@ APP_DOMAIN=""
 LIVEKIT_DOMAIN=""
 LOCAL_HTTP=false
 DIRECT_LIVEKIT=false
-LOCAL_HTTP=false
 
 usage() {
   cat <<'EOF'

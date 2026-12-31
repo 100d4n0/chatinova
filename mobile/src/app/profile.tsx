@@ -20,6 +20,7 @@ import { getApiHttpUrl } from "../lib/config";
 const MOBILE_VERSION = Constants.expoConfig?.version ?? "0.8.72";
 
 type ProfileAccount = {
+  role: "admin" | "user";
   name: string | null;
   username: string;
   phone: string | null;
@@ -40,6 +41,7 @@ function isPhoneFallback(account: ProfileAccount) {
 export default function ProfileScreen() {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
   const [phone, setPhone] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
@@ -62,6 +64,7 @@ export default function ProfileScreen() {
         if (!active || !account) return;
         setName(isPhoneFallback(account) ? "" : (account.name ?? ""));
         setUsername(account.username ?? "");
+        setIsAdmin(account.role === "admin");
         setPhone(account.phone ?? "");
         setBio(account.bio ?? "");
         setAvatarUrl(account.avatarUrl ?? null);
@@ -328,6 +331,36 @@ export default function ProfileScreen() {
           </View>
           <Text style={{ color: colors.cyan, fontSize: 22 }}>›</Text>
         </Pressable>
+
+        {isAdmin ? (
+          <Pressable
+            onPress={() => router.push({ pathname: "/web", params: { path: "admin" } })}
+            accessibilityRole="button"
+            accessibilityLabel="Abrir painel administrativo"
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              backgroundColor: "rgba(76,201,240,0.1)",
+              borderColor: colors.cyan,
+              borderWidth: 1,
+              borderRadius: 14,
+              paddingHorizontal: 15,
+              paddingVertical: 14,
+              marginBottom: 22,
+            }}
+          >
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={{ color: colors.text, fontSize: 15, fontWeight: "700" }}>
+                Painel administrativo
+              </Text>
+              <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 4 }}>
+                Saúde, serviços, denúncias e atualizações
+              </Text>
+            </View>
+            <Text style={{ color: colors.cyan, fontSize: 22 }}>›</Text>
+          </Pressable>
+        ) : null}
 
         <View style={{ alignItems: "center", marginBottom: 24 }}>
           <Pressable

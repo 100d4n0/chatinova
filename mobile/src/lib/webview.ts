@@ -2,7 +2,8 @@ export type WebViewTarget = { url: string; origin: string };
 
 export function resolveWebViewTarget(
   configuredUrl: string | undefined,
-  apiBaseUrl: string
+  apiBaseUrl: string,
+  requestedPath = "/"
 ): WebViewTarget {
   const rawUrl = configuredUrl?.trim() || apiBaseUrl.trim();
   let parsed: URL;
@@ -23,7 +24,9 @@ export function resolveWebViewTarget(
     );
   }
 
-  const path = parsed.pathname.replace(/\/+$/, "");
+  const basePath = parsed.pathname.replace(/\/+$/, "");
+  const suffix = requestedPath.startsWith("/") ? requestedPath : `/${requestedPath}`;
+  const path = `${basePath}${suffix === "/" ? "" : suffix}`;
   return { url: `${parsed.origin}${path}`, origin: parsed.origin };
 }
 

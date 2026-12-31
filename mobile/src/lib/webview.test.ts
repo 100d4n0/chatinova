@@ -20,6 +20,15 @@ describe("WebView URL security", () => {
     });
   });
 
+  it("resolves the administrative path without changing the allowed origin", () => {
+    expect(
+      resolveWebViewTarget(undefined, "https://chat.example.test", "/admin")
+    ).toEqual({
+      url: "https://chat.example.test/admin",
+      origin: "https://chat.example.test",
+    });
+  });
+
   it.each([
     "http://chat.example.test",
     "javascript:alert(1)",

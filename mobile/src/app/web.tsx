@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import * as SecureStore from "expo-secure-store";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { WebView, type WebViewNavigation } from "react-native-webview";
 import { TOKEN_KEY } from "../lib/api";
 import { getApiConfig } from "../lib/config";
@@ -19,6 +19,7 @@ import { colors } from "../components/ui";
 
 export default function WebAppScreen() {
   const { setToken } = useSession();
+  const params = useLocalSearchParams<{ path?: string }>();
   const webViewRef = useRef<WebView<{}>>(null);
   const canGoBackRef = useRef(false);
   const currentTokenRef = useRef<string | null>(null);
@@ -29,13 +30,15 @@ export default function WebAppScreen() {
 
   const apiConfig = getApiConfig();
   const apiOrigin = apiConfig.url?.replace(/\/api\/trpc\/?$/, "") ?? "";
+  const requestedPath = params.path === "admin" ? "/admin" : "/";
   const targetResult = useMemo(() => {
     try {
       if (!apiOrigin) throw new Error("Configure o servidor antes de abrir a interface Web.");
       return {
         target: resolveWebViewTarget(
           process.env.EXPO_PUBLIC_WEB_UI_URL,
-          apiOrigin
+          apiOrigin,
+          requestedPath
         ),
         error: "",
       };
@@ -45,7 +48,7 @@ export default function WebAppScreen() {
         error: error instanceof Error ? error.message : "URL Web inválida.",
       };
     }
-  }, [apiOrigin]);
+  }, [apiOrigin, requestedPath]);
 
   useEffect(() => {
     let active = true;

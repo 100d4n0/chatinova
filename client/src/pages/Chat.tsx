@@ -16,7 +16,6 @@ import {
 } from "@/components/chat/Dialogs";
 import { MobileNav, SideRail } from "@/components/chat/SideRail";
 import { CallHistoryDialog } from "@/components/chat/CallHistoryDialog";
-import { MobilePreviewPanel } from "@/components/chat/MobilePreviewPanel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -26,7 +25,7 @@ import { audioFileExtension, normalizeAudioMimeType } from "@shared/audio";
 import { trpc } from "@/lib/trpc";
 import { getServerOrigin, getSessionToken } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { Bell, Loader2, Smartphone } from "lucide-react";
+import { Bell, Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
@@ -38,7 +37,6 @@ export default function Chat() {
   const [activeFolderId, setActiveFolderId] = useState<number | null>(null);
   const [activeTopicId, setActiveTopicId] = useState<number | null>(null);
   const [mobileChat, setMobileChat] = useState(false);
-  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [replyTo, setReplyTo] = useState<MessageView | null>(null);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -441,8 +439,6 @@ export default function Chat() {
 
   if (!user) return <Login />;
 
-  const embeddedPreview = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("preview") === "android";
-
   const typingNames = typingQuery.data ?? [];
   const members = (membersQuery.data ?? []) as MemberView[];
   const notificationCount = notificationsQuery.data?.unread ?? 0;
@@ -620,23 +616,6 @@ export default function Chat() {
           <EmptyState onNewGroup={() => setCreateMode("group")} />
         )}
       </main>
-
-      {!embeddedPreview && !mobilePreviewOpen ? (
-        <Button
-          type="button"
-          onClick={() => setMobilePreviewOpen(true)}
-          className="fixed bottom-5 right-5 z-30 h-10 rounded-full border border-cyan-200/20 bg-cyan-400 px-4 text-[11px] font-semibold text-[#04121f] shadow-lg shadow-cyan-950/40 hover:bg-cyan-300"
-          title="Visualizar aplicativo Android"
-        >
-          <Smartphone className="mr-1.5 h-4 w-4" /> Android
-        </Button>
-      ) : null}
-
-      {!embeddedPreview && mobilePreviewOpen ? (
-        <div className="fixed inset-0 z-50 flex bg-[#04101d]/95 lg:static lg:inset-auto lg:z-auto lg:bg-transparent">
-          <MobilePreviewPanel onClose={() => setMobilePreviewOpen(false)} />
-        </div>
-      ) : null}
 
       {detailsOpen && headerQuery.data && activeId ? (
         <div className="fixed inset-0 z-40 bg-[#04101d]/95 lg:static lg:z-auto lg:bg-transparent">

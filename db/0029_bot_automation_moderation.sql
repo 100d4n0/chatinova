@@ -15,8 +15,7 @@ CREATE TABLE IF NOT EXISTS `bot_automation_states` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `bot_automation_state_key_idx` (`botId`,`conversationId`,`userId`),
   KEY `bot_automation_state_due_idx` (`status`,`nextAttemptAt`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_schedules` (
   `id` int NOT NULL AUTO_INCREMENT,
   `botId` int NOT NULL,
@@ -30,8 +29,7 @@ CREATE TABLE IF NOT EXISTS `bot_schedules` (
   `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `bot_schedule_bot_idx` (`botId`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_moderation_policies` (
   `id` int NOT NULL AUTO_INCREMENT,
   `botId` int NOT NULL,
@@ -47,8 +45,7 @@ CREATE TABLE IF NOT EXISTS `bot_moderation_policies` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `bot_moderation_policy_scope_idx` (`botId`,`conversationId`),
   KEY `bot_moderation_policy_bot_idx` (`botId`,`enabled`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_moderation_events` (
   `id` int NOT NULL AUTO_INCREMENT,
   `botId` int NOT NULL,

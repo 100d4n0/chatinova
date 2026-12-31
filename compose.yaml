@@ -234,6 +234,7 @@ services:
 
 networks:
   backend:
+    name: chatinova_backend
     driver: bridge
 
 volumes:

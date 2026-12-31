@@ -13,6 +13,5 @@ CREATE TABLE IF NOT EXISTS `admin_update_jobs` (
   PRIMARY KEY (`id`),
   KEY `admin_update_jobs_status_idx` (`status`,`createdAt`),
   KEY `admin_update_jobs_requested_by_idx` (`requestedBy`)
-);
-
+);--> statement-breakpoint
 CREATE INDEX `admin_update_jobs_running_idx` ON `admin_update_jobs` (`status`);

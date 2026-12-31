@@ -1,6 +1,5 @@
 ALTER TABLE `conversation_members`
-  MODIFY COLUMN `role` enum('owner','admin','moderator','member','guest') NOT NULL DEFAULT 'member';
-
+  MODIFY COLUMN `role` enum('owner','admin','moderator','member','guest') NOT NULL DEFAULT 'member';--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `group_settings` (
   `conversationId` int NOT NULL PRIMARY KEY,
   `approvalRequired` boolean NOT NULL DEFAULT false,
@@ -11,8 +10,7 @@ CREATE TABLE IF NOT EXISTS `group_settings` (
   `mediaApprovalRequired` boolean NOT NULL DEFAULT false,
   `updatedBy` int NULL,
   `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `group_member_permissions` (
   `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `conversationId` int NOT NULL,
@@ -24,8 +22,7 @@ CREATE TABLE IF NOT EXISTS `group_member_permissions` (
   `updatedBy` int NULL,
   `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY `group_member_permissions_unique` (`conversationId`, `userId`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `group_invites` (
   `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `conversationId` int NOT NULL,
@@ -37,8 +34,7 @@ CREATE TABLE IF NOT EXISTS `group_invites` (
   `revokedAt` timestamp NULL,
   `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY `group_invites_conversation_idx` (`conversationId`, `createdAt`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `group_join_requests` (
   `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `conversationId` int NOT NULL,
@@ -49,8 +45,7 @@ CREATE TABLE IF NOT EXISTS `group_join_requests` (
   `reviewedAt` timestamp NULL,
   `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY `group_join_requests_queue_idx` (`conversationId`, `status`, `createdAt`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `group_permission_audit` (
   `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
   `conversationId` int NOT NULL,

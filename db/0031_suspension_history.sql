@@ -1,6 +1,5 @@
 ALTER TABLE `users`
-  ADD COLUMN `suspensionPermanent` boolean NOT NULL DEFAULT false AFTER `suspendedUntil`;
-
+  ADD COLUMN `suspensionPermanent` boolean NOT NULL DEFAULT false AFTER `suspendedUntil`;--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `suspension_history` (
   `id` int NOT NULL AUTO_INCREMENT,
   `userId` int NOT NULL,

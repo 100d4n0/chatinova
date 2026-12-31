@@ -10,8 +10,7 @@ CREATE TABLE IF NOT EXISTS `bot_commands` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `bot_commands_bot_command_idx` (`botId`, `command`),
   KEY `bot_commands_bot_idx` (`botId`, `enabled`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_menus` (
   `id` int NOT NULL AUTO_INCREMENT,
   `botId` int NOT NULL,
@@ -22,8 +21,7 @@ CREATE TABLE IF NOT EXISTS `bot_menus` (
   `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `bot_menus_bot_idx` (`botId`, `enabled`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_menu_buttons` (
   `id` int NOT NULL AUTO_INCREMENT,
   `menuId` int NOT NULL,
@@ -34,8 +32,7 @@ CREATE TABLE IF NOT EXISTS `bot_menu_buttons` (
   `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `bot_menu_buttons_menu_idx` (`menuId`, `position`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_flows` (
   `id` int NOT NULL AUTO_INCREMENT,
   `botId` int NOT NULL,
@@ -47,8 +44,7 @@ CREATE TABLE IF NOT EXISTS `bot_flows` (
   `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `bot_flows_bot_idx` (`botId`, `enabled`, `triggerType`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_flow_steps` (
   `id` int NOT NULL AUTO_INCREMENT,
   `flowId` int NOT NULL,
@@ -58,8 +54,7 @@ CREATE TABLE IF NOT EXISTS `bot_flow_steps` (
   `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   UNIQUE KEY `bot_flow_steps_position_idx` (`flowId`, `position`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_templates` (
   `id` int NOT NULL AUTO_INCREMENT,
   `botId` int NOT NULL,
@@ -74,8 +69,7 @@ CREATE TABLE IF NOT EXISTS `bot_templates` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `bot_templates_bot_name_language_idx` (`botId`, `name`, `language`),
   KEY `bot_templates_bot_status_idx` (`botId`, `status`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_callbacks` (
   `id` int NOT NULL AUTO_INCREMENT,
   `botId` int NOT NULL,
@@ -88,8 +82,7 @@ CREATE TABLE IF NOT EXISTS `bot_callbacks` (
   PRIMARY KEY (`id`),
   KEY `bot_callbacks_lookup_idx` (`botId`, `messageId`, `userId`),
   KEY `bot_callbacks_expiry_idx` (`expiresAt`)
-);
-
+);--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS `bot_webhook_deliveries` (
   `id` int NOT NULL AUTO_INCREMENT,
   `botId` int NOT NULL,

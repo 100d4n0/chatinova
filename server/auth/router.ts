@@ -1,4 +1,4 @@
-import { eq, isNull, or, sql } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 import { users } from "../../drizzle/schema";
@@ -245,11 +245,14 @@ export const authRouter = router({
             })
             .from(users)
             .where(
-              or(
-                isNull(users.phoneVerifiedAt),
-                isNull(users.phone),
-                eq(users.phone, ""),
-                sql`TRIM(${users.phone}) = ''`
+              and(
+                sql`COALESCE(${users.loginMethod}, '') <> 'bot'`,
+                or(
+                  isNull(users.phoneVerifiedAt),
+                  isNull(users.phone),
+                  eq(users.phone, ""),
+                  sql`TRIM(${users.phone}) = ''`
+                )
               )
             )
             .limit(1);

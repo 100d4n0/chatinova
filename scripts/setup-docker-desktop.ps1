@@ -2,9 +2,10 @@
 param(
   [string]$Ip = "",
   [string]$AppDomain = "chat.speacx.shop",
-  [string]$SmsGatewayUrl = "https://sms.speacx.shop",
+  [string]$SmsGatewayUrl = "",
   [string]$LiveKitDomain = "rtc.speacx.shop",
   [string]$SmsGatewayApiKey = "",
+  [string]$BootstrapAdminPhone = "",
   [ValidateRange(1024, 65535)]
   [int]$HttpPort = 8080,
   [ValidateRange(1024, 65535)]
@@ -32,11 +33,17 @@ if ($HttpPort -eq $HttpsPort) {
 if ([string]::IsNullOrWhiteSpace($AppDomain) -or $AppDomain -notmatch '^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$') {
   throw "Informe um domínio válido para o aplicativo, por exemplo chat.speacx.shop."
 }
-if ([string]::IsNullOrWhiteSpace($SmsGatewayUrl) -or $SmsGatewayUrl -notmatch '^https://') {
-  throw "SmsGatewayUrl precisa ser uma URL HTTPS, por exemplo https://sms.speacx.shop."
+if ([string]::IsNullOrWhiteSpace($SmsGatewayUrl)) {
+  $SmsGatewayUrl = "https://$AppDomain/sms"
+}
+if ($SmsGatewayUrl -notmatch '^https://') {
+  throw "SmsGatewayUrl precisa ser uma URL HTTPS, por exemplo https://chat.seudominio.com/sms."
 }
 if ([string]::IsNullOrWhiteSpace($LiveKitDomain) -or $LiveKitDomain -notmatch '^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$') {
   throw "Informe um domínio válido para o LiveKit, por exemplo rtc.speacx.shop."
+}
+if ($BootstrapAdminPhone -and $BootstrapAdminPhone -notmatch '^\+[1-9]\d{7,14}$') {
+  throw "BootstrapAdminPhone deve estar em formato E.164, por exemplo +5511999991234."
 }
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
   throw "Docker não foi encontrado. Instale e abra o Docker Desktop antes de executar este script."
@@ -128,6 +135,7 @@ LIVEKIT_UDP_PORT_START=50000
 LIVEKIT_UDP_PORT_END=50009
 MYSQL_DATABASE=nexochat
 MYSQL_USER=nexochat
+BOOTSTRAP_ADMIN_PHONE=
 MYSQL_PASSWORD=$mysqlPassword
 MYSQL_ROOT_PASSWORD=$mysqlRootPassword
 REDIS_PASSWORD=$redisPassword
@@ -135,6 +143,7 @@ LIVEKIT_API_KEY=$livekitApiKey
 LIVEKIT_API_SECRET=$livekitApiSecret
 S3_BUCKET=nexochat-files
 S3_REGION=us-east-1
+BOOTSTRAP_ADMIN_PHONE=$BootstrapAdminPhone
 MINIO_ROOT_USER=$minioRootUser
 MINIO_ROOT_PASSWORD=$minioRootPassword
 S3_ACCESS_KEY_ID=$s3AccessKeyId
@@ -189,6 +198,13 @@ try {
   & docker compose config --quiet
   if ($LASTEXITCODE -ne 0) {
     throw "A configuração do Compose não passou na validação. Os arquivos .env e deploy/livekit.yaml foram preservados para revisão."
+  }
+
+  # Create Compose's shared network and wait for durable dependencies before
+  # the standalone SMS Compose project joins that external network.
+  & docker compose up -d --wait --wait-timeout 180 mysql redis minio
+  if ($LASTEXITCODE -ne 0) {
+    throw "MySQL, Redis ou MinIO não ficaram saudáveis. Confira docker compose logs mysql redis minio."
   }
 
   Push-Location (Join-Path $repoRoot "gateway-sms")
